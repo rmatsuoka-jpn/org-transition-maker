@@ -89,15 +89,20 @@
   #zoomLabel{min-width:46px;text-align:center;font-size:12px;font-weight:600;color:var(--muted)}
   #diagram text{pointer-events:none;user-select:none}
   #diagram *:not([data-kind]){pointer-events:none}
-  #diagram [data-kind]{cursor:pointer}
+  #diagram [data-kind]{cursor:pointer;pointer-events:auto}
+  #diagram .rel-dim{opacity:.22}
+  #diagram .context-add:not(.add-visible){display:none}
+  #diagram .rel-shared path{pointer-events:stroke}
+  #diagram .rel-shared circle,#diagram .rel-shared polygon,#diagram [data-rel-kind=arrow] polygon{pointer-events:visiblePainted}
+  body.preview #diagram [data-kind]{cursor:default}
   #diagram rect[data-kind=note]:hover{stroke:#2F6FEB;stroke-width:2}
   .note-list-item{max-width:100%;overflow:hidden;text-overflow:ellipsis}
   body.linking #diagram [data-kind]{cursor:crosshair}
-  #diagram .hitrow:hover{fill:rgba(47,111,235,.10)}
-  #diagram rect[data-kind=node]:not(.hitpad):hover,#diagram rect[data-kind=taskbox]:not(.hitpad):hover,
-  #diagram .hitpad:hover + rect{stroke:#2F6FEB;stroke-width:2.5}
+  body:not(.preview) #diagram .hitrow:hover{fill:rgba(47,111,235,.10)}
+  body:not(.preview) #diagram rect[data-kind=node]:not(.hitpad):hover,body:not(.preview) #diagram rect[data-kind=taskbox]:not(.hitpad):hover,
+  body:not(.preview) #diagram .hitpad:hover + rect{stroke:#2F6FEB;stroke-width:2.5}
   #diagram .addbtn:hover{fill:#FFD9B8;stroke:#ED7D31}
-  #diagram path.linkhit:hover{stroke:rgba(47,111,235,.25)}
+  #diagram path.linkhit{pointer-events:stroke}
   #panel{width:var(--panel-w);flex:none;background:#fff;border-left:1px solid var(--line);overflow:auto;padding:16px 16px 40px}
   body.preview:not(.preview-notes-open) #panel,body:not(.preview).panel-closed #panel{display:none}
   #panel{position:relative}
@@ -349,7 +354,7 @@ const PRINT_ELBOW_MAX_GAP = PRINT_CENTER_GAP + 48; // 印刷の文字サイズ�
 const ELBOW_MIN_SPACING = 4, ELBOW_SPLIT_GAP = 12, ELBOW_MERGE_GAP = 20;
 const PRINT_REF_FONT = 10.5;
 const PRINT_REF_LINE_H = 16;
-const ADD_H = 26; // 編集モードで業務の箱の下端に出す追加ボタンの高さ
+const ADD_H = 14; // 箱の下余白6pxと箱間の空き8pxを使う（計測には含めない）
 const STORE_KEY ='otm:v1:' + location.pathname;
 const AUTOSAVE_KEY = 'otm:autosave:' + location.pathname;
 
@@ -693,7 +698,7 @@ function noteLabel(info){
   return sideName(info.side)+' / '+pathOf(info)+(isRow(info)?' / '+(info.task.text||'（未入力）'):info.node.skip?' / '+info.node.name+'（線のみ）':'');
 }
 function setState(s, { resetHistory = true } = {}){
-  state = s; pruneNotes(); ui.selected = null; ui.multi = []; ui.linkSource = null;
+  state = s; pruneNotes(); ui.selected = null; ui.multi = []; ui.anchor = null; ui.linkMode = false; ui.linkSource = null; ui.pendingTarget = null;
   if (resetHistory){ undoStack = []; redoStack = []; }
   lastSnap = JSON.stringify(state);
 }
@@ -711,11 +716,13 @@ function commit(opts = {}){
 function undo(){
   if (!undoStack.length) return;
   redoStack.push(JSON.stringify(state)); state = JSON.parse(undoStack.pop()); lastSnap = JSON.stringify(state);
+  ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null;
   validateSelection(); persist(); renderAll();
 }
 function redo(){
   if (!redoStack.length) return;
   undoStack.push(JSON.stringify(state)); state = JSON.parse(redoStack.pop()); lastSnap = JSON.stringify(state);
+  ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null;
   validateSelection(); persist(); renderAll();
 }
 function validateSelection(){
@@ -1022,8 +1029,12 @@ function layoutNotes(ctx,I,enabled,options,totalW,margin,bandBounds,baseGap,widt
       // 外周の接続は、並び順を維持した斜線で各付箋に入る。
       const route=[[a.x,a.y],[lane,a.y-2],[lane,routeY],[bend,routeY],[edge,endY]];
       const points=route.map(p=>p.join(',')).join(' ');
+      const targetId=I.get(n.targetId)?.kind==='detail'&&!state.meta.settings.showDetails?I.get(n.targetId).parentTask.id:n.targetId;
+      const leaderStart=result.leaders.length,boxStart=result.boxes.length;
       result.leaders.push('<polyline points="'+points+'" fill="none" stroke="'+color.stroke+'" stroke-width="1.2" stroke-dasharray="3 3"/>');
       result.boxes.push('<g>',rectS(x,y,noteW,height,{fill:color.fill,stroke:color.stroke,sw:1,data:ctx.editing?{kind:'note',id:n.id}:null}),...lines.map((line,i)=>txt(x+pad,y+pad+i*lh,lh,line,{fs,fill:color.text})), '</g>');
+      wrapRelation(result.leaders,leaderStart,ctx.interactive,'note',targetId);
+      wrapRelation(result.boxes,boxStart,ctx.interactive,'note',targetId);
       if(ctx.editing&&ui.selected?.kind==='note'&&ui.selected.id===n.id)result.boxes.push(rectS(x-2,y-2,noteW+4,height+4,{fill:'none',stroke:COL.sel,sw:2}));
       result.ids.push(n.id);result.positions[n.id]={x,y,height,targetX:a.x,targetY:a.y,route};result.bottom=Math.max(result.bottom,y+height);nextY=y+height+8;
     }
@@ -1069,11 +1080,11 @@ function buildSvg(mode, options = {}){
   return result;
 }
 function buildSvgLayout(mode, options = {}){
-  const editing = mode === 'edit';
+  const editing = mode === 'edit', interactive = editing || mode === 'preview';
   const I = buildIndex(), decor = deriveDecor(I), chk = runChecks();
   const changed = state.meta.settings.onlyChanged ? changedDepts() : new Set();
   const vis = { current: visibleDepts('current', changed), revised: visibleDepts('revised', changed) };
-  const ctx = { vis, lines: [], shapes: [], overlay: [], anchors: { task: {}, box: {} }, noteAnchors:Object.create(null), decor, editing,
+  const ctx = { vis, lines: [], shapes: [], overlay: [], anchors: { task: {}, box: {} }, noteAnchors:Object.create(null), decor, editing, interactive,
     leak: new Set(chk.leaks), orphan: new Set(chk.orphans), unchanged: unchangedTaskIds(I,chk), partial:partialTaskIds(I) };
   // 印刷時は列幅・列間を詰め、業務名12.5pxの物理的な文字サイズを確保する。
   // A4横約7.5pt、A3横約10.8pt（8mm余白）。
@@ -1163,11 +1174,20 @@ function buildSvgLayout(mode, options = {}){
     return `<polygon points="${x2},${y2} ${p2.join(',')} ${p3.join(',')}" fill="${col}"/>`;
   };
   // 係ごとのリンクの端に付ける括弧
+  const arrowPart=(group,shared,...parts)=>{
+    if(!interactive){arrows.push(...parts);return;}
+    const ids=group.map(o=>o.l.id), data={'rel-kind':'arrow','rel-links':JSON.stringify(ids)};
+    if(!shared&&ids.length===1)Object.assign(data,{kind:'link',id:ids[0]});
+    // 幹の水平区間は8pxの当たり判定を足す。枝の縦レーン・括弧の近くは広げない。
+    const trunk=shared&&parts.length>1?parts[0].match(/<path d="([^"]+)"/):null;
+    const hit=trunk?'<path class="rel-trunk-hit" d="'+trunk[1]+'" fill="none" stroke="transparent" stroke-width="8"/>':'';
+    arrows.push('<g'+(shared?' class="rel-shared"':'')+dataAttr(data)+'>',hit,...parts,'</g>');
+  };
   const bracketDone = new Set();
   const bracket = (b, col) => {
     const key = `${b.edge}|${b.top}|${col}`; if (bracketDone.has(key)) return; bracketDone.add(key);
     const x0 = b.edge + b.dir * 2, x1 = b.edge + b.dir * 9, t = b.top + 5, btm = b.bottom - 5;
-    arrows.push(`<path d="M${x0},${t} L${x1},${t} L${x1},${btm} L${x0},${btm}" fill="none" stroke="${col}" stroke-width="2.2"/>`);
+    arrowPart(items.filter(o=>o.col===col&&((o.l.fromType==='team'&&o.a===b)||(o.l.toType==='team'&&o.b===b))),true,`<path d="M${x0},${t} L${x1},${t} L${x1},${btm} L${x0},${btm}" fill="none" stroke="${col}" stroke-width="2.2"/>`);
   };
   const trunkDone = new Set();
   items.forEach((o,i) => {
@@ -1184,32 +1204,32 @@ function buildSvgLayout(mode, options = {}){
       sx = x1 + splitGap; sy = y1;
       const k = 's' + l.fromId;
       const trunk=trunkStyle(splitGroup);
-      if (!trunkDone.has(k)){ trunkDone.add(k); arrows.push(`<path d="M${x1},${y1} L${sx},${sy}" fill="none" stroke="${trunk.col}" stroke-width="2"${trunk.dash}/>`, `<circle cx="${sx}" cy="${sy}" r="3" fill="${trunk.col}"/>`); }
+      if (!trunkDone.has(k)){ trunkDone.add(k); arrowPart(splitGroup,true,`<path d="M${x1},${y1} L${sx},${sy}" fill="none" stroke="${trunk.col}" stroke-width="2"${trunk.dash}/>`, `<circle cx="${sx}" cy="${sy}" r="3" fill="${trunk.col}"/>`); }
     }
     // 終点
     let ex = x2, ey = y2, ang = 0;
     if (isMerge){
       ex = x2 - mergeGap; ey = y2;
       const k = 'm' + l.toId + styleKey(o);
-      if (!trunkDone.has(k)){ trunkDone.add(k); arrows.push(`<path d="M${ex},${ey} L${x2 - ah},${y2}" fill="none" stroke="${col}" stroke-width="2"${dash}/>`, arrowHead(x2, y2, 0, col), `<circle cx="${ex}" cy="${ey}" r="3" fill="${col}"/>`); }
+      if (!trunkDone.has(k)){ trunkDone.add(k); arrowPart(merges.get(`${l.toId}|${styleKey(o)}`),true,`<path d="M${ex},${ey} L${x2 - ah},${y2}" fill="none" stroke="${col}" stroke-width="2"${dash}/>`, arrowHead(x2, y2, 0, col), `<circle cx="${ex}" cy="${ey}" r="3" fill="${col}"/>`); }
     }
     let d;
     if (isMerge) d = seg(sx, sy, ex, ey, lanes.xs[i]);
     else {
       if (curve || elbow){ d = seg(sx, sy, x2 - ah, y2, lanes.xs[i]); ang = 0; }
       else { ang = Math.atan2(y2 - sy, x2 - sx); d = `M${sx},${sy} L${x2 - ah * Math.cos(ang)},${y2 - ah * Math.sin(ang)}`; }
-      arrows.push(arrowHead(x2, y2, ang, col));
+      arrowPart([o],false,arrowHead(x2, y2, ang, col));
     }
-    arrows.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw}"${dash}/>`);
+    arrowPart([o],false,`<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw}"${dash}/>`);
     if (l.fromType !== 'team'){
       const k='start'+l.fromId;
-      if(!trunkDone.has(k)){trunkDone.add(k);arrows.push(`<circle cx="${x1}" cy="${y1}" r="2.8" fill="${trunkStyle(splitGroup).col}"/>`);}
+      if(!trunkDone.has(k)){trunkDone.add(k);arrowPart(splitGroup,true,`<circle cx="${x1}" cy="${y1}" r="2.8" fill="${trunkStyle(splitGroup).col}"/>`);}
     }
     else bracket(a, col);
     if (l.toType === 'team') bracket(b, col);
     // 密集した折れ線では隣の縦レーンを当たり判定で覆わない（交点では従来どおり描画順を優先）。
     const hitWidth=elbow&&sy!==ey?Math.min(16,lanes.spacing):16;
-    if (editing) arrows.push(`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="${hitWidth}" data-kind="link" data-id="${esc(l.id)}"/>`);
+    if (interactive) arrowPart([o],false,`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="${hitWidth}" data-kind="link" data-id="${esc(l.id)}"/>`);
   });
 
   // ページをまたぐリンクは両端に同じ参照番号を表示する。
@@ -1268,9 +1288,14 @@ const contentH=Math.ceil(bottom+20);
   out.push(`<rect x="${-notes.left}" y="0" width="${svgW}" height="${totalH}" fill="#FFFFFF"/>`);
   out.push(...head, ...backgrounds, ...notes.leaders, ...ctx.lines, ...ctx.shapes, ...arrows, ...ctx.overlay, ...notes.boxes, ...legend);
   out.push('</svg>');
-  return { svg: out.join(''), W: svgW, H: totalH, contentH, bands, bandBounds, anchors:ctx.anchors, noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:G+lanes.extraWidth };
+  return { svg: out.join(''), W: svgW, H: totalH, contentH, bands, bandBounds, anchors:ctx.anchors, noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:G+lanes.extraWidth, ...(interactive?{interactionLinks:items.map(o=>o.l)}:{}) };
 }
 function rot(cx, cy, dx, dy, a){ const c = Math.cos(a), s = Math.sin(a); return [+(cx + dx * c - dy * s).toFixed(2), +(cy + dx * s + dy * c).toFixed(2)]; }
+function wrapRelation(parts,start,interactive,kind,id){
+  if(!interactive)return;
+  const content=parts.splice(start);
+  parts.push('<g'+dataAttr({'rel-kind':kind,'rel-id':id})+'>',...content,'</g>');
+}
 function dataAttr(data){ return data ? Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('') : ''; }
 function rectS(x, y, w, h, o = {}){
   const open = `<rect x="${x}" y="${y}" width="${w}" height="${h}"${o.rx ? ` rx="${o.rx}"` : ''} fill="${o.fill || '#fff'}" stroke="${o.stroke || COL.orange}" stroke-width="${o.sw || 1.5}"${o.dash ? ` stroke-dasharray="${o.dash}"` : ''}${o.cls ? ` class="${o.cls}"` : ''}${dataAttr(o.data)}`;
@@ -1288,7 +1313,7 @@ function badge(x, y, label, col){
 }
 
 function layoutSide(side, X, dir, ctx){
-  const W = ctx.colW, M = new Map(), editing = ctx.editing;
+  const W = ctx.colW, M = new Map(), editing = ctx.editing, interactive = ctx.interactive;
   const sel = (kind, id) => editing && ui.selected && ui.selected.kind === kind && ui.selected.id === id;
   const isSrc = (type, id) => {
     if (!editing || !ui.linkSource) return false;
@@ -1322,12 +1347,11 @@ function layoutSide(side, X, dir, ctx){
       const refRows = ctx.printRefRows?.get(k.id) || 1;
       return { k, lines, bodyH, indent, partial, h: bodyH + (refRows - 1) * PRINT_REF_LINE_H };
     });
-    const addH = editing ? ADD_H : 0;
-    const bodyH = rows.length || omitted ? LY.padY * 2 + rows.reduce((a, r) => a + r.h, 0) + (omitted?20:0) + addH : (editing ? LY.padY * 2 + addH : 30);
+    const bodyH = rows.length || omitted ? LY.padY * 2 + rows.reduce((a, r) => a + r.h, 0) + (omitted?20:0) : 30;
     // 係ごとの移管番号は、業務の参照番号と重ならないよう箱の末尾に置く。
     const teamRefRows = ctx.printRefRows?.get(team.id) || 0;
     const boxH = bodyH + (teamRefRows ? 20 + (teamRefRows - 1) * PRINT_REF_LINE_H : 0);
-    return { rows, bodyH, boxH, teamRefRows, addH, omitted };
+    return { rows, bodyH, boxH, teamRefRows, omitted };
   };
   const size = (n, lv) => {
     const me = measureOrg(n, lv); M.set(n.id, me);
@@ -1341,6 +1365,7 @@ function layoutSide(side, X, dir, ctx){
   const line = pts => ctx.lines.push(`<polyline points="${pts.map(p => p.map(v => +v.toFixed(2)).join(',')).join(' ')}" fill="none" stroke="${COL.orange}" stroke-width="1.5"/>`);
 
   const drawOrgBox = (n, lv, me, bt) => {
+    const start=ctx.shapes.length;
     const x = X[lv], w = W[lv];
     ctx.noteAnchors[n.id]={x:outer(lv),y:bt+me.boxH/2,col:lv};
     let fill = '#fff', tc = '#000';
@@ -1350,7 +1375,7 @@ function layoutSide(side, X, dir, ctx){
     const tip = editing ? (lv === 2 ? `クリックで「${n.name}」と業務一覧を編集（右クリックでメニュー）` : `クリックで「${n.name}」を編集（右クリックでメニュー）`) : null;
     // 箱の外側にも少し余白を持たせた、クリック用の透明な領域
     if (editing) ctx.shapes.push(rectS(x - 8, bt - 4, w + 16, me.boxH + 8, { fill: 'rgba(255,255,255,.01)', stroke: 'none', cls: 'hitpad', tip, data: { kind: 'node', id: n.id } }));
-    ctx.shapes.push(rectS(x, bt, w, me.boxH, { fill, stroke: COL.orange, tip, data: editing ? { kind: 'node', id: n.id } : null }));
+    ctx.shapes.push(rectS(x, bt, w, me.boxH, { fill, stroke: COL.orange, tip, data: interactive && (editing || lv===2) ? { kind: 'node', id: n.id } : null }));
     if (sel('node', n.id) || src) ctx.overlay.push(rectS(x - 3, bt - 3, w + 6, me.boxH + 6, { fill: 'none', stroke: src ? COL.orange : COL.sel, sw: 2.5, dash: src ? '5 3' : null, rx: 3 }));
     const blockH = me.name.length * LY.lh + me.prev.length * LY.nlh;
     let ty = bt + (me.boxH - blockH) / 2;
@@ -1361,25 +1386,29 @@ function layoutSide(side, X, dir, ctx){
     if (n.status === 'abolished') ctx.shapes.push(badge(x + w - 32, bt - 7, '廃止', '#757575'));
     let ny = bt + me.boxH + 3;
     me.note.forEach(ln => { ctx.shapes.push(txt(x + w / 2, ny, LY.nlh, ln, { fs: LY.nfs, bold: true, fill: COL.note, anchor: 'middle' })); ny += LY.nlh; });
+    wrapRelation(ctx.shapes,start,interactive,'org',n.id);
   };
 
   const drawTaskBox = (team, tm, top) => {
+    const start=ctx.shapes.length;
     const x = X[3], w = W[3];
     const bg = ctx.decor.boxBg.get(team.id) || '#fff';
     const tip = editing ? `クリックで「${team.name}」の業務一覧を編集` : null;
-    if (editing) ctx.shapes.push(rectS(x - 8, top - 4, w + 16, tm.boxH + 8, { fill: 'rgba(255,255,255,.01)', stroke: 'none', cls: 'hitpad', tip, data: { kind: 'taskbox', id: team.id } }));
-    ctx.shapes.push(rectS(x, top, w, tm.boxH, { fill: bg, stroke: COL.orange, tip, data: editing ? { kind: 'taskbox', id: team.id } : null }));
+    if (editing) ctx.shapes.push(rectS(x - 8, top - 2, w + 16, tm.boxH + 6, { fill: 'rgba(255,255,255,.01)', stroke: 'none', cls: 'hitpad', tip, data: { kind: 'taskbox', id: team.id } }));
+    ctx.shapes.push(rectS(x, top, w, tm.boxH, { fill: bg, stroke: COL.orange, tip, data: interactive ? { kind: 'taskbox', id: team.id } : null }));
     if (sel('taskbox', team.id) || isSrc('team', team.id)) ctx.overlay.push(rectS(x - 3, top - 3, w + 6, tm.boxH + 6, { fill: 'none', stroke: isSrc('team', team.id) ? COL.orange : COL.sel, sw: 2.5, dash: isSrc('team', team.id) ? '5 3' : null, rx: 3 }));
+    wrapRelation(ctx.shapes,start,interactive,'box',team.id);
     const boxCol = ctx.decor.boxText.get(team.id);
     let y = top + LY.padY;
     tm.rows.forEach(r => {
+      const start=ctx.shapes.length;
       const k = r.k;
       let fill = '#000', bold = false, strike = false;
       if (boxCol){ fill = boxCol; bold = true; }
       const tc = ctx.decor.taskColor.get(k.id); if (tc){ fill = tc; bold = true; }
       if (k.status === 'abolished'){ fill = COL.gray; bold = false; strike = true; }
+      if (interactive) ctx.shapes.push(rectS(x + 2, y, w - 4, r.h, { fill: 'transparent', stroke: 'none', cls: 'hitrow', tip: !editing || ui.linkMode ? null : 'クリックで編集／Ctrl・Shift＋クリックで複数選択／右クリックでメニュー', data: { kind: 'task', id: k.id } }));
       if (editing){
-        ctx.shapes.push(rectS(x + 2, y, w - 4, r.h, { fill: 'transparent', stroke: 'none', cls: 'hitrow', tip: ui.linkMode ? null : 'クリックで編集／Ctrl・Shift＋クリックで複数選択／右クリックでメニュー', data: { kind: 'task', id: k.id } }));
         const warn = ctx.leak.has(k.id) || ctx.orphan.has(k.id) || (!state.meta.settings.showDetails&&detailsOf(k).some(v=>ctx.leak.has(v.id)||ctx.orphan.has(v.id)));
         if (warn) ctx.overlay.push(rectS(x + 2, y, w - 4, r.h, { fill: 'rgba(229,57,53,.07)', stroke: COL.warn, sw: 1.5, dash: '4 2', rx: 2 }));
         if (inMulti(k.id)) ctx.overlay.push(rectS(x + 1, y, w - 2, r.h, { fill: 'rgba(47,111,235,.10)', stroke: COL.sel, sw: 1.5, rx: 2 }));
@@ -1396,23 +1425,29 @@ function layoutSide(side, X, dir, ctx){
       if(r.partial){const last=r.lines[r.lines.length-1];const bx=Math.min(tx+textW(last,LY.tfs,bold)+4,x+w-LY.padX-(k.status==='new'?62:30));ctx.shapes.push(badge(bx,y+LY.rowPad+(r.lines.length-1)*LY.tlh+2,'一部','#6B6B6B'));}
       ctx.anchors.task[k.id] = { x: inner(3), y: y + r.bodyH / 2 };
       ctx.noteAnchors[k.id]={x:outer(3),y:y+r.bodyH/2,col:3};
+      wrapRelation(ctx.shapes,start,interactive,'row',k.id);
       y += r.h;
     });
-    if(tm.omitted){ctx.shapes.push(txt(x+LY.padX,y,20,`ほか${tm.omitted}件`,{fs:11,fill:'#6B6B6B'}));y+=20;}
-    // 編集モード：箱の下端に追加ボタン
+    if(tm.omitted){const start=ctx.shapes.length;ctx.shapes.push(txt(x+LY.padX,y,20,`ほか${tm.omitted}件`,{fs:11,fill:'#6B6B6B'}));wrapRelation(ctx.shapes,start,interactive,'box',team.id);y+=20;}
+    // 編集モード：箱内の下余白から箱間へ重ねる。中央の矢印や業務行には重ねない。
     if (editing){
-      const by = y + 2, bh = ADD_H - 4, bx = x + 4, bw = w - 8;
+      const src = ui.linkMode && ui.linkSource;
+      const forced=!!src && side==='revised';
+      const selected=sel('node',team.id)||sel('taskbox',team.id);
+      const visible=addButtonVisible(forced,selected,false,ui.linkMode);
+      ctx.overlay.push('<g class="context-add'+(visible?' add-visible':'')+'"'+dataAttr({'add-owner':team.id,'add-forced':forced?1:0,'add-selected':!ui.linkMode&&selected?1:0})+'>');
+      const by = top + tm.boxH - LY.padY, bh = ADD_H, bx = x + 4, bw = w - 8;
       const btnR = (bx0, bw0, label, data, strong, tipText) => {
         ctx.overlay.push(rectS(bx0, by, bw0, bh, { fill: strong ? '#FFE3CC' : '#FFF7F0', stroke: strong ? COL.orange : '#F3C29E', sw: strong ? 1.5 : 1, dash: strong ? null : '3 2', rx: 4, cls: 'addbtn', tip: tipText, data }));
-        ctx.overlay.push(txt(bx0 + bw0 / 2, by, bh, label, { fs: 11.5, bold: strong, fill: '#B2520E', anchor: 'middle' }));
+        ctx.overlay.push(txt(bx0 + bw0 / 2, by, bh, label, { fs: 10.5, bold: strong, fill: '#B2520E', anchor: 'middle' }));
       };
-      const src = ui.linkMode && ui.linkSource;
       if (side === 'current') btnR(bx, bw, '＋ 業務を追加', { kind: 'addTask', id: team.id }, false, 'この係に業務を1行追加');
       else if (src) btnR(bx, bw, src.type === 'team' ? '↓ この係へ係ごと移す' : (src.type === 'tasks' ? `↓ この係へ移す（${src.ids.length}件）` : '↓ この係へ移す'), { kind: 'moveHere', id: team.id }, true, 'ここをクリックすると、この係に業務を作って矢印でつなぎます');
       else {
         btnR(bx, bw / 2 - 2, '＋ 新設業務', { kind: 'addNew', id: team.id }, false, '新しく始まる業務として追加（NEWが付きます）');
         btnR(bx + bw / 2 + 2, bw / 2 - 2, '＋ 現行から移す', { kind: 'addFrom', id: team.id }, false, '現行側の業務を選んで、この係へ移します');
       }
+      ctx.overlay.push('</g>');
     }
     const cy = top + tm.bodyH / 2;
     const printRefY = tm.teamRefRows ? top + tm.bodyH + 10 : undefined;
@@ -1539,9 +1574,157 @@ function layoutSide(side, X, dir, ctx){
 /* =========================================================
    画面描画
    ========================================================= */
+// 表示リンクだけを索引化する。originId の継続関係や非表示の端点は追加しない。
+function buildConnectionIndex(I,links,anchors){
+  const byTarget=new Map(),byLink=new Map(),owners=new Map(),teamRows=new Map(),parentRows=new Map();
+  const add=(m,k,v)=>{if(!m.has(k))m.set(k,new Set());m.get(k).add(v);};
+  for(const [id,x] of I){
+    if(x.kind==='node'&&x.level===2&&anchors.box[id])owners.set(id,id);
+    if(x.kind==='node'||!anchors.task[id])continue;
+    owners.set(id,x.team.id);add(teamRows,x.team.id,id);
+    if(x.parentTask)add(parentRows,x.parentTask.id,id);
+  }
+  for(const l of links){
+    const rows=new Set(),orgs=new Set(),targets=new Set();
+    for(const id of [l.fromId,l.toId]){
+      const x=I.get(id);if(!x)continue;
+      for(const org of [x.dept,x.section,x.team])if(org)orgs.add(org.id);
+      targets.add(id);if(x.team)targets.add(x.team.id);
+      if(x.kind==='node'){
+        for(const row of teamRows.get(id)||[])rows.add(row);
+      }else{
+        rows.add(id);
+        if(x.parentTask&&anchors.task[x.parentTask.id])rows.add(x.parentTask.id);
+        for(const row of parentRows.get(id)||[])rows.add(row);
+      }
+    }
+    for(const row of rows)targets.add(row);
+    for(const id of targets)add(byTarget,id,l.id);
+    byLink.set(l.id,{rows,orgs});
+  }
+  return {byTarget,byLink,owners};
+}
+function connectionFocus(index,ids){
+  const links=new Set(),rows=new Set(),orgs=new Set();
+  for(const id of ids||[]){
+    const v=index.byLink.get(id);if(!v)continue;
+    links.add(id);for(const row of v.rows)rows.add(row);for(const org of v.orgs)orgs.add(org);
+  }
+  return {links,rows,orgs};
+}
+function relationIsFocused(f,kind,id,links){
+  if(!f.links.size)return true;
+  if(kind==='arrow')return links.some(l=>f.links.has(l));
+  if(kind==='row')return f.rows.has(id);
+  if(kind==='note')return f.rows.has(id)||f.orgs.has(id);
+  return f.orgs.has(id);
+}
+function addButtonVisible(forced,selected,hovered,linking){
+  return forced||(!linking&&(selected||hovered));
+}
+// 強調用の距離はクリック用の透明な線と分離する。座標はSVGの利用者座標系。
+function segmentDistance2(x,y,a,b){
+  const dx=b[0]-a[0],dy=b[1]-a[1],len=dx*dx+dy*dy;
+  const t=len?Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/len)):0;
+  return (x-a[0]-t*dx)**2+(y-a[1]-t*dy)**2;
+}
+// この図で生成するM/L/Cだけを扱う。曲線は誤差0.1px以下を目安に折れ線化する。
+function hoverPathPoints(d){
+  const tokens=d.match(/[MLC]|-?(?:\d*\.\d+|\d+\.?\d*)(?:e[+-]?\d+)?/gi)||[];
+  const points=[];let i=0;
+  const point=()=>[Number(tokens[i++]),Number(tokens[i++])];
+  const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  const cubic=(a,b,c,d,depth)=>{
+    if(depth>=16||Math.max(segmentDistance2(...b,a,d),segmentDistance2(...c,a,d))<=.01){points.push(d);return;}
+    const ab=mid(a,b),bc=mid(b,c),cd=mid(c,d),p=mid(ab,bc),q=mid(bc,cd),m=mid(p,q);
+    cubic(a,ab,p,m,depth+1);cubic(m,q,cd,d,depth+1);
+  };
+  while(i<tokens.length){
+    const op=tokens[i++];
+    if(op==='M'||op==='L')points.push(point());
+    else if(op==='C'&&points.length)cubic(points[points.length-1],point(),point(),point(),0);
+    else return [];
+  }
+  return points;
+}
+function arrowHoverShape(kind,points,links,r=0){
+  if(!points.length||points.some(p=>p.some(v=>!Number.isFinite(v))))return null;
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  return {kind,points,links,r,minX:Math.min(...xs)-r,maxX:Math.max(...xs)+r,minY:Math.min(...ys)-r,maxY:Math.max(...ys)+r};
+}
+function collectArrowHoverShapes(groups){
+  const shapes=[];
+  for(const g of groups){
+    if(g.kind!=='arrow')continue;
+    // 透明なクリック用パスは距離計算に含めない。実際に描いた図形だけを使う。
+    for(const el of g.el.querySelectorAll('path:not(.linkhit):not(.rel-trunk-hit),circle,polygon')){
+      const attr=k=>el.getAttribute(k),kind=el.localName;
+      const points=kind==='path'?hoverPathPoints(attr('d')):kind==='circle'?[[+attr('cx'),+attr('cy')]]:
+        attr('points').trim().split(/\s+/).map(p=>p.split(',').map(Number));
+      const shape=arrowHoverShape(kind,points,g.links,kind==='circle'?+attr('r'):0);
+      if(shape)shapes.push(shape);
+    }
+  }
+  return shapes;
+}
+function arrowShapeDistance2(x,y,s){
+  if(s.kind==='circle')return Math.max(0,Math.hypot(x-s.points[0][0],y-s.points[0][1])-s.r)**2;
+  let d=Infinity,inside=false;
+  const n=s.points.length;
+  for(let i=1;i<n+(s.kind==='polygon'?1:0);i++){
+    const a=s.points[i-1],b=s.points[i%n];
+    d=Math.min(d,segmentDistance2(x,y,a,b));
+    if(s.kind==='polygon'&&(a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+  }
+  return inside?0:d;
+}
+function nearestArrowLinks(shapes,x,y,fallback){
+  // 既存の最大当たり幅16pxの半分を上限とする。最短距離が同じなら後から描いた図形を優先。
+  let best=64,links=fallback;
+  for(const s of shapes){
+    const dx=Math.max(s.minX-x,0,x-s.maxX),dy=Math.max(s.minY-y,0,y-s.maxY);
+    if(dx*dx+dy*dy>best+1e-9)continue;
+    const d=arrowShapeDistance2(x,y,s);
+    if(d<=best+1e-9){best=d;links=s.links;}
+  }
+  return links;
+}
+function arrowHoverLinks(v,arrow,event){
+  const fallback=JSON.parse(arrow.dataset.relLinks);
+  if(!event||!Number.isFinite(event.clientX)||!Number.isFinite(event.clientY))return fallback;
+  const matrix=v.root.getScreenCTM();if(!matrix)return fallback;
+  const m=matrix.inverse(),x=m.a*event.clientX+m.c*event.clientY+m.e,y=m.b*event.clientX+m.d*event.clientY+m.f;
+  return Number.isFinite(x)&&Number.isFinite(y)?nearestArrowLinks(v.arrowShapes,x,y,fallback):fallback;
+}
+// 図のDOMが置き換わるたびに索引・ホバー状態を破棄する。保存や履歴とは独立。
+let diagramInteraction=null;
+function bindDiagramInteraction(el,layout){
+  const index=buildConnectionIndex(buildIndex(),layout.interactionLinks||[],layout.anchors);
+  const groups=[...el.querySelectorAll('[data-rel-kind]')].map(el=>({
+    el,kind:el.dataset.relKind,id:el.dataset.relId,links:JSON.parse(el.dataset.relLinks||'[]')
+  }));
+  diagramInteraction={index,key:null,root:el,groups,arrowShapes:collectArrowHoverShapes(groups),buttons:[...el.querySelectorAll('[data-add-owner]')]};
+}
+function updateDiagramInteraction(target,event){
+  const v=diagramInteraction;if(!v)return;
+  const hit=target?.closest('[data-kind]'),arrow=target?.closest('[data-rel-links]'),button=target?.closest('[data-add-owner]');
+  const id=hit?.dataset.id,kind=hit?.dataset.kind;
+  const owner=button?.dataset.addOwner||(['task','taskbox'].includes(kind)?v.index.owners.get(id):null);
+  const ids=ui.linkMode?[]:arrow?arrowHoverLinks(v,arrow,event):(['task','taskbox','node'].includes(kind)||button)?[...(v.index.byTarget.get(button?owner:id)||[])]:[];
+  const key=JSON.stringify([owner,ids,ui.linkMode]);if(key===v.key)return;v.key=key;
+  const focus=connectionFocus(v.index,ids);
+  for(const g of v.groups)g.el.classList.toggle('rel-dim',!relationIsFocused(focus,g.kind,g.id,g.links));
+  for(const b of v.buttons)b.classList.toggle('add-visible',addButtonVisible(b.dataset.addForced==='1',b.dataset.addSelected==='1',b.dataset.addOwner===owner,ui.linkMode));
+}
+$('#diagramHost').addEventListener('pointerover',e=>updateDiagramInteraction(e.target,e));
+// 同じ透明パスの内部でも最近接の表示線が変わるため、矢印上だけ移動を追う。
+$('#diagramHost').addEventListener('pointermove',e=>{if(!ui.linkMode&&e.target.closest('[data-rel-links]'))updateDiagramInteraction(e.target,e);});
+$('#diagramHost').addEventListener('pointerleave',()=>updateDiagramInteraction(null));
+
 let lastSize = { W: 0, H: 0 }, lastNoteIds=[];
 function renderDiagram(){
-  const { svg, W, H, noteIds, centerGap } = buildSvg(ui.mode === 'edit' ? 'edit' : 'export');
+  const layout=buildSvg(ui.mode === 'edit' ? 'edit' : 'preview');
+  const { svg, W, H, noteIds, centerGap } = layout;
   $('#elbowDensity').hidden=centerGap<=state.meta.settings.centerGap;
   lastNoteIds=noteIds;
   lastSize = { W, H };
@@ -1551,6 +1734,7 @@ function renderDiagram(){
   el.id = 'diagram';
   el.setAttribute('width', Math.round(W * ui.zoom));
   el.setAttribute('height', Math.round(H * ui.zoom));
+  bindDiagramInteraction(el,layout);
 }
 function renderAll(){ renderDiagram(); renderToolbar(); renderPanel(); }
 
@@ -1732,11 +1916,11 @@ function panelHome(){
         h('li', null, '左（現行）に組織と業務を入力（テキストの取り込みも可）'),
         h('li', null, '［改正後へコピー］で右側に複製'),
         h('li', null, '右側で組織を改正後の形に修正（追加・名称変更・削除）'),
-        h('li', null, '移った業務は、改正後の業務の箱の下にある［＋ 現行から移す］→ 現行側の業務をクリック'),
+        h('li', null, '移った業務は、改正後の業務一覧の箱にマウスを合わせるか、係名・業務一覧の箱を選択し、［＋ 現行から移す］→ 現行側の業務をクリック'),
         h('li', null, '新しく始まる業務は［＋ 新設業務］で追加'),
         h('li', null, '右上のチェックが「漏れなし」「出所OK」になったら［出力］'))),
     guideSec('edit', '編集のしかた',
-      '図の箱や業務行にマウスを合わせると青く光ります。クリックすると、この欄で編集できます。業務の一覧では ', h('span', { class: 'kbd' }, 'Enter'), ' で次の行を追加、Excel等から複数行を貼り付けると一括登録されます。', h('br'),
+      '編集・プレビューでは業務・詳細・係・矢印にマウスを合わせると直接の移管が強調されます。編集時は業務一覧の箱にマウスを合わせるか、係名・業務一覧の箱をクリックして選択すると、業務一覧の下端に追加ボタンが出ます。クリックすると、この欄で編集できます。業務の一覧では ', h('span', { class: 'kbd' }, 'Enter'), ' で次の行を追加、Excel等から複数行を貼り付けると一括登録されます。', h('br'),
       h('b', null, '右クリック'), 'で、その項目に使える操作のメニューが出ます。', h('br'),
       h('span', { class: 'kbd' }, 'Ctrl'), '＋クリックで業務を複数選択、', h('span', { class: 'kbd' }, 'Shift'), '＋クリックで範囲選択（Windowsと同じ）。選んだ業務はまとめて移す・廃止・削除できます。', h('br'),
       h('span', { class: 'kbd' }, 'Ctrl+Z'), ' 元に戻す　', h('span', { class: 'kbd' }, 'Ctrl+S'), ' 保存　', h('span', { class: 'kbd' }, 'Delete'), ' 選択中の項目を削除'),

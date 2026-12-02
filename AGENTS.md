@@ -39,13 +39,14 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 
 | 区分 | 主な関数・定数 | 内容 |
 |---|---|---|
-| 定数 | `APP_VERSION`、`SCHEMA_VERSION`、`COL`（色）、`LY`（寸法）、`ADD_H`、`FONT` | 版番号、データ形式の版、デザインの値 |
+| 定数 | `APP_VERSION`、`SCHEMA_VERSION`、`COL`（色）、`LY`（寸法）、`ADD_H`、`FONT` | 版番号、データ形式の版、デザインの値（ADD_Hは追加ボタンの重ね表示用で計測に含めない） |
 | データモデル | `mkNode()`、`mkTask()`、`mkDetail()`、`defaultState()`、`sampleState()`、`buildIndex()`、`walkTasks()`、`walkRows()`、`pathOf()` | 部・課・係（`children`）、業務（`tasks`）、詳細（`details`）。詳細は独立したIDと `kind: 'detail'` を持つ。`walkRows()` は詳細があれば詳細、なければ業務を走査する。`originId` は「現行のどれをコピーしたか」 |
 | リンクの判定 | `linkScope()`（部内／他部）、`linkColor()`、`displayLinks()`、`deriveDecor()` | ハイライトは保存せず、リンクから毎回計算する。詳細非表示時は `displayLinks()` が描画用に親へ集約する（保存リンクは変更しない） |
 | チェック | `runChecks()`（引き継ぎ漏れ／出所不明）、`changedDepts()`、`visibleDepts()` | |
 | 付箋 | `addNote()`、`updateNote()`、`deleteNote()`、`pruneNotes()`、`layoutNotes()`、`panelNotes()`、`revealNote()` | 対象IDに紐付くメモ、履歴確定前の孤立除去、SVGの外周配置、一覧・出力設定 |
 | 状態・履歴 | `ui`、`setState()`、`commit()`、`undo()`、`redo()`、`persist()`、`normalize()` | `commit()` が履歴・自動保存・再描画をまとめて行う |
-| 描画 | `buildSvg()`、`layoutSide()`（内部に `place()`、`drawOrgBox()`、`drawTaskBox()`）、`renderDiagram()` | 矢印の合流・分岐は `buildSvgLayout()` の「遷移矢印」のブロック。折れ線は `allocateElbowLanes()` と `elbowPath()` で縦区間を分離 |
+| 描画 | `buildSvg()`、`layoutSide()`（内部に `place()`、`drawOrgBox()`、`drawTaskBox()`）、`renderDiagram()` | 矢印の合流・分岐は `buildSvgLayout()` の「遷移矢印」のブロック。折れ線は `allocateElbowLanes()` と `elbowPath()` で縦区間を分離。edit／preview／exportを区別 | 
+| 図の一時操作 | `buildConnectionIndex()`、`connectionFocus()`、`bindDiagramInteraction()`、`updateDiagramInteraction()`、`nearestArrowLinks()`、`addButtonVisible()` | 表示リンクの索引とイベント委譲による強調・追加ボタン。最近接の表示線で強調しクリックの当たり判定と分離。再描画時に初期化し保存や出力に含めない |
 | パネル | `renderPanel()`、`panelHome()`、`panelNode()`、`panelTask()`、`panelLink()`、`panelMulti()`、`taskEditor()` | 右側の編集パネル |
 | 編集操作 | `moveIn()`、`addChild()`、`addSibling()`、`deleteNode()`、`removeTasks()`、`copyToRevised()` | |
 | 移す・つなぐ | `startLink()`、`startAddFrom()`、`performLink()`、`performMulti()`、`cleanupLeftovers()`、`selectTask()` | 複数選択（Ctrl／Shift）と統合を含む |
