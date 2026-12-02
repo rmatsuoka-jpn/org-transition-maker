@@ -698,7 +698,7 @@ function noteLabel(info){
   return sideName(info.side)+' / '+pathOf(info)+(isRow(info)?' / '+(info.task.text||'（未入力）'):info.node.skip?' / '+info.node.name+'（線のみ）':'');
 }
 function setState(s, { resetHistory = true } = {}){
-  state = s; pruneNotes(); ui.selected = null; ui.multi = []; ui.linkSource = null;
+  state = s; pruneNotes(); ui.selected = null; ui.multi = []; ui.anchor = null; ui.linkMode = false; ui.linkSource = null; ui.pendingTarget = null;
   if (resetHistory){ undoStack = []; redoStack = []; }
   lastSnap = JSON.stringify(state);
 }
@@ -716,11 +716,13 @@ function commit(opts = {}){
 function undo(){
   if (!undoStack.length) return;
   redoStack.push(JSON.stringify(state)); state = JSON.parse(undoStack.pop()); lastSnap = JSON.stringify(state);
+  ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null;
   validateSelection(); persist(); renderAll();
 }
 function redo(){
   if (!redoStack.length) return;
   undoStack.push(JSON.stringify(state)); state = JSON.parse(redoStack.pop()); lastSnap = JSON.stringify(state);
+  ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null;
   validateSelection(); persist(); renderAll();
 }
 function validateSelection(){
@@ -1389,7 +1391,7 @@ function layoutSide(side, X, dir, ctx){
     const x = X[3], w = W[3];
     const bg = ctx.decor.boxBg.get(team.id) || '#fff';
     const tip = editing ? `クリックで「${team.name}」の業務一覧を編集` : null;
-    if (editing) ctx.shapes.push(rectS(x - 8, top - 4, w + 16, tm.boxH + 8, { fill: 'rgba(255,255,255,.01)', stroke: 'none', cls: 'hitpad', tip, data: { kind: 'taskbox', id: team.id } }));
+    if (editing) ctx.shapes.push(rectS(x - 8, top - 2, w + 16, tm.boxH + 6, { fill: 'rgba(255,255,255,.01)', stroke: 'none', cls: 'hitpad', tip, data: { kind: 'taskbox', id: team.id } }));
     ctx.shapes.push(rectS(x, top, w, tm.boxH, { fill: bg, stroke: COL.orange, tip, data: interactive ? { kind: 'taskbox', id: team.id } : null }));
     if (sel('taskbox', team.id) || isSrc('team', team.id)) ctx.overlay.push(rectS(x - 3, top - 3, w + 6, tm.boxH + 6, { fill: 'none', stroke: isSrc('team', team.id) ? COL.orange : COL.sel, sw: 2.5, dash: isSrc('team', team.id) ? '5 3' : null, rx: 3 }));
     wrapRelation(ctx.shapes,start,interactive,'box',team.id);
@@ -1429,7 +1431,7 @@ function layoutSide(side, X, dir, ctx){
       const src = ui.linkMode && ui.linkSource;
       const forced=!!src && side==='revised';
       const selected=sel('node',team.id)||sel('taskbox',team.id);
-      const visible=forced||(!ui.linkMode&&selected);
+      const visible=addButtonVisible(forced,selected,false,ui.linkMode);
       ctx.overlay.push('<g class="context-add'+(visible?' add-visible':'')+'"'+dataAttr({'add-owner':team.id,'add-forced':forced?1:0,'add-selected':!ui.linkMode&&selected?1:0})+'>');
       const by = top + tm.boxH - LY.padY, bh = ADD_H, bx = x + 4, bw = w - 8;
       const btnR = (bx0, bw0, label, data, strong, tipText) => {
@@ -1629,8 +1631,8 @@ function updateDiagramInteraction(target){
   const v=diagramInteraction;if(!v)return;
   const hit=target?.closest('[data-kind]'),arrow=target?.closest('[data-rel-links]'),button=target?.closest('[data-add-owner]');
   const id=hit?.dataset.id,kind=hit?.dataset.kind;
-  const owner=button?.dataset.addOwner||(['task','taskbox','node'].includes(kind)?v.index.owners.get(id):null);
-  const ids=ui.linkMode?[]:arrow?JSON.parse(arrow.dataset.relLinks):owner?[...(v.index.byTarget.get(button?owner:id)||[])]:[];
+  const owner=button?.dataset.addOwner||(['task','taskbox'].includes(kind)?v.index.owners.get(id):null);
+  const ids=ui.linkMode?[]:arrow?JSON.parse(arrow.dataset.relLinks):(['task','taskbox','node'].includes(kind)||button)?[...(v.index.byTarget.get(button?owner:id)||[])]:[];
   const key=JSON.stringify([owner,ids,ui.linkMode]);if(key===v.key)return;v.key=key;
   const focus=connectionFocus(v.index,ids);
   for(const g of v.groups)g.el.classList.toggle('rel-dim',!relationIsFocused(focus,g.kind,g.id,g.links));
