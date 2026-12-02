@@ -161,6 +161,42 @@ assert(matched.cont===2&&matched.moved===1&&clean(),'詳細の自動対応・新
     assert(count===1&&tasks.length===1&&tasks[0].details.length===2&&!parsed.warns.length&&summarize(parsed.rows).includes('業務 1件'),'CSVの親行順序とプレビューの一致');
   }
 }
+// 再レビュー：親業務の状態は行順に関係なく配下の詳細へ適用する。
+{
+  const head='部,課,係,業務,詳細,状態\n',prefix='総務部,総務課,総務係,文書管理,';
+  for(const [side,word,st] of [['current','廃止','abolished'],['revised','新設','new']]){
+    const parent=prefix+','+word,details=[prefix+'受付,',prefix+'発送,'];
+    for(const [order,list] of [['前',[parent,...details]],['間',[details[0],parent,details[1]]],['後',[...details,parent]]]){
+      const parsed=parseImport(head+list.join('\n')),s=defaultState();
+      const count=buildFromRows(parsed.rows,s[side]);setState(s);
+      const p=s[side][0].children[0].children[0].tasks[0];
+      assert(count===1&&p.status===st&&p.details.length===2&&p.details.every(v=>v.status===st),'親の'+word+'を全詳細へ反映：親行が'+order);
+      assert(clean(),'親の'+word+'で漏れ・出所不明なし：親行が'+order);
+      const csv=transitionRows().slice(1);
+      assert(csv.length===2&&csv.every(r=>r[5]===word)&&csv.map(r=>r[side==='current'?4:10]).join(',')==='受付,発送','親の'+word+'の詳細CSV：親行が'+order);
+    }
+  }
+  for(const [side,word,st] of [['current','廃止','abolished'],['revised','新設','new']]){
+    const s=defaultState();buildFromRows(parseImport(head+prefix+',\n'+prefix+'受付,\n'+prefix+'発送,'+word).rows,s[side]);setState(s);
+    const p=s[side][0].children[0].children[0].tasks[0];
+    assert(p.status==='normal'&&p.details[0].status==='normal'&&p.details[1].status===st,'通常の親は詳細個別の'+word+'を維持');
+  }
+  for(const [side,word,st] of [['current','廃止','abolished'],['revised','新設','new']]){
+    const m=make(),c=m.add('current','総務部','総務課','総務係'),b=m.add('revised','総務部','総務課','総務係');
+    const p=mkTask('文書管理');p.details=[mkDetail('受付'),mkDetail('発送')];c.tasks.push(p);
+    const q=cloneTask(p,true);b.tasks.push(q);setState(m.d);
+    state.links.push({id:uid('link'),fromType:'detail',fromId:p.details[0].id,toType:'detail',toId:q.details[0].id,color:''});
+    commit();
+    buildFromRows(parseImport(head+prefix+'追加,\n'+prefix+','+word).rows,state[side]);
+    if(side==='revised')autoMatchRevised();commit();
+    const target=side==='current'?p:q;
+    assert(target.status===st&&target.details.length===3&&target.details.every(v=>v.status===st),'追加取り込み：既存と追加の詳細へ'+word+'を反映');
+    assert(!state.links.length&&q.details.every(v=>!v.originId),'追加取り込み：'+word+'の詳細リンク・コピー対応を解除');
+    const csv=transitionRows().slice(1);
+    assert(csv.filter(r=>r[5]===word).length===3,'追加取り込み：'+word+'の詳細CSV');
+    undo();assert(clean()&&state.links.length===1&&buildIndex().get(target.id).task.details.length===2,'追加取り込みのUndo：'+word);
+  }
+}
 {
   setState(normalize(fixture));state.meta.settings.showDetails=false;
   for(const style of ['curve','straight']){
