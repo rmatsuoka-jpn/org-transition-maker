@@ -1,0 +1,461 @@
+{
+  "schemaVersion": 3,
+  "meta": {
+    "title": "【サンプル】業務の詳細の移管",
+    "headers": [
+      "部名",
+      "課名",
+      "係名",
+      "業務内容"
+    ],
+    "settings": {
+      "centerGap": 170,
+      "arrowStyle": "curve",
+      "showLegend": true,
+      "onlyChanged": false,
+      "hidden": [],
+      "alignLevel": 1,
+      "collapseUnchanged": false,
+      "omitUnchangedTasks": false,
+      "showDetails": true,
+      "printPaper": "A4"
+    }
+  },
+  "current": [
+    {
+      "id": "dept_a",
+      "name": "A部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_a",
+          "name": "資料課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_a",
+              "name": "管理係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_doc",
+                  "text": "文書管理",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_receive",
+                      "text": "受付",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_store",
+                      "text": "保存",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_send",
+                      "text": "送付",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_old",
+                      "text": "旧帳票",
+                      "status": "abolished"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_data",
+                  "text": "データ整理",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_sort",
+                      "text": "分類",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_index",
+                      "text": "索引",
+                      "status": "normal"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_merge",
+                  "text": "資料管理",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_register",
+                      "text": "台帳",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_catalog",
+                      "text": "目録",
+                      "status": "normal"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_split",
+                  "text": "連絡調整",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_contact",
+                      "text": "連絡",
+                      "status": "normal"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_plain",
+                  "text": "照会対応",
+                  "status": "normal",
+                  "details": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_d",
+      "name": "D部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_d",
+          "name": "共通課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_d",
+              "name": "共通係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_keep",
+                  "text": "定例業務",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_keep",
+                      "text": "定例報告",
+                      "status": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "revised": [
+    {
+      "id": "dept_ra",
+      "name": "A部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "originId": "dept_a",
+      "children": [
+        {
+          "id": "sec_ra",
+          "name": "資料課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_a",
+          "children": [
+            {
+              "id": "team_ra",
+              "name": "管理係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_a",
+              "tasks": [
+                {
+                  "id": "task_rdoc",
+                  "text": "文書管理",
+                  "status": "normal",
+                  "originId": "task_doc",
+                  "details": [
+                    {
+                      "id": "detail_rreceive",
+                      "text": "受付",
+                      "status": "normal",
+                      "originId": "detail_receive"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_rplain",
+                  "text": "照会対応",
+                  "status": "normal",
+                  "originId": "task_plain",
+                  "details": []
+                }
+              ]
+            },
+            {
+              "id": "team_ra2",
+              "name": "連絡係",
+              "status": "new",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_rsplit1",
+                  "text": "連絡調整",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_rcontact1",
+                      "text": "庁内連絡",
+                      "status": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_rb",
+      "name": "B部",
+      "status": "new",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_rb",
+          "name": "移管課",
+          "status": "new",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_rb",
+              "name": "新係",
+              "status": "new",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_rbdoc",
+                  "text": "文書管理",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_rstore",
+                      "text": "保存",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_rsend",
+                      "text": "送付",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_sign",
+                      "text": "電子署名",
+                      "status": "new"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_rbdata",
+                  "text": "データ整理",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_rsort",
+                      "text": "分類",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_rindex",
+                      "text": "索引",
+                      "status": "normal"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_rbmerge",
+                  "text": "資料管理",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_rmerged",
+                      "text": "台帳・目録",
+                      "status": "normal"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_rsplit2",
+                  "text": "連絡調整",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_rcontact2",
+                      "text": "庁外連絡",
+                      "status": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_rd",
+      "name": "D部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "originId": "dept_d",
+      "children": [
+        {
+          "id": "sec_rd",
+          "name": "共通課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_d",
+          "children": [
+            {
+              "id": "team_rd",
+              "name": "共通係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_d",
+              "tasks": [
+                {
+                  "id": "task_rkeep",
+                  "text": "定例業務",
+                  "status": "normal",
+                  "originId": "task_keep",
+                  "details": [
+                    {
+                      "id": "detail_rkeep",
+                      "text": "定例報告",
+                      "status": "normal",
+                      "originId": "detail_keep"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": "link_1",
+      "fromType": "detail",
+      "fromId": "detail_store",
+      "toType": "detail",
+      "toId": "detail_rstore",
+      "color": ""
+    },
+    {
+      "id": "link_2",
+      "fromType": "detail",
+      "fromId": "detail_send",
+      "toType": "detail",
+      "toId": "detail_rsend",
+      "color": ""
+    },
+    {
+      "id": "link_3",
+      "fromType": "detail",
+      "fromId": "detail_sort",
+      "toType": "detail",
+      "toId": "detail_rsort",
+      "color": ""
+    },
+    {
+      "id": "link_4",
+      "fromType": "detail",
+      "fromId": "detail_index",
+      "toType": "detail",
+      "toId": "detail_rindex",
+      "color": ""
+    },
+    {
+      "id": "link_5",
+      "fromType": "detail",
+      "fromId": "detail_register",
+      "toType": "detail",
+      "toId": "detail_rmerged",
+      "color": ""
+    },
+    {
+      "id": "link_6",
+      "fromType": "detail",
+      "fromId": "detail_catalog",
+      "toType": "detail",
+      "toId": "detail_rmerged",
+      "color": ""
+    },
+    {
+      "id": "link_7",
+      "fromType": "detail",
+      "fromId": "detail_contact",
+      "toType": "detail",
+      "toId": "detail_rcontact1",
+      "color": ""
+    },
+    {
+      "id": "link_8",
+      "fromType": "detail",
+      "fromId": "detail_contact",
+      "toType": "detail",
+      "toId": "detail_rcontact2",
+      "color": ""
+    }
+  ]
+}

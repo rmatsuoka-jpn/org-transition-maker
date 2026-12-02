@@ -40,8 +40,8 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 | 区分 | 主な関数・定数 | 内容 |
 |---|---|---|
 | 定数 | `APP_VERSION`、`SCHEMA_VERSION`、`COL`（色）、`LY`（寸法）、`ADD_H`、`FONT` | 版番号、データ形式の版、デザインの値 |
-| データモデル | `mkNode()`、`mkTask()`、`defaultState()`、`sampleState()`、`buildIndex()`、`walkTasks()`、`pathOf()` | 部・課・係（`children`）、業務（`tasks`）。`originId` は「現行のどれをコピーしたか」 |
-| リンクの判定 | `linkScope()`（部内／他部）、`linkColor()`、`deriveDecor()` | ハイライトは保存せず、リンクから毎回計算する |
+| データモデル | `mkNode()`、`mkTask()`、`mkDetail()`、`defaultState()`、`sampleState()`、`buildIndex()`、`walkTasks()`、`walkRows()`、`pathOf()` | 部・課・係（`children`）、業務（`tasks`）、詳細（`details`）。詳細は独立したIDと `kind: 'detail'` を持つ。`walkRows()` は詳細があれば詳細、なければ業務を走査する。`originId` は「現行のどれをコピーしたか」 |
+| リンクの判定 | `linkScope()`（部内／他部）、`linkColor()`、`displayLinks()`、`deriveDecor()` | ハイライトは保存せず、リンクから毎回計算する。詳細非表示時は `displayLinks()` が描画用に親へ集約する（保存リンクは変更しない） |
 | チェック | `runChecks()`（引き継ぎ漏れ／出所不明）、`changedDepts()`、`visibleDepts()` | |
 | 状態・履歴 | `ui`、`setState()`、`commit()`、`undo()`、`redo()`、`persist()`、`normalize()` | `commit()` が履歴・自動保存・再描画をまとめて行う |
 | 描画 | `buildSvg()`、`layoutSide()`（内部に `place()`、`drawOrgBox()`、`drawTaskBox()`）、`renderDiagram()` | 矢印の合流・分岐は `buildSvg()` の「遷移矢印」のブロック |
