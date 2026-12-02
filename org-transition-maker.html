@@ -337,6 +337,9 @@ const LY = {
   fs:13, lh:18, tfs:12.5, tlh:17, rowPad:2, nfs:11, nlh:15,
   deptGap:28, top:96, margin:24
 };
+const PRINT_CENTER_GAP = 170;
+const PRINT_REF_FONT = 10.5;
+const PRINT_REF_LINE_H = 16;
 const ADD_H = 26; // 編集モードで業務の箱の下端に出す追加ボタンの高さ
 const STORE_KEY ='otm:v1:' + location.pathname;
 const AUTOSAVE_KEY = 'otm:autosave:' + location.pathname;
@@ -793,6 +796,45 @@ function unitSummary(u){
   return `${name}　変更なし（${teams}${lvName(2)}・${tasks}業務）`;
 }
 
+function printReferences(linkPages){
+  const groups = new Map();
+  const add = (id, type, outgoing, link, index, page) => {
+    if (!groups.has(id)) groups.set(id, { type, outgoing, link, refs: [] });
+    groups.get(id).refs.push({ index, page });
+  };
+  state.links.forEach((link, i) => {
+    const fromPage = linkPages.get(link.fromId), toPage = linkPages.get(link.toId);
+    if (!fromPage || !toPage || fromPage === toPage) return;
+    add(link.fromId, link.fromType, true, link, i + 1, toPage);
+    add(link.toId, link.toType, false, link, i + 1, fromPage);
+  });
+
+  const maxWidth = PRINT_CENTER_GAP / 2 - 28;
+  for (const group of groups.values()){
+    const { refs } = group;
+    const single = refs[0].page + '頁#' + refs[0].index;
+    group.lines = [];
+    if (refs.length === 1 && textW(single, PRINT_REF_FONT, false) <= maxWidth){
+      group.lines.push(single);
+      continue;
+    }
+    // 参照番号の途中で改行すると対応を追えなくなるため、番号単位で折り返す。
+    let line = '';
+    for (const { index } of refs){
+      const token = '#' + index;
+      const next = line ? line + ',' + token : token;
+      if (line && textW(next, PRINT_REF_FONT, false) > maxWidth){
+        group.lines.push(line);
+        line = token;
+      } else {
+        line = next;
+      }
+    }
+    group.lines.push(line);
+  }
+  return groups;
+}
+
 function buildSvg(mode, options = {}){
   const editing = mode === 'edit';
   const I = buildIndex(), decor = deriveDecor(I), chk = runChecks();
@@ -803,8 +845,9 @@ function buildSvg(mode, options = {}){
   // 印刷時は列幅・列間を詰め、業務名12.5pxの物理的な文字サイズを確保する。
   // A4横約7.5pt、A3横約10.8pt（8mm余白）。
   const W=options.print?[92,104,104,204]:LY.colW, g=options.print?20:LY.colGap;
-  const G=options.print?170:state.meta.settings.centerGap, margin=options.print?16:LY.margin;
+  const G=options.print?PRINT_CENTER_GAP:state.meta.settings.centerGap, margin=options.print?16:LY.margin;
   ctx.colW=W;
+  ctx.printRefRows = options.printRefRows;
   const XL = []; let x = margin; for (let c = 0; c < 4; c++){ XL[c] = x; x += W[c] + g; }
   const leftEnd = XL[3] + W[3];
   const XR = []; XR[3] = leftEnd + G; XR[2] = XR[3] + W[3] + g; XR[1] = XR[2] + W[2] + g; XR[0] = XR[1] + W[1] + g;
@@ -910,41 +953,18 @@ function buildSvg(mode, options = {}){
     if (editing) arrows.push(`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="16" data-kind="link" data-id="${esc(l.id)}"/>`);
   });
 
-  // ページをまたぐリンクは両端に同じ参照番号を表示し、移管を消さない。
-  if(options.linkPages){
-    const groups=new Map();
-    state.links.forEach((l,i)=>{
-      const a=anchorOf(l.fromType,l.fromId),b=anchorOf(l.toType,l.toId);
-      if(!!a===!!b)return;
-      const other=options.linkPages.get(a?l.toId:l.fromId);
-      if(!other||other===options.pageNo)return;
-      const id=a?l.fromId:l.toId,col=linkColor(l,I),key=(a?'a':'b')+id;
-      if(!groups.has(key))groups.set(key,{a,b,refs:[],col,type:a?l.fromType:l.toType});
-      groups.get(key).refs.push({i:i+1,page:other});
-    });
-    groups.forEach(({a,b,refs,col,type})=>{
-      const anchor=a||b,sign=a?1:-1,x=anchor.x+sign*3,y=anchor.y;
-      // 参照番号の途中で改行すると対応を追えなくなるため、番号単位で折り返す。
-      const maxW=Math.max(28,G/2-28),tokens=refs.map(r=>'#'+r.i);
-      const single=refs[0].page+'頁#'+refs[0].i;
-      const lines=[];
-      if(refs.length===1&&textW(single,10.5,false)<=maxW)lines.push(single);
-      else{
-        let line='';
-        for(const token of tokens){
-          const next=line?line+','+token:token;
-          if(line&&textW(next,10.5,false)>maxW){lines.push(line);line=token;}
-          else line=next;
-        }
-        if(line)lines.push(line);
-      }
-      const end=x+sign*14;
-      if(type==='team')bracket(anchor,col);
-      else if(a)arrows.push(`<circle cx="${x}" cy="${y}" r="2.8" fill="${col}"/>`);
-      arrows.push(`<path d="M${x},${y} L${end},${y}" fill="none" stroke="${col}" stroke-width="1.5"/>`);
-      if(!a)arrows.push(arrowHead(x,y,0,col));
-      lines.forEach((ln,j)=>arrows.push(txt(end+sign*3,y-8+j*12,14,ln,{fs:10.5,fill:col,anchor:a?'start':'end'})));
-    });
+  // ページをまたぐリンクは両端に同じ参照番号を表示する。
+  for (const [id, { type, outgoing, link, lines }] of options.printRefs || []){
+    const anchor = anchorOf(type, id);
+    if (!anchor) continue;
+    const sign = outgoing ? 1 : -1, x = anchor.x + sign * 3;
+    const y = anchor.printRefY ?? anchor.y, end = x + sign * 14, col = linkColor(link, I);
+    if (type === 'team') bracket(anchor, col);
+    else if (outgoing) arrows.push(`<circle cx="${x}" cy="${y}" r="2.8" fill="${col}"/>`);
+    arrows.push(`<path d="M${x},${y} L${end},${y}" fill="none" stroke="${col}" stroke-width="1.5"/>`);
+    if (!outgoing) arrows.push(arrowHead(x, y, 0, col));
+    lines.forEach((line, i) => arrows.push(txt(end + sign * 3, y - 8 + i * PRINT_REF_LINE_H, 14, line,
+      { fs: PRINT_REF_FONT, fill: col, anchor: outgoing ? 'start' : 'end' })));
   }
 
   // 凡例
@@ -1027,11 +1047,16 @@ function layoutSide(side, X, dir, ctx){
     const omitted=team.tasks.length-shown.length;
     const rows = shown.map(k => {
       const lines = wrap(k.text || '（未入力）', LY.tfs, iw - (k.status === 'new' ? 34 : 0), true);
-      return { k, lines, h: lines.length * LY.tlh + LY.rowPad * 2 };
+      const bodyH = lines.length * LY.tlh + LY.rowPad * 2;
+      const refRows = ctx.printRefRows?.get(k.id) || 1;
+      return { k, lines, bodyH, h: bodyH + (refRows - 1) * PRINT_REF_LINE_H };
     });
     const addH = editing ? ADD_H : 0;
-    const boxH = rows.length || omitted ? LY.padY * 2 + rows.reduce((a, r) => a + r.h, 0) + (omitted?20:0) + addH : (editing ? LY.padY * 2 + addH : 30);
-    return { rows, boxH, addH, omitted };
+    const bodyH = rows.length || omitted ? LY.padY * 2 + rows.reduce((a, r) => a + r.h, 0) + (omitted?20:0) + addH : (editing ? LY.padY * 2 + addH : 30);
+    // 係ごとの移管番号は、業務の参照番号と重ならないよう箱の末尾に置く。
+    const teamRefRows = ctx.printRefRows?.get(team.id) || 0;
+    const boxH = bodyH + (teamRefRows ? 20 + (teamRefRows - 1) * PRINT_REF_LINE_H : 0);
+    return { rows, bodyH, boxH, teamRefRows, addH, omitted };
   };
   const size = (n, lv) => {
     const me = measureOrg(n, lv); M.set(n.id, me);
@@ -1095,8 +1120,8 @@ function layoutSide(side, X, dir, ctx){
         ctx.shapes.push(txt(tx, ly, LY.tlh, ln, { fs: LY.tfs, fill, bold }));
         if (strike) ctx.shapes.push(`<line x1="${tx}" y1="${(ly + LY.tlh / 2 + 1).toFixed(2)}" x2="${(tx + textW(ln, LY.tfs, false)).toFixed(2)}" y2="${(ly + LY.tlh / 2 + 1).toFixed(2)}" stroke="${COL.gray}" stroke-width="1.2"/>`);
       });
-      if (k.status === 'new') ctx.shapes.push(badge(x + w - LY.padX - 30, y + (r.h - 14) / 2, 'NEW', COL.newBadge));
-      ctx.anchors.task[k.id] = { x: inner(3), y: y + r.h / 2 };
+      if (k.status === 'new') ctx.shapes.push(badge(x + w - LY.padX - 30, y + (r.bodyH - 14) / 2, 'NEW', COL.newBadge));
+      ctx.anchors.task[k.id] = { x: inner(3), y: y + r.bodyH / 2 };
       y += r.h;
     });
     if(tm.omitted){ctx.shapes.push(txt(x+LY.padX,y,20,`ほか${tm.omitted}件`,{fs:11,fill:'#6B6B6B'}));y+=20;}
@@ -1115,8 +1140,9 @@ function layoutSide(side, X, dir, ctx){
         btnR(bx + bw / 2 + 2, bw / 2 - 2, '＋ 現行から移す', { kind: 'addFrom', id: team.id }, false, '現行側の業務を選んで、この係へ移します');
       }
     }
-    const cy = top + tm.boxH / 2;
-    ctx.anchors.box[team.id] = { x: inner(3) + dir * 9, y: cy, edge: inner(3), dir, top, bottom: top + tm.boxH };
+    const cy = top + tm.bodyH / 2;
+    const printRefY = tm.teamRefRows ? top + tm.bodyH + 10 : undefined;
+    ctx.anchors.box[team.id] = { x: inner(3) + dir * 9, y: cy, edge: inner(3), dir, top, bottom: top + tm.boxH, printRefY };
     return cy;
   };
 
@@ -2244,10 +2270,7 @@ function exportCsv(){
   const csv = rows.map(r => r.map(v => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
   download(safeFile(state.meta.title) + '_遷移サマリー.csv', new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
 }
-function makePrintPages(){
-  const full=buildSvg('export',{print:true}),paper=state.meta.settings.printPaper;
-  const pageH=Math.floor(full.W*(paper==='A3'?279/404:192/281));
-  const render=(bands,lastPage)=>buildSvg('export',{print:true,bands,lastPage});
+function paginatePrintBands(full, pageH, render){
   const fit=(bands,lastPage)=>render(bands,lastPage).contentH+24<=pageH;
   const I=buildIndex(),changed=state.meta.settings.onlyChanged?changedDepts():new Set();
   const vis={current:visibleDepts('current',changed),revised:visibleDepts('revised',changed)};
@@ -2295,12 +2318,38 @@ function makePrintPages(){
     if(!fit(part,true)){if(part.length)pages.push(part);part=[];if(!fit(part,true))return null;}
   }
   pages.push(part);
-  const linkPages=new Map();
-  pages.forEach((bands,i)=>{
-    const a=render(bands,i===pages.length-1).anchors;
-    for(const id of [...Object.keys(a.task),...Object.keys(a.box)])linkPages.set(id,i+1);
-  });
-  return pages.map((bands,i)=>buildSvg('export',{print:true,bands,lastPage:i===pages.length-1,pageNo:i+1,pageCount:pages.length,pageH,linkPages}));
+  return pages;
+}
+
+function makePrintPages(){
+  const full = buildSvg('export', { print: true }), paper = state.meta.settings.printPaper;
+  const pageH = Math.floor(full.W * (paper === 'A3' ? 279 / 404 : 192 / 281));
+  const printRefRows = new Map();
+  const render = (bands, lastPage) => buildSvg('export', { print: true, bands, lastPage, printRefRows });
+  let pages, printRefs, grew;
+  do {
+    pages = paginatePrintBands(full, pageH, render);
+    if (!pages) return null;
+
+    const linkPages = new Map();
+    pages.forEach((bands, i) => {
+      const anchors = render(bands, i === pages.length - 1).anchors;
+      for (const id of [...Object.keys(anchors.task), ...Object.keys(anchors.box)]) linkPages.set(id, i + 1);
+    });
+    printRefs = printReferences(linkPages);
+
+    // 改ページで跨ページの移管が増えることがある。確保した高さを減らさず、ページ割りの往復を防ぐ。
+    grew = false;
+    for (const [id, { type, lines }] of printRefs){
+      const reserved = printRefRows.get(id) || (type === 'task' ? 1 : 0);
+      if (lines.length <= reserved) continue;
+      printRefRows.set(id, lines.length);
+      grew = true;
+    }
+  } while (grew);
+
+  return pages.map((bands, i) => buildSvg('export', { print: true, bands, lastPage: i === pages.length - 1,
+    pageNo: i + 1, pageCount: pages.length, pageH, printRefRows, printRefs }));
 }
 function doPrint(){
   const pages=makePrintPages();
