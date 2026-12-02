@@ -2,6 +2,7 @@
 <!--
   組織・業務遷移図メーカー（org-transition-maker）
   https://github.com/rmatsuoka-jpn/org-transition-maker
+  Version 0.1.0
   Copyright (c) 2026 R.Matsu
   Released under the MIT License: https://github.com/rmatsuoka-jpn/org-transition-maker/blob/main/LICENSE
 -->
@@ -313,6 +314,7 @@
    - 描画はすべて純粋なSVG（PNG/SVG出力と同一の描画結果）
    ========================================================= */
 
+const APP_VERSION = '0.1.0'; // リリースのたびに更新する（docs/RELEASE.md）
 const SCHEMA_VERSION = 1;
 const FONT = 'Meiryo, "Yu Gothic", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif';
 const COL = {
@@ -1114,6 +1116,10 @@ function panelHome(){
       '［ファイル］→［テキストで取り込む］から、「部,課,係,業務」形式のテキストやExcelの表を一括で取り込めます。', h('br'),
       '改正後側にも取り込むと、同じ業務名は自動で「継続」「移動」としてつながり、残った業務だけを手で処理すれば済みます。名前が少し違う業務は、業務をクリックすると「候補」が表示されます。', h('br'),
       '事務分掌規則などをAIで変換するためのプロンプトも、取り込み画面に入っています。'),
+    guideSec('about', 'このアプリについて',
+      `組織・業務遷移図メーカー　バージョン ${APP_VERSION}`, h('br'),
+      '© 2026 R.Matsu（MIT License）', h('br'),
+      '最新版・使い方：github.com/rmatsuoka-jpn/org-transition-maker'),
     guideSec('view', '表示の絞り込み・出力',
       '［表示］→「変更のある部だけ表示」をオンにすると、変更のない部を省いて表示・出力します。「表示する部」のチェックで、部ごとに分けて出力することもできます。絞り込み中は、図の下に「省略しています」と表示されます。'),
   ];
