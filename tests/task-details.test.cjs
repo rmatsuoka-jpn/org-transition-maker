@@ -39,7 +39,7 @@ assert(rows.filter(r=>r[4]==='連絡').length===2,'CSV分割は移行先ごと�
 assert(rows.some(r=>r[4]==='旧帳票'&&r[5]==='廃止')&&rows.some(r=>r[10]==='電子署名'&&r[5]==='新設'),'CSV詳細の廃止・新設');
 assert(rows.some(r=>r[3]==='照会対応'&&!r[4]&&r[5]==='継続'),'詳細なし業務の継続');
 const loaded=normalize(JSON.parse(JSON.stringify(state)));
-assert(loaded.schemaVersion===4&&!loaded.meta.settings.showDetails&&loaded.links.length===8,'JSON詳細・リンク・設定を復元');
+assert(loaded.schemaVersion===5&&!loaded.meta.settings.showDetails&&loaded.links.length===8,'JSON詳細・リンク・設定を復元');
 const ch=changedDepts();
 assert(!ch.has('dept_d')&&!ch.has('dept_rd')&&ch.has('dept_a')&&ch.has('dept_rb'),'部の変更判定');
 const unchanged=unchangedTaskIds(I,runChecks());
@@ -231,6 +231,16 @@ for(const show of [true,false])for(const paper of ['A4','A3']){
   const across=projected.filter(l=>pages.findIndex(p=>p.anchors.task[l.fromId])!==pages.findIndex(p=>p.anchors.task[l.toId]));
   assert(across.length>0&&across.every(l=>{const token='#'+l.number;const a=pages.find(p=>p.anchors.task[l.fromId]),b=pages.find(p=>p.anchors.task[l.toId]);return a?.svg.includes(token)&&b?.svg.includes(token); }),'同じ参照番号で追える '+show+' '+paper);
 }
+setState(normalize(fixture));
+const counts=transitionCounts(), csvRows=transitionRows().slice(1);
+assert(Object.entries(counts).every(([k,v])=>v===csvRows.filter(r=>r[5]===k).length)&&counts['統合']===2,'変更件数とCSVの統合・詳細行が一致');
+for(const style of ['curve','elbow','straight']){
+  state.meta.settings.arrowStyle=style;
+  const p=buildSvg('export');assert(p.legendUsed.has('inner')&&p.legendUsed.has('outer')&&p.legendUsed.has('merge')&&p.legendUsed.has('split'),'動的凡例 '+style);
+}
+state.meta.settings.showCounts=false;assert(!normalize(JSON.parse(JSON.stringify(state))).meta.settings.showCounts,'件数設定の保存');
+assert(!buildSvg('export').svg.includes('変更件数（全体'),'件数非表示');
+setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
 
 function execute(html,city,currentCsv,revisedCsv,fixture){
