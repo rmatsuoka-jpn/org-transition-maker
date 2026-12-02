@@ -746,8 +746,9 @@ function unchangedBand(b,unchanged){
   if(b.current.length!==1||b.revised.length!==1||b.filtered.current||b.filtered.revised)return false;
   const a=b.current[0],r=b.revised[0];
   if(a.lv!==r.lv||a.parents.length!==r.parents.length)return false;
+  const linked=new Set(state.links.flatMap(l=>[l.fromId,l.toId]));
   const sig=(n,lv)=>{
-    if(n.status!=='normal'||n.note||n.prevName)return null;
+    if(n.status!=='normal'||n.note||n.prevName||linked.has(n.id))return null;
     if(lv===2)return n.tasks.every(k=>unchanged.has(k.id))?[n.name,n.skip,n.tasks.map(k=>k.text)]:null;
     const kids=n.children.map(c=>sig(c,lv+1));return kids.includes(null)?null:[n.name,n.skip,kids];
   };
@@ -1078,14 +1079,17 @@ function layoutSide(side, X, dir, ctx){
 
 // 上位の箱は最初の帯だけに描く。ページごとに再描画する場合も同じ規則。
   const ancestors=new Map();
+  const unitHeight=(u,collapsed)=>{
+    const own=Math.max(0,...u.parents.map(n=>M.get(n.id).ownH));
+    return Math.max(own,collapsed?36:M.get(u.n.id).H,36);
+  };
   const measureBand=(units,collapsed)=>{
     if(!units.length)return 36;
-    let own=0,sub=0;
     units.forEach(u=>{
-      u.parents.forEach((n,lv)=>{if(!M.has(n.id))M.set(n.id,measureOrg(n,lv));own=Math.max(own,M.get(n.id).ownH);});
-      sub+=collapsed?36:size(u.n,u.lv);
+      u.parents.forEach((n,lv)=>{if(!M.has(n.id))M.set(n.id,measureOrg(n,lv));});
+      if(!collapsed)size(u.n,u.lv);
     });
-    return Math.max(own,sub+Math.max(0,units.length-1)*16);
+    return units.reduce((h,u)=>h+unitHeight(u,collapsed),0)+(units.length-1)*16;
   };
   const ancestor=(n,lv,top)=>{
     if(ancestors.has(n.id))return ancestors.get(n.id);
@@ -1105,23 +1109,28 @@ function layoutSide(side, X, dir, ctx){
     }
     let y=top;
     for(const u of units){
-      if(collapsed){
-        // 1行の要約は全列を使う。編集時は組織をクリックして選べる。
-        const label=unitSummary(u), lines=wrap(label,13,wAll-16,true);
-        // 極端に長い組織名でも帯外へはみ出さないよう短縮する。
-        const summary=lines.length>1?lines[0].slice(0,-1)+'…':label;
-        ctx.shapes.push(rectS(xs,y,wAll,36,{fill:'#FFFFFF',stroke:'#8C8C8C',sw:1,dash:'3 3',tip:label,data:editing?{kind:'node',id:u.n.id}:null}),txt(xs+8,y,36,summary,{fs:13,fill:'#6B6B6B'}));
-        y+=52;continue;
-      }
       let parent=null;
       u.parents.forEach((n,lv)=>{
         const a=ancestor(n,lv,y);
         if(parent&&!parent.children.includes(a.anchor))parent.children.push(a.anchor);
         parent=a;
       });
+      if(collapsed){
+        // 上位の箱・接続線を維持し、揃える単位以下を1行にまとめる。
+        const x=dir>0?X[u.lv]:X[3], w=dir>0?X[3]+W[3]-x:X[u.lv]+W[u.lv]-x;
+        const label=unitSummary(u), at=label.lastIndexOf('　変更なし');
+        const suffix=label.slice(at);let name=label.slice(0,at);
+        if(textW(label,13,false)>w-16){
+          while(name&&textW(name+'…'+suffix,13,false)>w-16)name=name.slice(0,-1);
+          name+='…';
+        }
+        ctx.shapes.push(rectS(x,y,w,36,{fill:'#FFFFFF',stroke:'#8C8C8C',sw:1,dash:'3 3',tip:label,data:editing?{kind:'node',id:u.n.id}:null}),txt(x+8,y,36,name+suffix,{fs:13,fill:'#6B6B6B'}));
+        if(parent)parent.children.push(y+18);
+        y+=unitHeight(u,true)+16;continue;
+      }
       const a=place(u.n,u.lv,y);
       if(parent)parent.children.push(a);
-      y+=M.get(u.n.id).H+16;
+      y+=unitHeight(u,false)+16;
     }
   };
   const finish=top=>{
@@ -2176,9 +2185,15 @@ function makePrintPages(){
     part.push(band);
   }
   if(!fit(part,true)){
+    // 凡例も載せられるよう、できる限り最後の帯を最終ページへ移す。
+    const last=part.pop();
     if(part.length)pages.push(part);
-    part=[];
-    if(!fit(part,true))return null;
+    part=last?[last]:[];
+    if(!fit(part,true)){
+      if(part.length)pages.push(part);
+      part=[];
+      if(!fit(part,true))return null;
+    }
   }
   pages.push(part);
   return pages.map((bands,i)=>buildSvg('export',{bands,lastPage:i===pages.length-1,pageNo:i+1,pageCount:pages.length,pageH}));
