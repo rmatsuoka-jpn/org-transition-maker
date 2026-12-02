@@ -1,0 +1,805 @@
+{
+  "schemaVersion": 4,
+  "meta": {
+    "title": "【サンプル】折れ線・曲線・直線の比較",
+    "headers": [
+      "部名",
+      "課名",
+      "係名",
+      "業務内容"
+    ],
+    "settings": {
+      "centerGap": 170,
+      "arrowStyle": "elbow",
+      "showLegend": true,
+      "onlyChanged": false,
+      "hidden": [],
+      "alignLevel": 1,
+      "collapseUnchanged": false,
+      "omitUnchangedTasks": false,
+      "showDetails": true,
+      "printPaper": "A4",
+      "includeNotes": false
+    }
+  },
+  "current": [
+    {
+      "id": "dept_a",
+      "name": "A部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_a",
+          "name": "資料課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_a",
+              "name": "管理係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_doc",
+                  "text": "文書管理",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_receive",
+                      "text": "受付",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_store",
+                      "text": "保存",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_send",
+                      "text": "送付",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_old",
+                      "text": "旧帳票",
+                      "status": "abolished"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_data",
+                  "text": "データ整理",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_sort",
+                      "text": "分類",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_index",
+                      "text": "索引",
+                      "status": "normal"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_merge",
+                  "text": "資料管理",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_register",
+                      "text": "台帳",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_catalog",
+                      "text": "目録",
+                      "status": "normal"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_split",
+                  "text": "連絡調整",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_contact",
+                      "text": "連絡",
+                      "status": "normal"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_plain",
+                  "text": "照会対応",
+                  "status": "normal",
+                  "details": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_d",
+      "name": "D部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_d",
+          "name": "共通課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_d",
+              "name": "共通係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_keep",
+                  "text": "定例業務",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_keep",
+                      "text": "定例報告",
+                      "status": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "elbow_cd",
+      "name": "架空比較部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "elbow_cs",
+          "name": "比較課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "elbow_ct",
+              "name": "旧比較係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "elbow_c1",
+                  "text": "比較業務1",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_c2",
+                  "text": "比較業務2",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_c3",
+                  "text": "比較業務3",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_c4",
+                  "text": "比較業務4",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_c5",
+                  "text": "比較業務5",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_c6",
+                  "text": "比較業務6",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_c7",
+                  "text": "比較業務7",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_c8",
+                  "text": "比較業務8",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_c9",
+                  "text": "比較業務9",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_c10",
+                  "text": "比較業務10",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_c11",
+                  "text": "比較業務11",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_c12",
+                  "text": "比較業務12",
+                  "status": "normal",
+                  "details": []
+                }
+              ]
+            },
+            {
+              "id": "elbow_cw",
+              "name": "旧一括係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "elbow_cwt",
+                  "text": "一括移管業務",
+                  "status": "normal",
+                  "details": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "revised": [
+    {
+      "id": "dept_ra",
+      "name": "A部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "originId": "dept_a",
+      "children": [
+        {
+          "id": "sec_ra",
+          "name": "資料課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_a",
+          "children": [
+            {
+              "id": "team_ra",
+              "name": "管理係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_a",
+              "tasks": [
+                {
+                  "id": "task_rdoc",
+                  "text": "文書管理",
+                  "status": "normal",
+                  "originId": "task_doc",
+                  "details": [
+                    {
+                      "id": "detail_rreceive",
+                      "text": "受付",
+                      "status": "normal",
+                      "originId": "detail_receive"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_rplain",
+                  "text": "照会対応",
+                  "status": "normal",
+                  "originId": "task_plain",
+                  "details": []
+                }
+              ]
+            },
+            {
+              "id": "team_ra2",
+              "name": "連絡係",
+              "status": "new",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_rsplit1",
+                  "text": "連絡調整",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_rcontact1",
+                      "text": "庁内連絡",
+                      "status": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_rb",
+      "name": "B部",
+      "status": "new",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_rb",
+          "name": "移管課",
+          "status": "new",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_rb",
+              "name": "新係",
+              "status": "new",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_rbdoc",
+                  "text": "文書管理",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_rstore",
+                      "text": "保存",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_rsend",
+                      "text": "送付",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_sign",
+                      "text": "電子署名",
+                      "status": "new"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_rbdata",
+                  "text": "データ整理",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_rsort",
+                      "text": "分類",
+                      "status": "normal"
+                    },
+                    {
+                      "id": "detail_rindex",
+                      "text": "索引",
+                      "status": "normal"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_rbmerge",
+                  "text": "資料管理",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_rmerged",
+                      "text": "台帳・目録",
+                      "status": "normal"
+                    }
+                  ]
+                },
+                {
+                  "id": "task_rsplit2",
+                  "text": "連絡調整",
+                  "status": "normal",
+                  "details": [
+                    {
+                      "id": "detail_rcontact2",
+                      "text": "庁外連絡",
+                      "status": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_rd",
+      "name": "D部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "originId": "dept_d",
+      "children": [
+        {
+          "id": "sec_rd",
+          "name": "共通課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_d",
+          "children": [
+            {
+              "id": "team_rd",
+              "name": "共通係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_d",
+              "tasks": [
+                {
+                  "id": "task_rkeep",
+                  "text": "定例業務",
+                  "status": "normal",
+                  "originId": "task_keep",
+                  "details": [
+                    {
+                      "id": "detail_rkeep",
+                      "text": "定例報告",
+                      "status": "normal",
+                      "originId": "detail_keep"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "elbow_rd",
+      "name": "架空比較部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "elbow_rs",
+          "name": "比較課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "elbow_rt",
+              "name": "新比較係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "elbow_r12",
+                  "text": "比較業務12",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_r11",
+                  "text": "比較業務11",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_r10",
+                  "text": "比較業務10",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_r9",
+                  "text": "比較業務9",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_r8",
+                  "text": "比較業務8",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_r7",
+                  "text": "比較業務7",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_r6",
+                  "text": "比較業務6",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_r5",
+                  "text": "比較業務5",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_r4",
+                  "text": "比較業務4",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_r3",
+                  "text": "比較業務3",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_r2",
+                  "text": "比較業務2",
+                  "status": "normal",
+                  "details": []
+                },
+                {
+                  "id": "elbow_r1",
+                  "text": "比較業務1",
+                  "status": "normal",
+                  "details": []
+                }
+              ]
+            },
+            {
+              "id": "elbow_rw",
+              "name": "新一括係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "elbow_rwt",
+                  "text": "一括移管業務",
+                  "status": "normal",
+                  "details": []
+                }
+              ]
+            }
+          ],
+          "originId": "elbow_cs"
+        }
+      ],
+      "originId": "elbow_cd"
+    }
+  ],
+  "links": [
+    {
+      "id": "link_1",
+      "fromType": "detail",
+      "fromId": "detail_store",
+      "toType": "detail",
+      "toId": "detail_rstore",
+      "color": ""
+    },
+    {
+      "id": "link_2",
+      "fromType": "detail",
+      "fromId": "detail_send",
+      "toType": "detail",
+      "toId": "detail_rsend",
+      "color": ""
+    },
+    {
+      "id": "link_3",
+      "fromType": "detail",
+      "fromId": "detail_sort",
+      "toType": "detail",
+      "toId": "detail_rsort",
+      "color": ""
+    },
+    {
+      "id": "link_4",
+      "fromType": "detail",
+      "fromId": "detail_index",
+      "toType": "detail",
+      "toId": "detail_rindex",
+      "color": ""
+    },
+    {
+      "id": "link_5",
+      "fromType": "detail",
+      "fromId": "detail_register",
+      "toType": "detail",
+      "toId": "detail_rmerged",
+      "color": ""
+    },
+    {
+      "id": "link_6",
+      "fromType": "detail",
+      "fromId": "detail_catalog",
+      "toType": "detail",
+      "toId": "detail_rmerged",
+      "color": ""
+    },
+    {
+      "id": "link_7",
+      "fromType": "detail",
+      "fromId": "detail_contact",
+      "toType": "detail",
+      "toId": "detail_rcontact1",
+      "color": ""
+    },
+    {
+      "id": "link_8",
+      "fromType": "detail",
+      "fromId": "detail_contact",
+      "toType": "detail",
+      "toId": "detail_rcontact2",
+      "color": ""
+    },
+    {
+      "id": "elbow_link1",
+      "fromType": "task",
+      "fromId": "elbow_c1",
+      "toType": "task",
+      "toId": "elbow_r1",
+      "color": ""
+    },
+    {
+      "id": "elbow_link2",
+      "fromType": "task",
+      "fromId": "elbow_c2",
+      "toType": "task",
+      "toId": "elbow_r2",
+      "color": ""
+    },
+    {
+      "id": "elbow_link3",
+      "fromType": "task",
+      "fromId": "elbow_c3",
+      "toType": "task",
+      "toId": "elbow_r3",
+      "color": ""
+    },
+    {
+      "id": "elbow_link4",
+      "fromType": "task",
+      "fromId": "elbow_c4",
+      "toType": "task",
+      "toId": "elbow_r4",
+      "color": ""
+    },
+    {
+      "id": "elbow_link5",
+      "fromType": "task",
+      "fromId": "elbow_c5",
+      "toType": "task",
+      "toId": "elbow_r5",
+      "color": ""
+    },
+    {
+      "id": "elbow_link6",
+      "fromType": "task",
+      "fromId": "elbow_c6",
+      "toType": "task",
+      "toId": "elbow_r6",
+      "color": ""
+    },
+    {
+      "id": "elbow_link7",
+      "fromType": "task",
+      "fromId": "elbow_c7",
+      "toType": "task",
+      "toId": "elbow_r7",
+      "color": ""
+    },
+    {
+      "id": "elbow_link8",
+      "fromType": "task",
+      "fromId": "elbow_c8",
+      "toType": "task",
+      "toId": "elbow_r8",
+      "color": ""
+    },
+    {
+      "id": "elbow_link9",
+      "fromType": "task",
+      "fromId": "elbow_c9",
+      "toType": "task",
+      "toId": "elbow_r9",
+      "color": ""
+    },
+    {
+      "id": "elbow_link10",
+      "fromType": "task",
+      "fromId": "elbow_c10",
+      "toType": "task",
+      "toId": "elbow_r10",
+      "color": ""
+    },
+    {
+      "id": "elbow_link11",
+      "fromType": "task",
+      "fromId": "elbow_c11",
+      "toType": "task",
+      "toId": "elbow_r11",
+      "color": ""
+    },
+    {
+      "id": "elbow_link12",
+      "fromType": "task",
+      "fromId": "elbow_c12",
+      "toType": "task",
+      "toId": "elbow_r12",
+      "color": ""
+    },
+    {
+      "id": "elbow_team",
+      "fromType": "team",
+      "fromId": "elbow_cw",
+      "toType": "team",
+      "toId": "elbow_rw",
+      "color": ""
+    }
+  ],
+  "notes": []
+}
