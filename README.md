@@ -9,7 +9,7 @@ PowerPointで図形や矢印を手作業で並べる手間をなくし、引き�
 
 ## 使い方
 
-1. [`org-transition-maker.html`](./org-transition-maker.html) をダウンロードします。
+1. [Releases（リリース）](../../releases) から、最新版の `org-transition-maker.html` をダウンロードします。
 2. ダブルクリックしてブラウザ（Microsoft Edge／Google Chrome 推奨）で開きます。
 3. 初回はサンプルが表示されます。［ファイル］→［新規作成］で白紙から作れます。
 
@@ -55,15 +55,20 @@ PowerPointで図形や矢印を手作業で並べる手間をなくし、引き�
 
 ```
 org-transition-maker.html   アプリ本体（HTML・CSS・JavaScriptを1ファイルに格納）
-samples/                    架空の組織によるサンプルデータ
+samples/                    架空の組織によるサンプルデータ（内容は samples/README.md）
+docs/DESIGN_GUIDE.md        デザインの基本ルール（色・文字・線・余白）
+docs/TESTING.md             改修時の確認用チェックリスト
+docs/RELEASE.md             リリース（配布）の手順と版番号の付け方
 docs/ISSUE_RULES.md         イシューの書き方とラベルの運用ルール
+AGENTS.md / CLAUDE.md       開発を担当するAI・人向けの説明書
+CHANGELOG.md                変更履歴
 .github/ISSUE_TEMPLATE/     イシューのテンプレート
 ```
 
 ## 開発の方針
 
+- **最重要ルール：外部ライブラリに依存せず、閉域環境（LGWANなど、インターネットに接続できない環境）で動くこと。** CDN・npmパッケージ・Webフォント・外部API・外部への通信は使いません（詳細は [AGENTS.md](./AGENTS.md)）。
 - 配布しやすさを優先し、**単一のHTMLファイル**の構成を維持します。
-- **外部ライブラリやCDNは使いません。** オフラインで動くことを、すべての変更の前提とします。
 - 図の描画は、すべて純粋なSVGで行います。画面表示と出力結果が一致するようにするためです。
 
 ## 要望・不具合の報告
