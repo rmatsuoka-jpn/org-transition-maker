@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "meta": {
     "title": "【サンプル】サンプル市 令和○年度 組織改正に伴う業務遷移図",
     "headers": [
@@ -13,7 +13,12 @@
       "arrowStyle": "curve",
       "showLegend": true,
       "onlyChanged": false,
-      "hidden": []
+      "hidden": [],
+      "alignLevel": 1,
+      "collapseUnchanged": false,
+      "omitUnchangedTasks": false,
+      "showDetails": true,
+      "printPaper": "A4"
     }
   },
   "current": [
@@ -44,12 +49,14 @@
                 {
                   "id": "task_s0001",
                   "text": "市長の日程調整",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0002",
                   "text": "式典・表彰",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             },
@@ -64,17 +71,20 @@
                 {
                   "id": "task_s0004",
                   "text": "広報紙の発行",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0005",
                   "text": "ホームページの運営",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0006",
                   "text": "報道対応",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -99,22 +109,26 @@
                 {
                   "id": "task_s0009",
                   "text": "文書の収受・発送",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0010",
                   "text": "庁議の運営",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0011",
                   "text": "公印の管理",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0012",
                   "text": "電話交換業務",
-                  "status": "abolished"
+                  "status": "abolished",
+                  "details": []
                 }
               ]
             },
@@ -129,12 +143,14 @@
                 {
                   "id": "task_s0014",
                   "text": "統計調査の実施",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0015",
                   "text": "統計書の作成",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -159,12 +175,14 @@
                 {
                   "id": "task_s0018",
                   "text": "職員の任用",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0019",
                   "text": "人事評価",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             },
@@ -179,17 +197,20 @@
                 {
                   "id": "task_s0021",
                   "text": "給与・手当",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0022",
                   "text": "福利厚生",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0023",
                   "text": "職員研修",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -214,12 +235,14 @@
                 {
                   "id": "task_s0026",
                   "text": "例規の審査",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0027",
                   "text": "訴訟事務",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             },
@@ -234,12 +257,14 @@
                 {
                   "id": "task_s0029",
                   "text": "入札・契約事務",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0030",
                   "text": "物品の調達",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -264,12 +289,14 @@
                 {
                   "id": "task_s0033",
                   "text": "公有財産の管理",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0034",
                   "text": "庁舎の維持管理",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -294,17 +321,20 @@
                 {
                   "id": "task_s0037",
                   "text": "地域防災計画の策定",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0038",
                   "text": "防災訓練",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0039",
                   "text": "避難所の運営",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -339,12 +369,14 @@
                 {
                   "id": "task_s0043",
                   "text": "総合計画の策定",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0044",
                   "text": "行政改革の推進",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -369,17 +401,20 @@
                 {
                   "id": "task_s0047",
                   "text": "予算編成",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0048",
                   "text": "決算",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0049",
                   "text": "市債の管理",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -404,22 +439,26 @@
                 {
                   "id": "task_s0052",
                   "text": "基幹システムの管理",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0053",
                   "text": "庁内ネットワークの運用",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0054",
                   "text": "情報セキュリティ対策",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0055",
                   "text": "行政手続のオンライン化",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -444,12 +483,14 @@
                 {
                   "id": "task_s0058",
                   "text": "市税の収納",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0059",
                   "text": "滞納整理",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -474,12 +515,14 @@
                 {
                   "id": "task_s0062",
                   "text": "個人住民税の賦課",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0063",
                   "text": "法人市民税の賦課",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -504,7 +547,8 @@
                 {
                   "id": "task_s0066",
                   "text": "土地の評価",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             },
@@ -519,12 +563,14 @@
                 {
                   "id": "task_s0068",
                   "text": "家屋の評価",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0069",
                   "text": "償却資産の課税",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -559,12 +605,14 @@
                 {
                   "id": "task_s0073",
                   "text": "都市計画の決定",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0074",
                   "text": "用途地域の管理",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -589,17 +637,20 @@
                 {
                   "id": "task_s0077",
                   "text": "公共交通の計画",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0078",
                   "text": "バス路線の調整",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0079",
                   "text": "LRT導入の検討",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -634,17 +685,20 @@
                 {
                   "id": "task_s0083",
                   "text": "防犯の推進",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0084",
                   "text": "交通安全の推進",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0085",
                   "text": "消費生活相談",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -669,12 +723,14 @@
                 {
                   "id": "task_s0088",
                   "text": "自治会の支援",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0089",
                   "text": "市民活動の支援",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -699,12 +755,14 @@
                 {
                   "id": "task_s0092",
                   "text": "住民票の発行",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0093",
                   "text": "戸籍の届出",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             },
@@ -719,12 +777,14 @@
                 {
                   "id": "task_s0095",
                   "text": "マイナンバーカードの交付",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0096",
                   "text": "証明書のコンビニ交付",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -749,12 +809,14 @@
                 {
                   "id": "task_s0099",
                   "text": "文化事業の企画",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0100",
                   "text": "文化施設の管理",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -779,12 +841,14 @@
                 {
                   "id": "task_s0103",
                   "text": "歴史資料の収集",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0104",
                   "text": "資料の展示",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -819,12 +883,14 @@
                 {
                   "id": "task_s0108",
                   "text": "環境基本計画の推進",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0109",
                   "text": "地球温暖化対策",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -849,12 +915,14 @@
                 {
                   "id": "task_s0112",
                   "text": "ごみの収集",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0113",
                   "text": "粗大ごみの受付",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -889,12 +957,14 @@
                 {
                   "id": "task_s0117",
                   "text": "地域福祉計画の推進",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0118",
                   "text": "民生委員の支援",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -919,12 +989,14 @@
                 {
                   "id": "task_s0121",
                   "text": "障害者手帳の交付",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0122",
                   "text": "障害福祉サービスの支給",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -949,17 +1021,20 @@
                 {
                   "id": "task_s0125",
                   "text": "児童手当",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0126",
                   "text": "保育所の入所",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0127",
                   "text": "子育て相談",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -984,17 +1059,20 @@
                 {
                   "id": "task_s0130",
                   "text": "介護予防の推進",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0131",
                   "text": "高齢者の見守り",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0132",
                   "text": "敬老事業",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -1035,13 +1113,15 @@
                   "id": "task_s0136",
                   "text": "市長の日程調整",
                   "status": "normal",
-                  "originId": "task_s0001"
+                  "originId": "task_s0001",
+                  "details": []
                 },
                 {
                   "id": "task_s0137",
                   "text": "式典・表彰",
                   "status": "normal",
-                  "originId": "task_s0002"
+                  "originId": "task_s0002",
+                  "details": []
                 }
               ]
             },
@@ -1058,19 +1138,22 @@
                   "id": "task_s0139",
                   "text": "広報紙の発行",
                   "status": "normal",
-                  "originId": "task_s0004"
+                  "originId": "task_s0004",
+                  "details": []
                 },
                 {
                   "id": "task_s0140",
                   "text": "ホームページの運営",
                   "status": "normal",
-                  "originId": "task_s0005"
+                  "originId": "task_s0005",
+                  "details": []
                 },
                 {
                   "id": "task_s0141",
                   "text": "報道対応",
                   "status": "normal",
-                  "originId": "task_s0006"
+                  "originId": "task_s0006",
+                  "details": []
                 }
               ]
             }
@@ -1098,19 +1181,22 @@
                   "id": "task_s0144",
                   "text": "文書の収受・発送",
                   "status": "normal",
-                  "originId": "task_s0009"
+                  "originId": "task_s0009",
+                  "details": []
                 },
                 {
                   "id": "task_s0145",
                   "text": "庁議の運営",
                   "status": "normal",
-                  "originId": "task_s0010"
+                  "originId": "task_s0010",
+                  "details": []
                 },
                 {
                   "id": "task_s0146",
                   "text": "公印の管理",
                   "status": "normal",
-                  "originId": "task_s0011"
+                  "originId": "task_s0011",
+                  "details": []
                 }
               ]
             }
@@ -1138,18 +1224,21 @@
                   "id": "task_s0149",
                   "text": "職員の任用",
                   "status": "normal",
-                  "originId": "task_s0018"
+                  "originId": "task_s0018",
+                  "details": []
                 },
                 {
                   "id": "task_s0150",
                   "text": "人事評価",
                   "status": "normal",
-                  "originId": "task_s0019"
+                  "originId": "task_s0019",
+                  "details": []
                 },
                 {
                   "id": "task_s0151",
                   "text": "職員研修",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             },
@@ -1166,13 +1255,15 @@
                   "id": "task_s0153",
                   "text": "給与・手当",
                   "status": "normal",
-                  "originId": "task_s0021"
+                  "originId": "task_s0021",
+                  "details": []
                 },
                 {
                   "id": "task_s0154",
                   "text": "福利厚生",
                   "status": "normal",
-                  "originId": "task_s0022"
+                  "originId": "task_s0022",
+                  "details": []
                 }
               ]
             }
@@ -1200,13 +1291,15 @@
                   "id": "task_s0157",
                   "text": "例規の審査",
                   "status": "normal",
-                  "originId": "task_s0026"
+                  "originId": "task_s0026",
+                  "details": []
                 },
                 {
                   "id": "task_s0158",
                   "text": "訴訟事務",
                   "status": "normal",
-                  "originId": "task_s0027"
+                  "originId": "task_s0027",
+                  "details": []
                 }
               ]
             }
@@ -1231,12 +1324,14 @@
                 {
                   "id": "task_s0161",
                   "text": "入札・契約事務",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0162",
                   "text": "物品の調達",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -1264,13 +1359,15 @@
                   "id": "task_s0165",
                   "text": "公有財産の管理",
                   "status": "normal",
-                  "originId": "task_s0033"
+                  "originId": "task_s0033",
+                  "details": []
                 },
                 {
                   "id": "task_s0166",
                   "text": "庁舎の維持管理",
                   "status": "normal",
-                  "originId": "task_s0034"
+                  "originId": "task_s0034",
+                  "details": []
                 }
               ]
             }
@@ -1298,19 +1395,22 @@
                   "id": "task_s0169",
                   "text": "地域防災計画の策定",
                   "status": "normal",
-                  "originId": "task_s0037"
+                  "originId": "task_s0037",
+                  "details": []
                 },
                 {
                   "id": "task_s0170",
                   "text": "防災訓練",
                   "status": "normal",
-                  "originId": "task_s0038"
+                  "originId": "task_s0038",
+                  "details": []
                 },
                 {
                   "id": "task_s0171",
                   "text": "避難所の運営",
                   "status": "normal",
-                  "originId": "task_s0039"
+                  "originId": "task_s0039",
+                  "details": []
                 }
               ]
             }
@@ -1336,17 +1436,20 @@
                 {
                   "id": "task_s0174",
                   "text": "防犯の推進",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0175",
                   "text": "交通安全の推進",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0176",
                   "text": "消費生活相談",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -1385,13 +1488,15 @@
                   "id": "task_s0180",
                   "text": "総合計画の策定",
                   "status": "normal",
-                  "originId": "task_s0043"
+                  "originId": "task_s0043",
+                  "details": []
                 },
                 {
                   "id": "task_s0181",
                   "text": "行政改革の推進",
                   "status": "normal",
-                  "originId": "task_s0044"
+                  "originId": "task_s0044",
+                  "details": []
                 }
               ]
             },
@@ -1406,12 +1511,14 @@
                 {
                   "id": "task_s0183",
                   "text": "統計調査の実施",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0184",
                   "text": "統計書の作成",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -1439,19 +1546,22 @@
                   "id": "task_s0187",
                   "text": "予算編成",
                   "status": "normal",
-                  "originId": "task_s0047"
+                  "originId": "task_s0047",
+                  "details": []
                 },
                 {
                   "id": "task_s0188",
                   "text": "決算",
                   "status": "normal",
-                  "originId": "task_s0048"
+                  "originId": "task_s0048",
+                  "details": []
                 },
                 {
                   "id": "task_s0189",
                   "text": "市債の管理",
                   "status": "normal",
-                  "originId": "task_s0049"
+                  "originId": "task_s0049",
+                  "details": []
                 }
               ]
             }
@@ -1479,19 +1589,22 @@
                   "id": "task_s0192",
                   "text": "基幹システムの管理",
                   "status": "normal",
-                  "originId": "task_s0052"
+                  "originId": "task_s0052",
+                  "details": []
                 },
                 {
                   "id": "task_s0193",
                   "text": "庁内ネットワークの運用",
                   "status": "normal",
-                  "originId": "task_s0053"
+                  "originId": "task_s0053",
+                  "details": []
                 },
                 {
                   "id": "task_s0194",
                   "text": "情報セキュリティ対策",
                   "status": "normal",
-                  "originId": "task_s0054"
+                  "originId": "task_s0054",
+                  "details": []
                 }
               ]
             }
@@ -1516,12 +1629,14 @@
                 {
                   "id": "task_s0197",
                   "text": "行政手続のオンライン化",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0198",
                   "text": "AI・データ活用の推進",
-                  "status": "new"
+                  "status": "new",
+                  "details": []
                 }
               ]
             }
@@ -1549,13 +1664,15 @@
                   "id": "task_s0201",
                   "text": "市税の収納",
                   "status": "normal",
-                  "originId": "task_s0058"
+                  "originId": "task_s0058",
+                  "details": []
                 },
                 {
                   "id": "task_s0202",
                   "text": "滞納整理",
                   "status": "normal",
-                  "originId": "task_s0059"
+                  "originId": "task_s0059",
+                  "details": []
                 }
               ]
             }
@@ -1580,12 +1697,14 @@
                 {
                   "id": "task_s0205",
                   "text": "個人住民税の賦課",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0206",
                   "text": "法人市民税の賦課",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             },
@@ -1600,12 +1719,14 @@
                 {
                   "id": "task_s0208",
                   "text": "土地・家屋の評価",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0209",
                   "text": "償却資産の課税",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -1644,13 +1765,15 @@
                   "id": "task_s0213",
                   "text": "都市計画の決定",
                   "status": "normal",
-                  "originId": "task_s0073"
+                  "originId": "task_s0073",
+                  "details": []
                 },
                 {
                   "id": "task_s0214",
                   "text": "用途地域の管理",
                   "status": "normal",
-                  "originId": "task_s0074"
+                  "originId": "task_s0074",
+                  "details": []
                 }
               ]
             }
@@ -1678,18 +1801,21 @@
                   "id": "task_s0217",
                   "text": "公共交通の計画",
                   "status": "normal",
-                  "originId": "task_s0077"
+                  "originId": "task_s0077",
+                  "details": []
                 },
                 {
                   "id": "task_s0218",
                   "text": "バス路線の調整",
                   "status": "normal",
-                  "originId": "task_s0078"
+                  "originId": "task_s0078",
+                  "details": []
                 },
                 {
                   "id": "task_s0219",
                   "text": "LRT導入の推進",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -1728,13 +1854,15 @@
                   "id": "task_s0223",
                   "text": "自治会の支援",
                   "status": "normal",
-                  "originId": "task_s0088"
+                  "originId": "task_s0088",
+                  "details": []
                 },
                 {
                   "id": "task_s0224",
                   "text": "市民活動の支援",
                   "status": "normal",
-                  "originId": "task_s0089"
+                  "originId": "task_s0089",
+                  "details": []
                 }
               ]
             }
@@ -1762,13 +1890,15 @@
                   "id": "task_s0227",
                   "text": "住民票の発行",
                   "status": "normal",
-                  "originId": "task_s0092"
+                  "originId": "task_s0092",
+                  "details": []
                 },
                 {
                   "id": "task_s0228",
                   "text": "戸籍の届出",
                   "status": "normal",
-                  "originId": "task_s0093"
+                  "originId": "task_s0093",
+                  "details": []
                 }
               ]
             },
@@ -1785,13 +1915,15 @@
                   "id": "task_s0230",
                   "text": "マイナンバーカードの交付",
                   "status": "normal",
-                  "originId": "task_s0095"
+                  "originId": "task_s0095",
+                  "details": []
                 },
                 {
                   "id": "task_s0231",
                   "text": "証明書のコンビニ交付",
                   "status": "normal",
-                  "originId": "task_s0096"
+                  "originId": "task_s0096",
+                  "details": []
                 }
               ]
             }
@@ -1819,18 +1951,21 @@
                   "id": "task_s0234",
                   "text": "文化事業の企画",
                   "status": "normal",
-                  "originId": "task_s0099"
+                  "originId": "task_s0099",
+                  "details": []
                 },
                 {
                   "id": "task_s0235",
                   "text": "文化施設の管理",
                   "status": "normal",
-                  "originId": "task_s0100"
+                  "originId": "task_s0100",
+                  "details": []
                 },
                 {
                   "id": "task_s0236",
                   "text": "歴史資料の収集・展示",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -1869,13 +2004,15 @@
                   "id": "task_s0240",
                   "text": "環境基本計画の推進",
                   "status": "normal",
-                  "originId": "task_s0108"
+                  "originId": "task_s0108",
+                  "details": []
                 },
                 {
                   "id": "task_s0241",
                   "text": "地球温暖化対策",
                   "status": "normal",
-                  "originId": "task_s0109"
+                  "originId": "task_s0109",
+                  "details": []
                 }
               ]
             }
@@ -1903,13 +2040,15 @@
                   "id": "task_s0244",
                   "text": "ごみの収集",
                   "status": "normal",
-                  "originId": "task_s0112"
+                  "originId": "task_s0112",
+                  "details": []
                 },
                 {
                   "id": "task_s0245",
                   "text": "粗大ごみの受付",
                   "status": "normal",
-                  "originId": "task_s0113"
+                  "originId": "task_s0113",
+                  "details": []
                 }
               ]
             }
@@ -1948,13 +2087,15 @@
                   "id": "task_s0249",
                   "text": "地域福祉計画の推進",
                   "status": "normal",
-                  "originId": "task_s0117"
+                  "originId": "task_s0117",
+                  "details": []
                 },
                 {
                   "id": "task_s0250",
                   "text": "民生委員の支援",
                   "status": "normal",
-                  "originId": "task_s0118"
+                  "originId": "task_s0118",
+                  "details": []
                 }
               ]
             }
@@ -1982,13 +2123,15 @@
                   "id": "task_s0253",
                   "text": "障害者手帳の交付",
                   "status": "normal",
-                  "originId": "task_s0121"
+                  "originId": "task_s0121",
+                  "details": []
                 },
                 {
                   "id": "task_s0254",
                   "text": "障害福祉サービスの支給",
                   "status": "normal",
-                  "originId": "task_s0122"
+                  "originId": "task_s0122",
+                  "details": []
                 }
               ]
             }
@@ -2016,19 +2159,22 @@
                   "id": "task_s0257",
                   "text": "介護予防の推進",
                   "status": "normal",
-                  "originId": "task_s0130"
+                  "originId": "task_s0130",
+                  "details": []
                 },
                 {
                   "id": "task_s0258",
                   "text": "高齢者の見守り",
                   "status": "normal",
-                  "originId": "task_s0131"
+                  "originId": "task_s0131",
+                  "details": []
                 },
                 {
                   "id": "task_s0259",
                   "text": "敬老事業",
                   "status": "normal",
-                  "originId": "task_s0132"
+                  "originId": "task_s0132",
+                  "details": []
                 }
               ]
             }
@@ -2063,12 +2209,14 @@
                 {
                   "id": "task_s0263",
                   "text": "児童手当",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0264",
                   "text": "保育所の入所",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -2093,12 +2241,14 @@
                 {
                   "id": "task_s0267",
                   "text": "こどもの総合相談",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_s0268",
                   "text": "ヤングケアラーの支援",
-                  "status": "new"
+                  "status": "new",
+                  "details": []
                 }
               ]
             }
