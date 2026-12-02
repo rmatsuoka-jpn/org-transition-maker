@@ -1,0 +1,248 @@
+// #22 重点関数テスト（Node.js標準機能のみ。DOMと文字幅を模擬し、実ブラウザの代わりにはならない）
+const fs=require('node:fs');
+const path=require('node:path');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const testSource=String.raw`
+renderDiagram=()=>{};renderToolbar=()=>{};renderPanel=()=>{};toast=()=>{};
+const report=[],assert=(cond,msg)=>{if(!cond)throw Error(msg);report.push(msg);};
+const clean=()=>{const c=runChecks();return c.leaks.length===0&&c.orphans.length===0;};
+setState(normalize(JSON.parse(city)));
+assert(clean(),'既存都市サンプル：漏れ・出所不明0');
+assert(transitionRows().every(r=>r.length===12),'既存サンプルCSVの全行12列');
+for(const level of [0,1,2])for(const paper of ['A4','A3']){
+  state.meta.settings.alignLevel=level;state.meta.settings.printPaper=paper;
+  const p=makePrintPages();assert(p&&p.length>0,'既存サンプル印刷 '+level+' '+paper);
+}
+const imported=defaultState();
+assert(buildFromRows(parseImport(currentCsv).rows,imported.current)===73,'既存5列CSV現行73業務');
+buildFromRows(parseImport(revisedCsv).rows,imported.revised);setState(imported);
+const oldMatch=autoMatchRevised();
+assert(oldMatch.cont===43&&oldMatch.moved===23&&runChecks().leaks.length===6&&runChecks().orphans.length===4,'既存5列CSV自動対応の件数');
+setState(normalize(fixture));
+assert(clean(),'詳細サンプル：漏れ・出所不明0');
+const I=buildIndex();
+assert(I.get('detail_store').kind==='detail'&&I.get('detail_store').parentTask.id==='task_doc','詳細索引と親ID');
+const details=buildSvg('export');
+assert(details.anchors.task.detail_store&&details.anchors.task.detail_rstore&&!details.svg.includes('data-kind='),'詳細端点・出力SVGに編集UIなし');
+assert(details.svg.includes('stroke-dasharray="6 4"'),'他部移管の破線');
+assert(!partialTaskIds(I).has('task_data')&&partialTaskIds(I).has('task_doc')&&partialTaskIds(I).has('task_rbdoc'),'全詳細移管と一部移管の区別');
+assert(displayLinks(I).length===8,'詳細表示時は8本');
+state.meta.settings.showDetails=false;
+const hidden=buildSvg('export');
+assert(!hidden.anchors.task.detail_store&&hidden.anchors.task.task_doc&&hidden.H<details.H&&hidden.svg.includes('一部'),'詳細非表示：親への矢印・一部・帯高さ');
+assert(displayLinks(I).length===5,'集約で8本から5本、分岐を維持');
+assert(state.links.length===8,'表示変更は保存リンクを変更しない');
+const rows=transitionRows();
+assert(rows.every(r=>r.length===12)&&rows[0][4]==='現行_詳細'&&rows[0][10]==='改正後_詳細','CSV詳細列');
+assert(rows.filter(r=>r[10]==='台帳・目録').length===2,'CSV統合は移行元ごとの行');
+assert(rows.filter(r=>r[4]==='連絡').length===2,'CSV分割は移行先ごとの行');
+assert(rows.some(r=>r[4]==='旧帳票'&&r[5]==='廃止')&&rows.some(r=>r[10]==='電子署名'&&r[5]==='新設'),'CSV詳細の廃止・新設');
+assert(rows.some(r=>r[3]==='照会対応'&&!r[4]&&r[5]==='継続'),'詳細なし業務の継続');
+const loaded=normalize(JSON.parse(JSON.stringify(state)));
+assert(loaded.schemaVersion===3&&!loaded.meta.settings.showDetails&&loaded.links.length===8,'JSON詳細・リンク・設定を復元');
+const ch=changedDepts();
+assert(!ch.has('dept_d')&&!ch.has('dept_rd')&&ch.has('dept_a')&&ch.has('dept_rb'),'部の変更判定');
+const unchanged=unchangedTaskIds(I,runChecks());
+assert(unchanged.has('task_keep')&&unchanged.has('task_rkeep')&&!unchanged.has('task_doc')&&!unchanged.has('task_rdoc'),'詳細移管のある親業務を省略しない');
+state.meta.settings.omitUnchangedTasks=true;state.meta.settings.collapseUnchanged=true;
+const om=buildSvg('export');
+assert(om.anchors.task.task_doc&&om.svg.includes('変更なし'),'折りたたみ・業務省略との整合');
+state.meta.settings.onlyChanged=true;
+assert(!buildSvg('export').svg.includes('定例業務'),'部の絞り込み');
+state.meta.settings.onlyChanged=false;state.meta.settings.collapseUnchanged=false;state.meta.settings.omitUnchangedTasks=false;
+for(const show of [true,false])for(const level of [0,1,2])for(const paper of ['A4','A3']){
+  state.meta.settings.showDetails=show;state.meta.settings.alignLevel=level;state.meta.settings.printPaper=paper;
+  const p=makePrintPages();assert(p&&p.every(v=>!v.svg.includes('data-kind=')),'詳細サンプル印刷 '+show+' '+level+' '+paper);
+}
+const make=()=>{const d=defaultState(),add=(side,dep,sec,team)=>{let a=d[side].find(x=>x.name===dep);if(!a){a=mkNode(0,dep);d[side].push(a);}let b=a.children.find(x=>x.name===sec);if(!b){b=mkNode(1,sec);a.children.push(b);}const t=mkNode(2,team);b.children.push(t);return t;};return {d,add};};
+const {d,add}=make();
+const c=add('current','A部','資料課','管理係'),a=add('revised','A部','資料課','管理係'),b=add('revised','B部','移管課','新係');
+const parent=mkTask('文書管理');parent.details=[mkDetail('受付'),mkDetail('保存'),mkDetail('送付'),mkDetail('旧帳票','abolished')];c.tasks.push(parent);
+const copied=cloneTask(parent,true);a.tasks.push(copied);
+const plain=mkTask('照会');c.tasks.push(plain);a.tasks.push(cloneTask(plain,true));
+setState(d);
+assert(clean(),'詳細の複製・廃止除外');
+assert(rangeIds(parent.details[0].id,parent.details[2].id).length===3,'詳細のShift範囲選択');
+selectTask(parent.details[0].id,{ctrl:false,shift:false});selectTask(parent.details[1].id,{ctrl:true,shift:false});
+assert(ui.multi.length===2,'詳細のCtrl複数選択');
+performLink({type:'detail',id:parent.details[1].id},'team',b.id);
+assert(state.links.length===1&&state.links[0].fromType==='detail'&&state.links[0].toType==='detail','詳細の移管操作');
+assert(copied.details.length===2&&b.tasks[0].details.length===1&&clean(),'移動した詳細のコピーだけ削除');
+performLink({type:'detail',id:parent.details[2].id},'team',b.id);
+assert(b.tasks.length===1&&b.tasks[0].details.length===2&&clean(),'同一の親業務へ追加移管');
+const movedId=parent.details[1].id,linkId=state.links[0].id;
+removeLink(linkId);assert(runChecks().leaks.includes(movedId)&&runChecks().orphans.length===1,'詳細リンク解除で漏れ・出所不明');
+undo();assert(clean(),'リンク解除Undo');redo();assert(runChecks().leaks.includes(movedId),'リンク解除Redo');undo();
+const cx=buildIndex().get(parent.details[0].id);
+moveIn(cx.list,cx.task,1);assert(buildIndex().get(cx.parentTask.id).task.details[1].id===cx.task.id,'詳細並べ替え');
+undo();assert(buildIndex().get(cx.parentTask.id).task.details[0].id===cx.task.id,'並べ替えUndo');
+const par=buildIndex().get(parent.id);ctxForTask(par).find(v=>v&&v.label==='詳細を追加').fn();
+assert(buildIndex().get(parent.id).task.details.length===5,'右クリック相当の詳細追加');
+undo();assert(buildIndex().get(parent.id).task.details.length===4,'詳細追加Undo');
+const to=buildIndex().get(state.links[0].toId);bulkStatus([to.task.id],'new');
+assert(!state.links.some(l=>l.toId===to.task.id)&&runChecks().leaks.includes(movedId),'詳細の新設変更で既存対応を解除');
+undo();assert(clean(),'状態変更Undo');
+const del=buildIndex().get(state.links[0].toId);removeTasks([del.task.id]);commit();
+assert(!buildIndex().has(del.task.id)&&runChecks().leaks.includes(movedId),'詳細削除と関連リンク削除');
+undo();assert(clean(),'詳細削除Undo');
+const act=make(),ct=act.add('current','A部','課','係'),rt=act.add('revised','B部','課','係');
+const mp=mkTask('統合前');mp.details=[mkDetail('甲'),mkDetail('乙')];ct.tasks.push(mp);
+const rp=mkTask('統合後');rp.details=[mkDetail('甲乙')];rt.tasks.push(rp);
+setState(act.d);performMulti(mp.details.map(v=>v.id),'detail',rp.details[0].id);
+assert(state.links.length===2&&clean(),'詳細複数選択で統合');
+const split=mkTask('分割先');split.details=[mkDetail('甲の一部')];rt.tasks.push(split);commit();
+performLink({type:'detail',id:mp.details[0].id},'detail',split.details[0].id);
+assert(state.links.filter(l=>l.fromId===mp.details[0].id).length===2&&clean(),'詳細の分割');
+const full=make(),ft=full.add('current','A部','課','係'),fr=full.add('revised','B部','課','係');
+const fp=mkTask('全部');fp.details=[mkDetail('一'),mkDetail('二')];ft.tasks.push(fp);
+setState(full.d);performLink({type:'task',id:fp.id},'team',fr.id);
+assert(fr.tasks.length===1&&fr.tasks[0].details.length===2&&state.links.length===2&&clean(),'親を選んで全詳細移管');
+performLink({type:'task',id:fp.id},'team',fr.id);
+assert(state.links.length===2&&fr.tasks[0].details.length===2,'全詳細の二重移管を防止');
+const teamCase=make(),tc=teamCase.add('current','A部','課','係'),tr=teamCase.add('revised','B部','課','係');
+const tp=mkTask('係全体');tp.details=[mkDetail('一'),mkDetail('二')];tc.tasks.push(tp);
+setState(teamCase.d);performLink({type:'team',id:tc.id},'team',tr.id);
+assert(clean()&&tr.tasks[0].details.length===2,'係ごとの移管でも詳細を複製');
+const extra=mkDetail('追加詳細');tr.tasks[0].details.push(extra);commit();
+assert(runChecks().orphans.includes(extra.id),'包括移管でも対応のない詳細を検出');
+const it=defaultState();
+const parsed=parseImport('部,課,係,業務,詳細,状態\nA部,資料課,管理係,文書管理,受付,\n,,,,保存,\n,,,,旧帳票,廃止\n,,,照会対応,,');
+assert(parsed.rows.length===4&&parsed.rows[1].task==='文書管理','6列CSVの空欄親引き継ぎ');
+assert(parseImport('部,課,係,業務,詳細,状態\nA部,課,係,,孤立詳細,').warns.length===1,'親がない詳細行を警告');
+buildFromRows(parsed.rows,it.current);
+buildFromRows(parseImport('部,課,係,業務,詳細,状態\nA部,資料課,管理係,文書管理,受付,\n,,,照会対応,,\nB部,移管課,新係,文書管理,保存,\n,,,,電子署名,新設').rows,it.revised);
+setState(it);const matched=autoMatchRevised();
+assert(matched.cont===2&&matched.moved===1&&clean(),'詳細の自動対応・新設廃止判定');
+// PR #26 レビューの回帰テスト
+{
+  const m=make(),c=m.add('current','A部','課','元係'),a=m.add('revised','A部','課','元係'),b=m.add('revised','B部','課','先係');
+  const p=mkTask('文書管理');p.details=[mkDetail('受付')];c.tasks.push(p);a.tasks.push(cloneTask(p,true));
+  const q=mkTask('文書管理');const fresh=mkDetail('受付','new');q.details=[fresh];b.tasks.push(q);
+  setState(m.d);performLink({type:'team',id:c.id},'team',b.id);
+  assert(clean()&&fresh.status==='new'&&q.details.length===2&&q.details[1].status==='normal','係移管：同名新設を保持して通常詳細を追加');
+  assert(!a.tasks.length&&state.links.length===1,'係移管：成功した詳細のコピーだけ削除');
+  assert(transitionRows().some(r=>r[4]==='受付'&&r[5]==='他部移管'&&r[10]==='受付')&&transitionRows().filter(r=>r[5]==='新設').length===1,'係移管：CSVが新設と移管を区別');
+  undo();assert(clean()&&buildIndex().get(a.id).node.tasks.length===1,'係移管のUndoで元のコピー復元');
+}
+{
+  const m=make(),c=m.add('current','A部','課','元係'),a=m.add('revised','A部','課','元係'),b=m.add('revised','B部','課','先係');
+  const p=mkTask('文書管理');p.details=[mkDetail('受付')];c.tasks.push(p);a.tasks.push(cloneTask(p,true));
+  const q=mkTask('文書管理');q.details=[mkDetail('受付'),mkDetail('受付')];b.tasks.push(q);
+  setState(m.d);const before=JSON.stringify(state);let msg='';const oldToast=toast;toast=s=>msg=s;
+  performLink({type:'team',id:c.id},'team',b.id);toast=oldToast;
+  assert(JSON.stringify(state)===before&&msg.includes('個別'),'曖昧な係移管：保存データと元のコピーを変更せず中止');
+}
+{
+  const m=make(),c=m.add('current','A部','課','元係'),a=m.add('revised','A部','課','元係'),b=m.add('revised','B部','課','先係'),bc=m.add('current','B部','課','先係');
+  const p=mkTask('文書管理');p.details=[mkDetail('受付'),mkDetail('保存')];c.tasks.push(p);a.tasks.push(cloneTask(p,true));
+  const plain=mkTask('文書管理');bc.tasks.push(plain);const cp=cloneTask(plain,true);b.tasks.push(cp);
+  setState(m.d);performLink({type:'detail',id:p.details[0].id},'team',b.id);
+  assert(clean()&&b.tasks.length===2&&!cp.details.length&&cp.originId===plain.id,'同名の単独業務とその継続関係を維持');
+  performLink({type:'detail',id:p.details[1].id},'team',b.id);
+  assert(clean()&&b.tasks.length===2&&b.tasks[1].details.length===2,'詳細用の親を再利用し重複作成しない');
+  assert(transitionRows().some(r=>r[3]==='文書管理'&&!r[4]&&r[5]==='継続'),'既存の単独業務のCSV継続行を維持');
+}
+{
+  const m=make(),c=m.add('current','A部','課','元係'),a=m.add('revised','A部','課','元係'),b=m.add('revised','B部','課','先係');
+  const p=mkTask('文書管理');p.details=[mkDetail('受付')];c.tasks.push(p);
+  const cp=cloneTask(p,true);cp.details.push(mkDetail('独自詳細','new'));a.tasks.push(cp);
+  const q=mkTask('文書管理');b.tasks.push(q);
+  setState(m.d);const before=JSON.stringify(state);performLink({type:'team',id:c.id},'team',b.id);
+  assert(JSON.stringify(state)===before,'係移管：単独業務を暗黙に親へ変えない');
+  performLink({type:'detail',id:p.details[0].id},'team',b.id);
+  const chk=runChecks();
+  assert(!chk.leaks.length&&chk.orphans.length===1&&chk.orphans[0]===q.id&&a.tasks.length===1&&cp.details.length===1&&cp.details[0].text==='独自詳細','移動元コピーの独自詳細と既存の未対応警告を保持');
+}
+{
+  const head='部,課,係,業務,詳細,状態\n',parentRow='総務部,総務課,総務係,文書管理,,',detailRows=['総務部,総務課,総務係,文書管理,受付,','総務部,総務課,総務係,文書管理,発送,'];
+  for(const list of [[parentRow,...detailRows],[...detailRows,parentRow],[detailRows[0],parentRow,detailRows[1]]]){
+    const parsed=parseImport(head+list.join('\n')),s=defaultState();
+    const count=buildFromRows(parsed.rows,s.current),tasks=s.current[0].children[0].children[0].tasks;
+    assert(count===1&&tasks.length===1&&tasks[0].details.length===2&&!parsed.warns.length&&summarize(parsed.rows).includes('業務 1件'),'CSVの親行順序とプレビューの一致');
+  }
+}
+// 再レビュー：親業務の状態は行順に関係なく配下の詳細へ適用する。
+{
+  const head='部,課,係,業務,詳細,状態\n',prefix='総務部,総務課,総務係,文書管理,';
+  for(const [side,word,st] of [['current','廃止','abolished'],['revised','新設','new']]){
+    const parent=prefix+','+word,details=[prefix+'受付,',prefix+'発送,'];
+    for(const [order,list] of [['前',[parent,...details]],['間',[details[0],parent,details[1]]],['後',[...details,parent]]]){
+      const parsed=parseImport(head+list.join('\n')),s=defaultState();
+      const count=buildFromRows(parsed.rows,s[side]);setState(s);
+      const p=s[side][0].children[0].children[0].tasks[0];
+      assert(count===1&&p.status===st&&p.details.length===2&&p.details.every(v=>v.status===st),'親の'+word+'を全詳細へ反映：親行が'+order);
+      assert(clean(),'親の'+word+'で漏れ・出所不明なし：親行が'+order);
+      const csv=transitionRows().slice(1);
+      assert(csv.length===2&&csv.every(r=>r[5]===word)&&csv.map(r=>r[side==='current'?4:10]).join(',')==='受付,発送','親の'+word+'の詳細CSV：親行が'+order);
+    }
+  }
+  for(const [side,word,st] of [['current','廃止','abolished'],['revised','新設','new']]){
+    const s=defaultState();buildFromRows(parseImport(head+prefix+',\n'+prefix+'受付,\n'+prefix+'発送,'+word).rows,s[side]);setState(s);
+    const p=s[side][0].children[0].children[0].tasks[0];
+    assert(p.status==='normal'&&p.details[0].status==='normal'&&p.details[1].status===st,'通常の親は詳細個別の'+word+'を維持');
+  }
+  for(const [side,word,st] of [['current','廃止','abolished'],['revised','新設','new']]){
+    const m=make(),c=m.add('current','総務部','総務課','総務係'),b=m.add('revised','総務部','総務課','総務係');
+    const p=mkTask('文書管理');p.details=[mkDetail('受付'),mkDetail('発送')];c.tasks.push(p);
+    const q=cloneTask(p,true);b.tasks.push(q);setState(m.d);
+    state.links.push({id:uid('link'),fromType:'detail',fromId:p.details[0].id,toType:'detail',toId:q.details[0].id,color:''});
+    commit();
+    buildFromRows(parseImport(head+prefix+'追加,\n'+prefix+','+word).rows,state[side]);
+    if(side==='revised')autoMatchRevised();commit();
+    const target=side==='current'?p:q;
+    assert(target.status===st&&target.details.length===3&&target.details.every(v=>v.status===st),'追加取り込み：既存と追加の詳細へ'+word+'を反映');
+    assert(!state.links.length&&q.details.every(v=>!v.originId),'追加取り込み：'+word+'の詳細リンク・コピー対応を解除');
+    const csv=transitionRows().slice(1);
+    assert(csv.filter(r=>r[5]===word).length===3,'追加取り込み：'+word+'の詳細CSV');
+    undo();assert(clean()&&state.links.length===1&&buildIndex().get(target.id).task.details.length===2,'追加取り込みのUndo：'+word);
+  }
+}
+{
+  setState(normalize(fixture));state.meta.settings.showDetails=false;
+  for(const style of ['curve','straight']){
+    state.meta.settings.arrowStyle=style;
+    const built=buildSvg('export'),a=built.anchors.task.task_split,x=a.x+3,y=a.y;
+    const trunk=built.svg.match(new RegExp('<path d="M'+x+','+y+' L([0-9.]+),'+y+'" fill="none" stroke="'+COL.gray+'" stroke-width="2"/>'));
+    assert(trunk&&built.svg.includes('<circle cx="'+trunk[1]+'" cy="'+y+'" r="3" fill="'+COL.gray+'"/>'),'混在分岐の共通幹と分岐点 '+style);
+    const branches=built.svg.match(new RegExp('<path d="M'+trunk[1]+','+y+'[^"]*"[^>]*>','g'))||[];
+    assert(branches.some(s=>s.includes('stroke="'+COL.red+'"')&&!s.includes('stroke-dasharray'))&&branches.some(s=>s.includes('stroke="'+COL.blue+'"')&&s.includes('stroke-dasharray="6 4"')),'混在分岐の各枝の色と線種 '+style);
+  }
+}
+const many=make(),source=mkTask('共通移管');source.details=[mkDetail('移管元')];
+const targets=[];
+for(let n=0;n<8;n++){
+  const l=many.add('current','架空部','架空課','係'+n),r=many.add('revised','架空部','架空課','係'+n);
+  r.originId=l.id;
+  for(let m=0;m<9;m++){const k=mkTask('定例業務'+n+'-'+m);l.tasks.push(k);r.tasks.push(cloneTask(k,true));}
+  if(n===0)l.tasks.push(source);
+  const k=mkTask('共通移管'+n);k.details=[mkDetail('移管先'+n)];r.tasks.push(k);targets.push(k.details[0]);
+}
+many.d.links=targets.map(v=>({id:uid('link'),fromType:'detail',fromId:source.details[0].id,toType:'detail',toId:v.id,color:''}));
+setState(many.d);
+for(const show of [true,false])for(const paper of ['A4','A3']){
+  state.meta.settings.showDetails=show;state.meta.settings.alignLevel=2;state.meta.settings.printPaper=paper;
+  const pages=makePrintPages();
+  assert(pages&&pages.length>1,'複数印刷ページ '+show+' '+paper);
+  const endpoint=show?source.details[0].id:source.id;
+  const sourcePage=pages.findIndex(p=>p.anchors.task[endpoint]);
+  const other=pages.findIndex((p,i)=>i!==sourcePage&&p.svg.includes('#'));
+  assert(sourcePage>=0&&other>=0&&pages[sourcePage].svg.includes('#'),'詳細跨ページ参照番号の両端 '+show+' '+paper);
+  const projected=displayLinks(buildIndex());
+  const across=projected.filter(l=>pages.findIndex(p=>p.anchors.task[l.fromId])!==pages.findIndex(p=>p.anchors.task[l.toId]));
+  assert(across.length>0&&across.every(l=>{const token='#'+l.number;const a=pages.find(p=>p.anchors.task[l.fromId]),b=pages.find(p=>p.anchors.task[l.toId]);return a?.svg.includes(token)&&b?.svg.includes(token); }),'同じ参照番号で追える '+show+' '+paper);
+}
+return report;`;
+
+function execute(html,city,currentCsv,revisedCsv,fixture){
+  const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(t){const fs=Number(this.font.match(/[\d.]+(?=px)/)?.[0]||12.5);return {width:[...String(t)].reduce((w,c)=>w+fs*(c.charCodeAt(0)>255?1:0.6),0)};}};}};
+  const doc={querySelector(){return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(){},body:stub};
+  const storage={getItem(){return null;},setItem(){},removeItem(){}};
+  const script=html.split('<script>')[1].split('</script>')[0];
+  new Function(script); // HTML中の全JavaScriptの構文検査
+  const code=script.split('/* ---------- 起動 ---------- */')[0];
+  const run=new Function('document','location','localStorage','window','confirm','city','currentCsv','revisedCsv','fixture',code+testSource);
+  return run(doc,{pathname:'/test'},storage,{addEventListener(){}},()=>true,city,currentCsv,revisedCsv,fixture);
+}
+const results=execute(read('org-transition-maker.html'),read('samples/sample-city-reorg.json'),read('samples/sample-city-current.csv'),read('samples/sample-city-revised.csv'),JSON.parse(read('samples/sample-task-details.json')));
+for(const result of results)console.log('OK '+result);
+console.log(results.length+'項目成功');
