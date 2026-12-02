@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "meta": {
     "title": "令和○年度 組織改正に伴う業務遷移図",
     "headers": [
@@ -13,7 +13,12 @@
       "arrowStyle": "curve",
       "showLegend": true,
       "onlyChanged": false,
-      "hidden": []
+      "hidden": [],
+      "alignLevel": 1,
+      "collapseUnchanged": false,
+      "omitUnchangedTasks": false,
+      "showDetails": true,
+      "printPaper": "A4"
     }
   },
   "current": [
@@ -44,22 +49,26 @@
                 {
                   "id": "task_51gi8x0vli",
                   "text": "文書の収受・発送",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_x056970vli",
                   "text": "庁議の運営",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_jtgtz30vli",
                   "text": "公印の管理",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_7fvdfl0vli",
                   "text": "電話交換業務",
-                  "status": "abolished"
+                  "status": "abolished",
+                  "details": []
                 }
               ]
             },
@@ -74,17 +83,20 @@
                 {
                   "id": "task_sqg3d80vli",
                   "text": "職員の任用",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_ppul220vli",
                   "text": "給与・手当",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_dpjlel0vli",
                   "text": "職員研修",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -109,12 +121,14 @@
                 {
                   "id": "task_ub0kxc0vli",
                   "text": "入札・契約事務",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_eu8d930vli",
                   "text": "物品の調達",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -149,12 +163,14 @@
                 {
                   "id": "task_q7nanp0vli",
                   "text": "総合計画の策定・進行管理",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_2fc8650vli",
                   "text": "行政改革の推進",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             },
@@ -169,17 +185,20 @@
                 {
                   "id": "task_upzo4x0vli",
                   "text": "基幹システムの管理",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_8ixuib0vli",
                   "text": "庁内ネットワークの運用",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_yomkuc0vli",
                   "text": "情報セキュリティ対策",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -217,24 +236,28 @@
                   "id": "task_yx7vwb0vli",
                   "text": "文書の収受・発送",
                   "status": "normal",
-                  "originId": "task_51gi8x0vli"
+                  "originId": "task_51gi8x0vli",
+                  "details": []
                 },
                 {
                   "id": "task_snc02h0vli",
                   "text": "庁議の運営",
                   "status": "normal",
-                  "originId": "task_x056970vli"
+                  "originId": "task_x056970vli",
+                  "details": []
                 },
                 {
                   "id": "task_qotbg60vli",
                   "text": "公印の管理",
                   "status": "normal",
-                  "originId": "task_jtgtz30vli"
+                  "originId": "task_jtgtz30vli",
+                  "details": []
                 },
                 {
                   "id": "task_54c5jn0vli",
                   "text": "物品の調達",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             },
@@ -250,13 +273,15 @@
                   "id": "task_yx9xi80vli",
                   "text": "職員の任用",
                   "status": "normal",
-                  "originId": "task_sqg3d80vli"
+                  "originId": "task_sqg3d80vli",
+                  "details": []
                 },
                 {
                   "id": "task_rapr4g0vli",
                   "text": "給与・手当",
                   "status": "normal",
-                  "originId": "task_ppul220vli"
+                  "originId": "task_ppul220vli",
+                  "details": []
                 }
               ]
             }
@@ -282,7 +307,8 @@
                   "id": "task_r89aax0vlj",
                   "text": "入札・契約事務",
                   "status": "normal",
-                  "originId": "task_ub0kxc0vli"
+                  "originId": "task_ub0kxc0vli",
+                  "details": []
                 }
               ]
             }
@@ -319,18 +345,21 @@
                   "id": "task_i9jprh0vlj",
                   "text": "総合計画の策定・進行管理",
                   "status": "normal",
-                  "originId": "task_q7nanp0vli"
+                  "originId": "task_q7nanp0vli",
+                  "details": []
                 },
                 {
                   "id": "task_8vqru30vlj",
                   "text": "行政改革の推進",
                   "status": "normal",
-                  "originId": "task_2fc8650vli"
+                  "originId": "task_2fc8650vli",
+                  "details": []
                 },
                 {
                   "id": "task_wck7870vli",
                   "text": "職員研修",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 }
               ]
             }
@@ -366,22 +395,26 @@
                 {
                   "id": "task_at11ze0vli",
                   "text": "基幹システムの管理",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_6i92550vli",
                   "text": "庁内ネットワークの運用",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_hl27950vli",
                   "text": "情報セキュリティ対策",
-                  "status": "normal"
+                  "status": "normal",
+                  "details": []
                 },
                 {
                   "id": "task_nkmt9d0vli",
                   "text": "業務のデジタル化推進",
-                  "status": "new"
+                  "status": "new",
+                  "details": []
                 }
               ]
             }
