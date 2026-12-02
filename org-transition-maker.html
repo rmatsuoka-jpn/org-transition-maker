@@ -1178,7 +1178,10 @@ function buildSvgLayout(mode, options = {}){
     if(!interactive){arrows.push(...parts);return;}
     const ids=group.map(o=>o.l.id), data={'rel-kind':'arrow','rel-links':JSON.stringify(ids)};
     if(!shared&&ids.length===1)Object.assign(data,{kind:'link',id:ids[0]});
-    arrows.push('<g'+(shared?' class="rel-shared"':'')+dataAttr(data)+'>',...parts,'</g>');
+    // 幹の水平区間は8pxの当たり判定を足す。枝の縦レーン・括弧の近くは広げない。
+    const trunk=shared&&parts.length>1?parts[0].match(/<path d="([^"]+)"/):null;
+    const hit=trunk?'<path class="rel-trunk-hit" d="'+trunk[1]+'" fill="none" stroke="transparent" stroke-width="8"/>':'';
+    arrows.push('<g'+(shared?' class="rel-shared"':'')+dataAttr(data)+'>',hit,...parts,'</g>');
   };
   const bracketDone = new Set();
   const bracket = (b, col) => {
