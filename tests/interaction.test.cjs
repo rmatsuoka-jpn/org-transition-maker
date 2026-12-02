@@ -156,6 +156,28 @@ function scenarios(){
     leave();
     assert(!arrow.classes.has('rel-dim')&&!arrow2.classes.has('rel-dim'),'#6 交差から図外で解除 '+mode+' '+zoom);
   }
+  // レビュー手順と同じ並び・逆順リンクを実際に描画し、枝のパスを利用して再現する。
+  setState(blankState());state.revised.push(mkDeptFull('revised'));
+  const left=state.current[0].children[0].children[0],right=state.revised[0].children[0].children[0];
+  left.tasks[0].text='受付';left.tasks[1].text='発送';right.tasks=[mkTask('受付'),mkTask('発送')];
+  state.links=[{id:'cross_a',fromId:left.tasks[0].id,toId:right.tasks[1].id,fromType:'task',toType:'task',color:''},{id:'cross_b',fromId:left.tasks[1].id,toId:right.tasks[0].id,fromType:'task',toType:'task',color:''}];
+  state.meta.settings.arrowStyle='straight';
+  for(const mode of ['edit','preview']){
+    const svg=buildSvg(mode).svg;
+    const hits=[...svg.matchAll(/<path class="linkhit" d="([^"]+)" fill="none" stroke="transparent" stroke-width="([^"]+)" data-kind="link" data-id="([^"]+)"\/>/g)];
+    assert(hits.length===2&&hits.every(m=>m[2]==='16'),'#6 レビュー再現：既存クリック幅16px '+mode);
+    const [a,b]=hits.map(m=>shape(m[1],m[3]));
+    const [p,q]=a.points,dx=q[0]-p[0],dy=q[1]-p[1];
+    const [u,w]=b.points,ex=w[0]-u[0],ey=w[1]-u[1],den=dx*ey-dy*ex;
+    const t=((u[0]-p[0])*ey-(u[1]-p[1])*ex)/den;
+    const ix=p[0]+t*dx,iy=p[1]+t*dy;
+    const len=Math.hypot(dx,dy),sin=Math.abs(den)/(len*Math.hypot(ex,ey));
+    const x=ix-dx/len*6/sin,y=iy-dy/len*6/sin;
+    assert(Math.abs(arrowShapeDistance2(x,y,b)-36)<1e-6&&arrowShapeDistance2(x,y,a)<1e-6,'#6 レビュー再現：他方の中心線から6px '+mode);
+    assert(eqSet(nearestArrowLinks([a,b],x,y,b.links),a.links),'#6 レビュー再現：手前の表示線を強調 '+mode);
+    assert(eqSet(nearestArrowLinks([a,b],ix,iy,a.links),b.links),'#6 レビュー再現：交点は描画順 '+mode);
+    assert(cleanSvg(buildSvg('export').svg),'#6 レビュー再現：出力に当たり判定なし '+mode);
+  }
   // 追加ボタンの既存クリック処理とリンク作成候補。
   setState(blankState());state.revised.push(mkDeptFull('revised'),mkDeptFull('revised'));
   const ct=state.current[0].children[0].children[0],rt=state.revised[0].children[0].children[0],rt2=state.revised[1].children[0].children[0];
