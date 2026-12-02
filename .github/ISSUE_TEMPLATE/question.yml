@@ -1,0 +1,28 @@
+name: 相談・質問
+description: 使い方、仕様の確認、方針の相談
+title: "[相談] 対象：内容"
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        このリポジトリは公開されています。**実在の組織名・職員名・内部資料は書かないでください。**
+  - type: textarea
+    id: question
+    attributes:
+      label: 相談・質問の内容
+      placeholder: 例）課と係が同じ名前の組織を取り込むと、どう表示されるか
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 背景・状況（任意）
+      description: どんな作業をしているときの疑問かを書くと、回答しやすくなります。
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 確認
+      options:
+        - label: 実在の組織名・職員名・内部資料を含めていない
+          required: true

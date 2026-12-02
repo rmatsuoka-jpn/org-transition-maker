@@ -1,0 +1,74 @@
+name: 不具合の報告
+description: 想定どおりに動かない、表示や出力がおかしい
+title: "[不具合] 対象：内容"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        このリポジトリは公開されています。**実在の組織名・職員名・内部資料は書かないでください。**
+        書き方は [イシューの運用ルール](https://github.com/rmatsuoka-jpn/org-transition-maker/blob/main/docs/ISSUE_RULES.md) を参照してください。
+  - type: textarea
+    id: summary
+    attributes:
+      label: 何が起きたか
+      description: 起きたことを簡潔に書いてください。
+      placeholder: 例）係を右クリックして「上へ」を押しても、順番が変わらない
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現手順
+      description: 同じ現象を起こすための操作を、順番に書いてください。
+      placeholder: |
+        1. サンプルを表示する
+        2. 改正後の「人事係」を右クリックする
+        3. 「上へ」を押す
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 本来どうなるべきか
+      placeholder: 例）人事係が総務係の上に移動する
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 領域
+      multiple: true
+      options:
+        - 編集
+        - 図・表示
+        - 取り込み
+        - 出力
+        - チェック
+        - 保存
+        - UI
+        - 分からない
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 利用環境
+      description: OSとブラウザ（分かればバージョンも）
+      placeholder: 例）Windows 11 / Microsoft Edge 131
+    validations:
+      required: true
+  - type: textarea
+    id: attachments
+    attributes:
+      label: 画面の画像・再現用データ（任意）
+      description: 架空の名称に置き換えたものだけを添付してください。
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 確認
+      options:
+        - label: 同じ内容のイシューがないことを確認した
+          required: true
+        - label: 実在の組織名・職員名・内部資料を含めていない
+          required: true
