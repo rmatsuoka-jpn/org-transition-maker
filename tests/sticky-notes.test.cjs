@@ -114,6 +114,80 @@ const testSource=String.raw`
     const ids=pages.flatMap(p=>p.noteIds);
     assert(ids.length===full.noteIds.length&&new Set(ids).size===ids.length&&full.noteIds.every(id=>ids.includes(id)),'付箋サンプル各対象を一度だけ印刷 '+paper+' '+level+' '+show);
   }
+
+  // PR #27 レビュー回帰：同じ帯・列・色の複数付箋で共有区間を作らない。
+  const routeFixture=defaultState(),dep=mkNode(0,'架空部'),sec=mkNode(1,'架空課'),team=mkNode(2,'架空係');
+  team.tasks=Array.from({length:8},(_,i)=>mkTask(i===0?'受付':i===1?'発送':'業務'+i));
+  sec.children=[team];dep.children=[sec];routeFixture.current=[dep];
+  setState(routeFixture);copyToRevised();
+  const leftTasks=state.current[0].children[0].children[0].tasks,rightTasks=state.revised[0].children[0].children[0].tasks;
+  const leftNotes=leftTasks.map(k=>addNote(k.id)),rightNotes=rightTasks.slice(0,3).map(k=>addNote(k.id));
+  const duplicate=addNote(leftTasks[0].id),orgNote=addNote(dep.id);
+  state.meta.settings.includeNotes=true;commit();
+  // すべての線分について、共線で正の長さの重複がないことを検査（点での交差は許容）。
+  const overlaps=(p,q)=>{
+    const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    for(let i=1;i<p.length;i++)for(let j=1;j<q.length;j++){
+      const a=p[i-1],b=p[i],c=q[j-1],d=q[j];
+      if(Math.abs(cross(a,b,c))>1e-7||Math.abs(cross(a,b,d))>1e-7)continue;
+      const k=Math.abs(b[0]-a[0])>=Math.abs(b[1]-a[1])?0:1;
+      if(Math.min(Math.max(a[k],b[k]),Math.max(c[k],d[k]))-Math.max(Math.min(a[k],b[k]),Math.min(c[k],d[k]))>1e-7)return true;
+    }
+    return false;
+  };
+  const checkRoutes=(p,ids,label)=>{
+    const notes=ids.map(id=>p.notePositions[id]).filter(Boolean);
+    assert(notes.length===ids.length,label+' 全付箋');
+    assert(notes.every(n=>n.route[0][0]===n.targetX&&n.route[0][1]===n.targetY&&n.route.at(-1)[1]>=n.y&&n.route.at(-1)[1]<=n.y+n.height),label+' 対象・付箋端点');
+    assert(notes.every((n,i)=>notes.slice(i+1).every(m=>!overlaps(n.route,m.route))),label+' 点線の共有区間なし');
+    assert(notes.every(n=>p.bandBounds.some(b=>n.route[2][1]>=b.top+4&&n.route[2][1]<=b.bodyTop-12)),label+' 帯上部の専用レーン');
+  };
+  const leftIds=[...leftNotes.map(n=>n.id),duplicate.id,orgNote.id],rightIds=rightNotes.map(n=>n.id);
+  for(const level of [0,1,2]){
+    state.meta.settings.alignLevel=level;
+    const p=buildSvg('edit');
+    checkRoutes(p,leftIds,'左 編集 '+level);checkRoutes(p,rightIds,'右 編集 '+level);
+    assert(p.noteWidths.current[3]>=8*9+8,'密集時は列間を確保 '+level);
+    assert(p.anchors.task[leftTasks[0].id].y===p.anchors.task[rightTasks[0].id].y,'接続余白追加後も左右同じ行 '+level);
+  }
+  // 印刷でも一定幅・レーン確保と出力オフ時の余白なしを確認。
+  for(const paper of ['A4','A3']){
+    state.meta.settings.printPaper=paper;
+    const full=buildSvg('export',{print:true}),pages=makePrintPages();
+    assert(pages&&pages.every(p=>p.W===full.W&&p.contentH+24<=p.H),'密集付箋印刷の共通幅 '+paper);
+    const pp=pages.find(p=>p.noteIds.includes(leftIds[0]));
+    checkRoutes(pp,leftIds,'左 印刷 '+paper);checkRoutes(pp,rightIds,'右 印刷 '+paper);
+    assert(!pp.svg.includes('data-kind='),'印刷に編集属性なし '+paper);
+  }
+  state.meta.settings.includeNotes=false;const off=buildSvg('export');const saved=state.notes;state.notes=[];
+  assert(buildSvg('export').svg===off.svg,'経路用余白も出力オフでは消える');state.notes=saved;
+  // プレビュー中の一覧から実際の編集用SVGを選択してスクロールする。
+  {
+    const originalQuery=document.querySelector,origDiagram=renderDiagram,origPanel=renderPanel,origToolbar=renderToolbar;
+    let selectedId=null,scrolled=0;
+    renderDiagram=()=>{lastNoteIds=buildSvg(ui.mode==='edit'?'edit':'export').noteIds;};
+    renderPanel=()=>{};renderToolbar=()=>{};
+    document.querySelector=q=>{
+      if(q.startsWith('#diagram [data-id=')){
+        selectedId=q;return {scrollIntoView(){scrolled++;}};
+      }
+      return originalQuery(q);
+    };
+    state.meta.settings.hidden=[];state.meta.settings.onlyChanged=false;state.meta.settings.collapseUnchanged=true;
+    for(const include of [true,false]){
+      state.meta.settings.includeNotes=include;setMode('preview');togglePanel();
+      assert(ui.mode==='preview'&&ui.previewNotesOpen,'プレビューで付箋一覧を開く '+include);
+      // 省略していない付箋に移動する場合は無関係な設定を変更しない。
+      state.meta.settings.collapseUnchanged=false;renderDiagram();
+      revealNote(leftIds[0]);
+      assert(ui.mode==='edit'&&!ui.previewNotesOpen&&ui.selected.id===leftIds[0]&&ui.panelOpen,'一覧から編集モードへ戻る '+include);
+      assert(selectedId.includes(leftIds[0])&&scrolled>0,'編集用SVGの該当付箋へスクロール '+include);
+      assert(state.meta.settings.includeNotes===include,'出力設定を変えない '+include);
+    }
+    state.meta.settings.hidden=[dep.id];setMode('preview');togglePanel();const prevScroll=scrolled;revealNote(leftIds[0]);
+    assert(!state.meta.settings.hidden.includes(dep.id)&&lastNoteIds.includes(leftIds[0])&&scrolled===prevScroll+1,'非表示の付箋でも表示を戻して移動');
+    document.querySelector=originalQuery;renderDiagram=origDiagram;renderPanel=origPanel;renderToolbar=origToolbar;
+  }
   return report;
 `;
 
@@ -124,8 +198,8 @@ function execute(html,city,currentCsv,revisedCsv,fixture,stickyFixture){
   const script=html.split('<script>')[1].split('</script>')[0];
   new Function(script); // HTML中の全JavaScriptの構文検査
   const code=script.split('/* ---------- 起動 ---------- */')[0];
-  const run=new Function('document','location','localStorage','window','confirm','city','currentCsv','revisedCsv','fixture','stickyFixture',code+testSource);
-  return run(doc,{pathname:'/test'},storage,{addEventListener(){}},()=>true,city,currentCsv,revisedCsv,fixture,stickyFixture);
+  const run=new Function('document','location','localStorage','window','confirm','city','currentCsv','revisedCsv','fixture','stickyFixture','CSS',code+testSource);
+  return run(doc,{pathname:'/test'},storage,{addEventListener(){}},()=>true,city,currentCsv,revisedCsv,fixture,stickyFixture,{escape:s=>String(s)});
 }
 // CSPと外部依存に関する静的確認（実際のオフライン動作確認とは別）。
 const app=read('org-transition-maker.html');
