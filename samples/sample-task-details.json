@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "title": "【サンプル】業務の詳細の移管",
     "headers": [
@@ -18,7 +18,8 @@
       "collapseUnchanged": false,
       "omitUnchangedTasks": false,
       "showDetails": true,
-      "printPaper": "A4"
+      "printPaper": "A4",
+      "includeNotes": false
     }
   },
   "current": [
@@ -457,5 +458,6 @@
       "toId": "detail_rcontact2",
       "color": ""
     }
-  ]
+  ],
+  "notes": []
 }
