@@ -104,22 +104,32 @@ const testSource=String.raw`
   state.meta.settings.showLegend=true;
   const before=buildSvg('export');assert(before.noteIds.includes(m.id),'付箋の表示');
   state.meta.settings.hidden=['dept_a'];assert(buildSvg('export').noteIds.length===0&&!buildSvg('export').svg.includes('付箋（メモ）'),'表示中の付箋が0件なら凡例なし');
+
+  setState(normalize(JSON.parse(stickyFixture)));
+  state.meta.settings.includeNotes=true;
+  for(const paper of ['A4','A3'])for(const level of [0,1,2])for(const show of [true,false]){
+    state.meta.settings.printPaper=paper;state.meta.settings.alignLevel=level;state.meta.settings.showDetails=show;
+    const full=buildSvg('export',{print:true}),pages=makePrintPages();
+    assert(pages&&pages.every(p=>p.W===full.W&&p.contentH+24<=p.H),'付箋サンプル印刷 '+paper+' '+level+' '+show);
+    const ids=pages.flatMap(p=>p.noteIds);
+    assert(ids.length===full.noteIds.length&&new Set(ids).size===ids.length&&full.noteIds.every(id=>ids.includes(id)),'付箋サンプル各対象を一度だけ印刷 '+paper+' '+level+' '+show);
+  }
   return report;
 `;
 
-function execute(html,city,currentCsv,revisedCsv,fixture){
+function execute(html,city,currentCsv,revisedCsv,fixture,stickyFixture){
   const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(t){const fs=Number(this.font.match(/[\d.]+(?=px)/)?.[0]||12.5);return {width:[...String(t)].reduce((w,c)=>w+fs*(c.charCodeAt(0)>255?1:0.6),0)};}};}};
   const doc={querySelector(){return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(){},body:stub};
   const storage={getItem(){return null;},setItem(){},removeItem(){}};
   const script=html.split('<script>')[1].split('</script>')[0];
   new Function(script); // HTML中の全JavaScriptの構文検査
   const code=script.split('/* ---------- 起動 ---------- */')[0];
-  const run=new Function('document','location','localStorage','window','confirm','city','currentCsv','revisedCsv','fixture',code+testSource);
-  return run(doc,{pathname:'/test'},storage,{addEventListener(){}},()=>true,city,currentCsv,revisedCsv,fixture);
+  const run=new Function('document','location','localStorage','window','confirm','city','currentCsv','revisedCsv','fixture','stickyFixture',code+testSource);
+  return run(doc,{pathname:'/test'},storage,{addEventListener(){}},()=>true,city,currentCsv,revisedCsv,fixture,stickyFixture);
 }
 // CSPと外部依存に関する静的確認（実際のオフライン動作確認とは別）。
 const app=read('org-transition-maker.html');
 if(!app.includes("connect-src 'none'")||!app.includes("default-src 'none'")||/<script[^>]+src\s*=|<link[^>]+rel=[\"']stylesheet/i.test(app)||/\b(?:fetch|XMLHttpRequest)\s*\(/.test(app))throw Error('CSPまたは外部依存');
-const results=execute(read('org-transition-maker.html'),read('samples/sample-city-reorg.json'),read('samples/sample-city-current.csv'),read('samples/sample-city-revised.csv'),JSON.parse(read('samples/sample-task-details.json')));
+const results=execute(read('org-transition-maker.html'),read('samples/sample-city-reorg.json'),read('samples/sample-city-current.csv'),read('samples/sample-city-revised.csv'),JSON.parse(read('samples/sample-task-details.json')),read('samples/sample-sticky-notes.json'));
 for(const result of results)console.log('OK '+result);
 console.log(results.length+'項目成功');
