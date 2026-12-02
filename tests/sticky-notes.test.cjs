@@ -2,7 +2,110 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
-const testSource="\n  renderDiagram=()=>{};renderToolbar=()=>{};renderPanel=()=>{};toast=()=>{};\n  const report=[],assert=(cond,msg)=>{if(!cond)throw Error(msg);report.push(msg);};\n  setState(normalize(fixture));const I=buildIndex();\n  const baseline=buildSvg('export'),csv=JSON.stringify(transitionRows()),checks=JSON.stringify(runChecks()),changed=JSON.stringify([...changedDepts()]);\n  for(const side of ['current','revised']){\n    for(const kind of ['node','task','detail']){\n      const targets=[...I.values()].filter(x=>x.side===side&&x.kind===kind);\n      for(const x of kind==='node'?[0,1,2].map(l=>targets.find(x=>x.level===l)):[targets[0]]){\n        const id=(x.node||x.task).id;\n        const menu=(kind==='node'?ctxForNode(x):ctxForTask(x)).find(v=>v?.label==='付箋を追加');\n        menu.fn();const n=state.notes.at(-1);assert(n.targetId===id&&n.color==='yellow','右クリック追加 '+side+' '+kind+' '+(x.level??''));\n        updateNote(n.id,{text:'メモ '+side+' '+kind,color:'blue'});\n      }\n    }\n  }\n  const a=addNote('detail_store'),b=addNote('detail_store');\n  updateNote(a.id,{text:'<確認>&\"\\n'+ '長文'.repeat(45),color:'pink'});\n  updateNote(b.id,{text:'別のメモ',color:'yellow'});\n  const edit=buildSvg('edit');\n  assert(edit.noteIds.includes(a.id)&&edit.svg.includes('&lt;確認&gt;&amp;&quot;')&&edit.svg.includes('stroke-dasharray=\"3 3\"'),'長文・特殊文字・点線');\n  assert(edit.notePositions[b.id].y>=edit.notePositions[a.id].y+edit.notePositions[a.id].height,'同じ対象の複数付箋は重ならない');\n  assert(edit.notePositions[a.id].y+edit.notePositions[a.id].height<=edit.H,'長文は描画範囲内');\n  assert(buildSvg('export').svg===baseline.svg,'出力既定オフ：余白・点線・凡例を含め従来と同一');\n  assert(JSON.stringify(transitionRows())===csv&&JSON.stringify(runChecks())===checks&&JSON.stringify([...changedDepts()])===changed,'CSV・チェック・変更判定への影響なし');\n  state.meta.settings.includeNotes=true;commit();\n  const output=buildSvg('export');\n  assert(output.W>baseline.W&&output.svg.includes('付箋（メモ）')&&!output.svg.includes('data-kind='),'出力オン・純粋SVG');\n  for(const level of [0,1,2]){\n    state.meta.settings.alignLevel=level;\n    const p=buildSvg('export');\n    assert(p.notePositions[a.id].targetY===p.anchors.task.detail_store.y,'行揃え追従 '+level);\n  }\n  const detail=buildIndex().get('detail_store');\n  detail.task.text='変更した詳細';moveIn(detail.list,detail.task,1);\n  let p=buildSvg('export');assert(p.notePositions[a.id].targetY===p.anchors.task.detail_store.y,'名称変更・並べ替え追従');\n  state.meta.settings.showDetails=false;p=buildSvg('export');\n  assert(p.notePositions[a.id].targetY===p.anchors.task.task_doc.y&&p.svg.includes('詳細：')&&state.notes.find(n=>n.id===a.id).targetId==='detail_store','詳細を隠すと親行へ投影');\n  state.meta.settings.hidden=['dept_a'];assert(!buildSvg('export').noteIds.includes(a.id),'部を選択して非表示');\n  state.meta.settings.hidden=[];state.meta.settings.showDetails=true;\n  const keep=addNote('task_keep');state.meta.settings.omitUnchangedTasks=true;\n  assert(!buildSvg('export').noteIds.includes(keep.id),'変更なし業務の省略');\n  state.meta.settings.omitUnchangedTasks=false;state.meta.settings.collapseUnchanged=true;\n  assert(!buildSvg('export').noteIds.includes(keep.id),'折りたたみ');\n  state.meta.settings.collapseUnchanged=false;state.meta.settings.onlyChanged=true;\n  assert(!buildSvg('export').noteIds.includes(keep.id),'変更部のみ');\n  state.meta.settings.onlyChanged=false;commit();\n  const snapshot=JSON.stringify(state);\n  const normalized=normalize(JSON.parse(snapshot));\n  assert(normalized.schemaVersion===4&&normalized.meta.settings.includeNotes&&JSON.stringify(normalized.notes)===JSON.stringify(state.notes),'JSON往復');\n  const bad=JSON.parse(snapshot);bad.notes.push({id:a.id,targetId:'detail_store',text:7,color:'invalid'},{id:'missing',targetId:'missing',text:'x',color:'blue'});\n  const good=normalize(bad);\n  assert(good.notes.length===state.notes.length+1&&new Set(good.notes.map(n=>n.id)).size===good.notes.length&&good.notes.at(-1).color==='yellow'&&good.notes.at(-1).text==='','正規化');\n  updateNote(a.id,{text:'編集',color:'blue'});undo();assert(state.notes.find(n=>n.id===a.id).color==='pink','編集Undo');redo();assert(state.notes.find(n=>n.id===a.id).text==='編集','編集Redo');\n  deleteNote(a.id);assert(!state.notes.some(n=>n.id===a.id),'付箋削除');undo();assert(state.notes.some(n=>n.id===a.id),'付箋削除Undo');\n  removeTasks(['detail_store']);commit();assert(!state.notes.some(n=>n.targetId==='detail_store'),'詳細削除連動');undo();assert(state.notes.some(n=>n.targetId==='detail_store'),'対象と付箋Undo');\n  removeTasks(['task_doc']);commit();assert(!state.notes.some(n=>n.targetId==='detail_store'||n.targetId==='task_doc'),'親業務削除連動');undo();\n  const d=buildIndex().get('dept_a');deleteNode(d);assert(!state.notes.some(n=>!buildIndex().has(n.targetId))&&!state.notes.some(n=>n.targetId==='detail_store'),'部と配下の削除連動');undo();\n  setState(normalize(fixture));const c=addNote('detail_store'),rev=[...buildIndex().values()].find(x=>x.side==='revised'&&x.kind==='detail');\n  const rn=addNote(rev.task.id);copyToRevised();\n  assert(state.notes.length===1&&state.notes[0].id===c.id&&!state.notes.some(n=>n.id===rn.id),'改正後の置換・複製しない');undo();assert(state.notes.some(n=>n.id===rn.id),'置換Undo');\n  state.current=[];commit();assert(state.notes.every(n=>buildIndex().has(n.targetId))&&!state.notes.some(n=>n.id===c.id),'取り込み置換相当の孤立除去');\n  setState(normalize(fixture));const n=addNote('detail_store');updateNote(n.id,{text:'印刷確認',color:'pink'});state.meta.settings.includeNotes=true;\n  for(const paper of ['A4','A3'])for(const level of [0,1,2]){\n    state.meta.settings.printPaper=paper;state.meta.settings.alignLevel=level;\n    const pages=makePrintPages();\n    assert(pages&&pages.filter(p=>p.noteIds.includes(n.id)).length===1&&pages.every(p=>p.contentH+24<=p.H&&!p.svg.includes('data-kind=')),'印刷 '+paper+' '+level);\n  }\n  state.meta.settings.includeNotes=false;assert(makePrintPages().every(p=>!p.noteIds.length&&!p.svg.includes('付箋（メモ）')),'印刷オフ');\n  return report;\n";
+const testSource=String.raw`
+  renderDiagram=()=>{};renderToolbar=()=>{};renderPanel=()=>{};toast=()=>{};
+  const report=[],assert=(cond,msg)=>{if(!cond)throw Error(msg);report.push(msg);};
+  setState(normalize(fixture));const I=buildIndex();
+  const baseline=buildSvg('export'),csv=JSON.stringify(transitionRows()),checks=JSON.stringify(runChecks()),changed=JSON.stringify([...changedDepts()]);
+  for(const side of ['current','revised']){
+    for(const kind of ['node','task','detail']){
+      const targets=[...I.values()].filter(x=>x.side===side&&x.kind===kind);
+      for(const x of kind==='node'?[0,1,2].map(l=>targets.find(x=>x.level===l)):[targets[0]]){
+        const id=(x.node||x.task).id;
+        const menu=(kind==='node'?ctxForNode(x):ctxForTask(x)).find(v=>v?.label==='付箋を追加');
+        menu.fn();const n=state.notes.at(-1);assert(n.targetId===id&&n.color==='yellow','右クリック追加 '+side+' '+kind+' '+(x.level??''));
+        updateNote(n.id,{text:'メモ '+side+' '+kind,color:'blue'});
+      }
+    }
+  }
+  const a=addNote('detail_store'),b=addNote('detail_store');
+  updateNote(a.id,{text:'<確認>&"\n'+ '長文'.repeat(45),color:'pink'});
+  updateNote(b.id,{text:'別のメモ',color:'yellow'});
+  const edit=buildSvg('edit');
+  assert(edit.noteIds.includes(a.id)&&edit.svg.includes('&lt;確認&gt;&amp;&quot;')&&edit.svg.includes('stroke-dasharray="3 3"'),'長文・特殊文字・点線');
+  assert(edit.notePositions[b.id].y>=edit.notePositions[a.id].y+edit.notePositions[a.id].height,'同じ対象の複数付箋は重ならない');
+  assert(edit.notePositions[a.id].y+edit.notePositions[a.id].height<=edit.H,'長文は描画範囲内');
+  assert(buildSvg('export').svg===baseline.svg,'出力既定オフ：余白・点線・凡例を含め従来と同一');
+  assert(JSON.stringify(transitionRows())===csv&&JSON.stringify(runChecks())===checks&&JSON.stringify([...changedDepts()])===changed,'CSV・チェック・変更判定への影響なし');
+  state.meta.settings.includeNotes=true;commit();
+  const output=buildSvg('export');
+  assert(output.W>baseline.W&&output.svg.includes('付箋（メモ）')&&!output.svg.includes('data-kind='),'出力オン・純粋SVG');
+  for(const level of [0,1,2]){
+    state.meta.settings.alignLevel=level;
+    const p=buildSvg('export');
+    assert(p.notePositions[a.id].targetY===p.anchors.task.detail_store.y,'行揃え追従 '+level);
+  }
+  const detail=buildIndex().get('detail_store');
+  detail.task.text='変更した詳細';moveIn(detail.list,detail.task,1);
+  let p=buildSvg('export');assert(p.notePositions[a.id].targetY===p.anchors.task.detail_store.y,'名称変更・並べ替え追従');
+  state.meta.settings.showDetails=false;p=buildSvg('export');
+  assert(p.notePositions[a.id].targetY===p.anchors.task.task_doc.y&&p.svg.includes('詳細：')&&state.notes.find(n=>n.id===a.id).targetId==='detail_store','詳細を隠すと親行へ投影');
+  state.meta.settings.hidden=['dept_a'];assert(!buildSvg('export').noteIds.includes(a.id),'部を選択して非表示');
+  state.meta.settings.hidden=[];state.meta.settings.showDetails=true;
+  const keep=addNote('task_keep');state.meta.settings.omitUnchangedTasks=true;
+  assert(!buildSvg('export').noteIds.includes(keep.id),'変更なし業務の省略');
+  state.meta.settings.omitUnchangedTasks=false;state.meta.settings.collapseUnchanged=true;
+  assert(!buildSvg('export').noteIds.includes(keep.id),'折りたたみ');
+  state.meta.settings.collapseUnchanged=false;state.meta.settings.onlyChanged=true;
+  assert(!buildSvg('export').noteIds.includes(keep.id),'変更部のみ');
+  state.meta.settings.onlyChanged=false;commit();
+  const snapshot=JSON.stringify(state);
+  const normalized=normalize(JSON.parse(snapshot));
+  assert(normalized.schemaVersion===4&&normalized.meta.settings.includeNotes&&JSON.stringify(normalized.notes)===JSON.stringify(state.notes),'JSON往復');
+  const bad=JSON.parse(snapshot);bad.notes.push({id:a.id,targetId:'detail_store',text:7,color:'invalid'},{id:'missing',targetId:'missing',text:'x',color:'blue'});
+  const good=normalize(bad);
+  assert(good.notes.length===state.notes.length+1&&new Set(good.notes.map(n=>n.id)).size===good.notes.length&&good.notes.at(-1).color==='yellow'&&good.notes.at(-1).text==='','正規化');
+  updateNote(a.id,{text:'編集',color:'blue'});undo();assert(state.notes.find(n=>n.id===a.id).color==='pink','編集Undo');redo();assert(state.notes.find(n=>n.id===a.id).text==='編集','編集Redo');
+  deleteNote(a.id);assert(!state.notes.some(n=>n.id===a.id),'付箋削除');undo();assert(state.notes.some(n=>n.id===a.id),'付箋削除Undo');
+  removeTasks(['detail_store']);commit();assert(!state.notes.some(n=>n.targetId==='detail_store'),'詳細削除連動');undo();assert(state.notes.some(n=>n.targetId==='detail_store'),'対象と付箋Undo');
+  removeTasks(['task_doc']);commit();assert(!state.notes.some(n=>n.targetId==='detail_store'||n.targetId==='task_doc'),'親業務削除連動');undo();
+  const d=buildIndex().get('dept_a');deleteNode(d);assert(!state.notes.some(n=>!buildIndex().has(n.targetId))&&!state.notes.some(n=>n.targetId==='detail_store'),'部と配下の削除連動');undo();
+  setState(normalize(fixture));const c=addNote('detail_store'),rev=[...buildIndex().values()].find(x=>x.side==='revised'&&x.kind==='detail');
+  const rn=addNote(rev.task.id);copyToRevised();
+  assert(state.notes.length===1&&state.notes[0].id===c.id&&!state.notes.some(n=>n.id===rn.id),'改正後の置換・複製しない');undo();assert(state.notes.some(n=>n.id===rn.id),'置換Undo');
+  state.current=[];commit();assert(state.notes.every(n=>buildIndex().has(n.targetId))&&!state.notes.some(n=>n.id===c.id),'取り込み置換相当の孤立除去');
+  setState(normalize(fixture));const n=addNote('detail_store');updateNote(n.id,{text:'印刷確認',color:'pink'});state.meta.settings.includeNotes=true;
+  for(const paper of ['A4','A3'])for(const level of [0,1,2]){
+    state.meta.settings.printPaper=paper;state.meta.settings.alignLevel=level;
+    const pages=makePrintPages();
+    assert(pages&&pages.filter(p=>p.noteIds.includes(n.id)).length===1&&pages.every(p=>p.contentH+24<=p.H&&!p.svg.includes('data-kind=')),'印刷 '+paper+' '+level);
+  }
+  state.meta.settings.includeNotes=false;assert(makePrintPages().every(p=>!p.noteIds.length&&!p.svg.includes('付箋（メモ）')),'印刷オフ');
+
+  // 実際の課・係・複数選択・移管後のコピー削除を通す。
+  for(const level of [1,2]){
+    setState(normalize(fixture));const x=buildIndex().get('detail_store'),org=level===1?x.section:x.team;
+    addNote(x.task.id);addNote(org.id);deleteNode(buildIndex().get(org.id));
+    assert(!state.notes.length,'課・係と配下の削除 '+level);undo();assert(state.notes.length===2,'課・係削除Undo '+level);
+  }
+  setState(normalize(fixture));addNote('detail_store');addNote('task_doc');bulkDelete(['detail_store','task_doc']);
+  assert(!state.notes.length&&!buildIndex().has('task_doc'),'複数選択削除');undo();assert(state.notes.length===2,'複数選択削除Undo');
+  {
+    const d=defaultState(),c=mkNode(0,'架空A部'),s=mkNode(1,'架空課'),tm=mkNode(2,'元係');
+    const k=mkTask('架空業務');k.details=[mkDetail('詳細')];tm.tasks=[k];s.children=[tm];c.children=[s];d.current=[c];
+    setState(d);copyToRevised();const cp=state.revised[0].children[0].children[0].tasks[0];
+    const dst=mkNode(2,'先係','new');state.revised[0].children[0].children.push(dst);commit();
+    const from=addNote(k.details[0].id),old=addNote(cp.details[0].id),oldParent=addNote(cp.id);
+    performLink({type:'detail',id:k.details[0].id},'team',dst.id);
+    assert(state.notes.length===1&&state.notes[0].id===from.id&&dst.tasks[0].details.length===1,'移管後のコピー詳細・空の親の付箋削除、移行先に複製しない');
+    undo();assert(state.notes.some(n=>n.id===old.id)&&state.notes.some(n=>n.id===oldParent.id),'移管Undoでコピーと付箋を復元');
+  }
+  // DOMの入力値のみ模擬し、runImport() の左右の置き換えを通す。
+  for(const side of ['current','revised']){
+    setState(normalize(fixture));const old=addNote(state[side][0].id),other=addNote(state[side==='current'?'revised':'current'][0].id);
+    const orig=document.querySelector;
+    document.querySelector=q=>q==='#impText'?{value:'部,課,係,業務,詳細,状態\n架空部,架空課,架空係,新規業務,,'}:q==='input[name=impSide]:checked'?{value:side}:q==='input[name=impMode]:checked'?{value:'replace'}:orig(q);
+    runImport();document.querySelector=orig;
+    assert(state.notes.length===1&&state.notes[0].id===other.id,'テキスト置き換え '+side);undo();assert(state.notes.some(n=>n.id===old.id),'取り込みUndo '+side);
+  }
+  setState(normalize(fixture));const m=addNote('detail_store');undo();assert(!state.notes.length,'付箋追加Undo');redo();assert(state.notes[0].id===m.id,'付箋追加Redo');
+  state.meta.settings.includeNotes=true;commit();undo();assert(!state.meta.settings.includeNotes,'出力設定Undo');redo();assert(state.meta.settings.includeNotes,'出力設定Redo');
+  state.meta.settings.showLegend=false;assert(!buildSvg('export').svg.includes('付箋（メモ）'),'凡例オフ');
+  state.meta.settings.showLegend=true;
+  const before=buildSvg('export');assert(before.noteIds.includes(m.id),'付箋の表示');
+  state.meta.settings.hidden=['dept_a'];assert(buildSvg('export').noteIds.length===0&&!buildSvg('export').svg.includes('付箋（メモ）'),'表示中の付箋が0件なら凡例なし');
+  return report;
+`;
 
 function execute(html,city,currentCsv,revisedCsv,fixture){
   const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(t){const fs=Number(this.font.match(/[\d.]+(?=px)/)?.[0]||12.5);return {width:[...String(t)].reduce((w,c)=>w+fs*(c.charCodeAt(0)>255?1:0.6),0)};}};}};
@@ -14,6 +117,9 @@ function execute(html,city,currentCsv,revisedCsv,fixture){
   const run=new Function('document','location','localStorage','window','confirm','city','currentCsv','revisedCsv','fixture',code+testSource);
   return run(doc,{pathname:'/test'},storage,{addEventListener(){}},()=>true,city,currentCsv,revisedCsv,fixture);
 }
+// CSPと外部依存に関する静的確認（実際のオフライン動作確認とは別）。
+const app=read('org-transition-maker.html');
+if(!app.includes("connect-src 'none'")||!app.includes("default-src 'none'")||/<script[^>]+src\s*=|<link[^>]+rel=[\"']stylesheet/i.test(app)||/\b(?:fetch|XMLHttpRequest)\s*\(/.test(app))throw Error('CSPまたは外部依存');
 const results=execute(read('org-transition-maker.html'),read('samples/sample-city-reorg.json'),read('samples/sample-city-current.csv'),read('samples/sample-city-revised.csv'),JSON.parse(read('samples/sample-task-details.json')));
 for(const result of results)console.log('OK '+result);
 console.log(results.length+'項目成功');
