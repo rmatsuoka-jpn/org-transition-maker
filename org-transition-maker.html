@@ -229,9 +229,10 @@
       <div class="menu" id="mView">
         <div class="mrow"><span>凡例を表示</span><label class="switch"><input type="checkbox" id="chkLegend"><span></span></label></div>
         <div class="mlabel">矢印の形</div>
-        <div class="mrow"><div class="seg" id="segArrow"><button data-v="curve">曲線</button><button data-v="straight">直線</button></div></div>
+        <div class="mrow"><div class="seg" id="segArrow"><button data-v="curve">曲線</button><button data-v="elbow">折れ線</button><button data-v="straight">直線</button></div></div>
         <div class="mlabel">中央の幅</div>
         <div class="mrow"><input type="range" id="rngGap" min="80" max="420" step="10" style="width:100%"></div>
+        <div class="mlabel" id="elbowDensity" hidden>折れ線が密集しています。中央の幅を広げるか、表示する部を絞ってください。</div>
         <hr>
         <div class="mrow"><span>変更のある部だけ表示</span><label class="switch"><input type="checkbox" id="chkOnlyChanged"><span></span></label></div>
         <div class="mrow"><label for="alignLevel">揃える単位</label><select id="alignLevel"><option value="0">部ごと</option><option value="1">課ごと</option><option value="2">係ごと</option></select></div>
@@ -737,7 +738,7 @@ function normalize(obj){
     if (Array.isArray(obj.meta.headers) && obj.meta.headers.length === 4) s.meta.headers = obj.meta.headers.map(String);
     const st = obj.meta.settings || {};
     if (Number.isFinite(+st.centerGap)) s.meta.settings.centerGap = Math.min(420, Math.max(80, +st.centerGap));
-    if (st.arrowStyle === 'straight' || st.arrowStyle === 'curve') s.meta.settings.arrowStyle = st.arrowStyle;
+    if (['curve','elbow','straight'].includes(st.arrowStyle)) s.meta.settings.arrowStyle = st.arrowStyle;
     if (typeof st.includeNotes === 'boolean') s.meta.settings.includeNotes = st.includeNotes;
     if (typeof st.showDetails === 'boolean') s.meta.settings.showDetails = st.showDetails;
     if (typeof st.showLegend === 'boolean') s.meta.settings.showLegend = st.showLegend;
@@ -1027,6 +1028,26 @@ function layoutNotes(ctx,I,enabled,options,totalW,margin,bandBounds,baseGap,widt
   }
   return result;
 }
+// 折れ線の縦区間を高さ順に割り当てる。端点が接する区間も別レーンにする。
+// 空いたレーンを再利用し、同時に重なる区間数だけで必要なレーン数が決まる。
+function allocateElbowLanes(intervals, minX, maxX){
+  const ids=Array(intervals.length).fill(null),ends=[];
+  const ordered=intervals.map(([a,b],i)=>({i,lo:Math.min(a,b),hi:Math.max(a,b)}))
+    .filter(v=>v.lo!==v.hi).sort((a,b)=>a.lo-b.lo||b.hi-a.hi||a.i-b.i);
+  for(const {i,lo,hi} of ordered){
+    let lane=ends.findIndex(end=>end<lo);
+    if(lane<0)lane=ends.length;
+    ends[lane]=hi;ids[i]=lane;
+  }
+  // 通常は12px間隔。中央幅を増やさず、密集時は利用可能な幅全体に等間隔で配置する。
+  const count=ends.length,spacing=count>1?Math.min(12,(maxX-minX)/(count-1)):Infinity;
+  const first=(minX+maxX)/2-(count>1?spacing*(count-1)/2:0);
+  return {xs:ids.map(id=>id===null?null:first+(count>1?id*spacing:0)),count,spacing};
+}
+function elbowPath(x1,y1,x2,y2,lane){
+  if(y1===y2)return `M${x1},${y1} L${x2},${y2}`;
+  return `M${x1},${y1} L${lane},${y1} L${lane},${y2} L${x2},${y2}`;
+}
 function buildSvg(mode, options = {}){
   // まず実際に表示される対象を調べ、必要な帯・列間の余白だけを確保して再描画する。
   // 出力オフや表示対象の付箋がない場合は従来の描画をそのまま返す。
@@ -1095,7 +1116,7 @@ function buildSvgLayout(mode, options = {}){
 
   // 遷移矢印（同じ先へ向かう複数の矢印は合流、同じ元から出る複数の矢印は分岐）
   const arrows = [];
-  const curve = state.meta.settings.arrowStyle === 'curve';
+  const curve = state.meta.settings.arrowStyle === 'curve', elbow = state.meta.settings.arrowStyle === 'elbow';
   const ah = 10;
   const anchorOf = (type, id) => type !== 'team' ? ctx.anchors.task[id] : ctx.anchors.box[id];
   const items = displayLinks(I).map(l => ({ l, a: anchorOf(l.fromType, l.fromId), b: anchorOf(l.toType, l.toId), col: linkColor(l, I) })).filter(o => o.a && o.b);
@@ -1106,8 +1127,19 @@ function buildSvgLayout(mode, options = {}){
   const trunkStyle=group=>new Set(group.map(styleKey)).size===1
     ? {col:group[0].col,dash:linkScope(group[0].l,I)==='outer'?' stroke-dasharray="6 4"':''}
     : {col:COL.gray,dash:''};
-  const gapX = Math.max(22, G * 0.26);
-  const seg = (x1, y1, x2, y2) => {
+  // 折れ線は共通幹を短くし、括弧・合流点・矢じりの内側にレーンの幅を確保する。
+  const gapX = elbow ? 12 : Math.max(22, G * 0.26);
+  const isMerged=o=>merges.get(`${o.l.toId}|${styleKey(o)}`).length>1;
+  let minX=leftEnd+4,maxX=XR[3]-4;
+  if(elbow)for(const o of items){
+    if(o.a.y===o.b.y)continue;
+    minX=Math.max(minX,o.a.x+3+(splits.get(o.l.fromId).length>1?gapX:0)+4);
+    maxX=Math.min(maxX,o.b.x-3-(isMerged(o)?gapX:ah)-4);
+  }
+  // 共通幹は従来どおり共有するが、その先の枝の縦区間は別々に割り当てる。
+  const lanes=elbow?allocateElbowLanes(items.map(o=>[o.a.y,o.b.y]),minX,maxX):{xs:[],spacing:Infinity};
+  const seg = (x1, y1, x2, y2, lane) => {
+    if (elbow) return elbowPath(x1,y1,x2,y2,lane);
     if (!curve) return `M${x1},${y1} L${x2},${y2}`;
     const dx = Math.max(16, (x2 - x1) / 2);
     return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
@@ -1124,12 +1156,12 @@ function buildSvgLayout(mode, options = {}){
     arrows.push(`<path d="M${x0},${t} L${x1},${t} L${x1},${btm} L${x0},${btm}" fill="none" stroke="${col}" stroke-width="2.2"/>`);
   };
   const trunkDone = new Set();
-  items.forEach(o => {
+  items.forEach((o,i) => {
     const { l, a, b, col } = o;
     const sel = ui.selected && ui.selected.kind === 'link' && l.members.includes(ui.selected.id) && editing;
     const sw = sel ? 3.5 : 2;
     const dash=linkScope(l,I)==='outer'?' stroke-dasharray="6 4"':'';
-    const isMerge = merges.get(`${l.toId}|${styleKey(o)}`).length > 1;
+    const isMerge = isMerged(o);
     const splitGroup=splits.get(l.fromId),isSplit=splitGroup.length>1;
     const x1 = a.x + 3, y1 = a.y, x2 = b.x - 3, y2 = b.y;
     // 始点
@@ -1148,9 +1180,9 @@ function buildSvgLayout(mode, options = {}){
       if (!trunkDone.has(k)){ trunkDone.add(k); arrows.push(`<path d="M${ex},${ey} L${x2 - ah},${y2}" fill="none" stroke="${col}" stroke-width="2"${dash}/>`, arrowHead(x2, y2, 0, col), `<circle cx="${ex}" cy="${ey}" r="3" fill="${col}"/>`); }
     }
     let d;
-    if (isMerge) d = seg(sx, sy, ex, ey);
+    if (isMerge) d = seg(sx, sy, ex, ey, lanes.xs[i]);
     else {
-      if (curve){ d = seg(sx, sy, x2 - ah, y2); ang = 0; }
+      if (curve || elbow){ d = seg(sx, sy, x2 - ah, y2, lanes.xs[i]); ang = 0; }
       else { ang = Math.atan2(y2 - sy, x2 - sx); d = `M${sx},${sy} L${x2 - ah * Math.cos(ang)},${y2 - ah * Math.sin(ang)}`; }
       arrows.push(arrowHead(x2, y2, ang, col));
     }
@@ -1161,7 +1193,9 @@ function buildSvgLayout(mode, options = {}){
     }
     else bracket(a, col);
     if (l.toType === 'team') bracket(b, col);
-    if (editing) arrows.push(`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="16" data-kind="link" data-id="${esc(l.id)}"/>`);
+    // 密集した折れ線では隣の縦レーンを当たり判定で覆わない（交点では従来どおり描画順を優先）。
+    const hitWidth=elbow&&sy!==ey?Math.min(16,lanes.spacing):16;
+    if (editing) arrows.push(`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="${hitWidth}" data-kind="link" data-id="${esc(l.id)}"/>`);
   });
 
   // ページをまたぐリンクは両端に同じ参照番号を表示する。
@@ -1220,7 +1254,7 @@ const contentH=Math.ceil(bottom+20);
   out.push(`<rect x="${-notes.left}" y="0" width="${svgW}" height="${totalH}" fill="#FFFFFF"/>`);
   out.push(...head, ...backgrounds, ...notes.leaders, ...ctx.lines, ...ctx.shapes, ...arrows, ...ctx.overlay, ...notes.boxes, ...legend);
   out.push('</svg>');
-  return { svg: out.join(''), W: svgW, H: totalH, contentH, bands, bandBounds, anchors:ctx.anchors, noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths };
+  return { svg: out.join(''), W: svgW, H: totalH, contentH, bands, bandBounds, anchors:ctx.anchors, noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,elbowSpacing:lanes.spacing };
 }
 function rot(cx, cy, dx, dy, a){ const c = Math.cos(a), s = Math.sin(a); return [+(cx + dx * c - dy * s).toFixed(2), +(cy + dx * s + dy * c).toFixed(2)]; }
 function dataAttr(data){ return data ? Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('') : ''; }
@@ -1493,7 +1527,8 @@ function layoutSide(side, X, dir, ctx){
    ========================================================= */
 let lastSize = { W: 0, H: 0 }, lastNoteIds=[];
 function renderDiagram(){
-  const { svg, W, H, noteIds } = buildSvg(ui.mode === 'edit' ? 'edit' : 'export');
+  const { svg, W, H, noteIds, elbowSpacing } = buildSvg(ui.mode === 'edit' ? 'edit' : 'export');
+  $('#elbowDensity').hidden=elbowSpacing>=4;
   lastNoteIds=noteIds;
   lastSize = { W, H };
   const host = $('#diagramHost');
@@ -1701,7 +1736,8 @@ function panelHome(){
       '・業務の行どうし：その業務だけが移る（文字に色が付く）', h('br'),
       '・係の箱どうし：係の業務が丸ごと移る（移行先の背景に色が付く）', h('br'),
       '・複数の業務 → 改正後の1つの業務：統合（すべてがその業務につながる）', h('br'),
-      '色は自動で、同じ部の中なら赤、他の部なら青になります。矢印をクリックすると色の変更・解除ができます。'),
+      '色は自動で、同じ部の中なら赤、他の部なら青になります。矢印をクリックすると色の変更・解除ができます。', h('br'),
+      '［表示］の「矢印の形」で曲線（既定）／折れ線／直線を切り替えられます。折れ線は縦の区間を別々のレーンに配置します。密集する場合は中央の幅を広げるか、表示する部を絞ってください。印刷の中央幅は固定です。'),
     guideSec('alignment', '左右の行揃え・印刷',
       '［表示］の「揃える単位」で部・課・係を切り替えます。分割・統合・移管は同じ帯にまとまります。', h('br'),
       '「変化のない帯をたたむ」「変化のない業務を省く」で図を短くできます。隠れた業務を編集する場合は設定をオフにしてください。', h('br'),
@@ -2798,6 +2834,7 @@ function makePrintPages(){
 function doPrint(){
   const pages=makePrintPages();
   if(!pages){alert('最小の組織単位でも用紙1枚に収まりません。変化のない業務を省く設定をオンにするなど、表示内容を減らすか、付箋を出力に含めない設定にしてください。');return;}
+  if(pages.some(p=>p.elbowSpacing<4)&&!confirm('印刷用の中央幅では折れ線が密集し、判別しにくくなる可能性があります。表示する部を絞るか矢印の形を変えることもできます。このまま印刷しますか？'))return;
   const pa=$('#printArea');
   pa.classList.toggle('a3',state.meta.settings.printPaper==='A3');
   pa.innerHTML=pages.map(p=>`<div class="printPage">${p.svg}</div>`).join('');
