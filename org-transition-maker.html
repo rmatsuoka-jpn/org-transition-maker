@@ -232,7 +232,7 @@
         <div class="mrow"><div class="seg" id="segArrow"><button data-v="curve">曲線</button><button data-v="elbow">折れ線</button><button data-v="straight">直線</button></div></div>
         <div class="mlabel">中央の幅</div>
         <div class="mrow"><input type="range" id="rngGap" min="80" max="420" step="10" style="width:100%"></div>
-        <div class="mlabel" id="elbowDensity" hidden>折れ線が密集しています。中央の幅を広げるか、表示する部を絞ってください。</div>
+        <div class="mlabel" id="elbowDensity" hidden>折れ線の間隔を確保するため、中央の幅を自動で広げています。</div>
         <hr>
         <div class="mrow"><span>変更のある部だけ表示</span><label class="switch"><input type="checkbox" id="chkOnlyChanged"><span></span></label></div>
         <div class="mrow"><label for="alignLevel">揃える単位</label><select id="alignLevel"><option value="0">部ごと</option><option value="1">課ごと</option><option value="2">係ごと</option></select></div>
@@ -345,6 +345,8 @@ const LY = {
   deptGap:28, top:96, margin:24
 };
 const PRINT_CENTER_GAP = 170;
+const PRINT_ELBOW_MAX_GAP = PRINT_CENTER_GAP + 48; // 印刷の文字サイズを保つため、拡張は最大48px
+const ELBOW_MIN_SPACING = 4, ELBOW_SPLIT_GAP = 12, ELBOW_MERGE_GAP = 20;
 const PRINT_REF_FONT = 10.5;
 const PRINT_REF_LINE_H = 16;
 const ADD_H = 26; // 編集モードで業務の箱の下端に出す追加ボタンの高さ
@@ -1039,10 +1041,12 @@ function allocateElbowLanes(intervals, minX, maxX){
     if(lane<0)lane=ends.length;
     ends[lane]=hi;ids[i]=lane;
   }
-  // 通常は12px間隔。中央幅を増やさず、密集時は利用可能な幅全体に等間隔で配置する。
-  const count=ends.length,spacing=count>1?Math.min(12,(maxX-minX)/(count-1)):Infinity;
+  // 通常は12px間隔。4pxを下回る場合は必要な追加幅を返し、描画側で再配置する。
+  const count=ends.length,span=maxX-minX;
+  const extraWidth=count>1?Math.max(0,Math.ceil((count-1)*ELBOW_MIN_SPACING-span)):0;
+  const spacing=count>1?Math.min(12,span/(count-1)):Infinity;
   const first=(minX+maxX)/2-(count>1?spacing*(count-1)/2:0);
-  return {xs:ids.map(id=>id===null?null:first+(count>1?id*spacing:0)),count,spacing};
+  return {xs:ids.map(id=>id===null?null:first+(count>1?id*spacing:0)),count,spacing,extraWidth};
 }
 function elbowPath(x1,y1,x2,y2,lane){
   if(y1===y2)return `M${x1},${y1} L${x2},${y2}`;
@@ -1051,9 +1055,18 @@ function elbowPath(x1,y1,x2,y2,lane){
 function buildSvg(mode, options = {}){
   // まず実際に表示される対象を調べ、必要な帯・列間の余白だけを確保して再描画する。
   // 出力オフや表示対象の付箋がない場合は従来の描画をそのまま返す。
-  const first=buildSvgLayout(mode,options);
-  if(!first.noteIds.length)return first;
-  return buildSvgLayout(mode,{...options,bands:first.bands,notePlan:first.notePlan,noteWidths:options.noteWidths||first.notePlan.widths});
+  const render=opts=>{
+    const first=buildSvgLayout(mode,opts);
+    if(!first.noteIds.length)return first;
+    return buildSvgLayout(mode,{...opts,bands:first.bands,notePlan:first.notePlan,noteWidths:opts.noteWidths||first.notePlan.widths});
+  };
+  let result=render(options);
+  // 付箋の余白を反映した実際の縦区間から必要幅を算出する。保存設定は変更しない。
+  // 印刷は全ページ同じ幅で描くため、makePrintPages() が幅を決める。
+  while(!options.print&&result.elbowRequiredGap>result.centerGap){
+    result=render({...options,centerGap:result.elbowRequiredGap});
+  }
+  return result;
 }
 function buildSvgLayout(mode, options = {}){
   const editing = mode === 'edit';
@@ -1065,7 +1078,7 @@ function buildSvgLayout(mode, options = {}){
   // 印刷時は列幅・列間を詰め、業務名12.5pxの物理的な文字サイズを確保する。
   // A4横約7.5pt、A3横約10.8pt（8mm余白）。
   const W=options.print?[92,104,104,204]:LY.colW, g=options.print?20:LY.colGap;
-  const G=options.print?PRINT_CENTER_GAP:state.meta.settings.centerGap, margin=options.print?16:LY.margin;
+  const G=options.centerGap??(options.print?PRINT_CENTER_GAP:state.meta.settings.centerGap), margin=options.print?16:LY.margin;
   ctx.colW=W;
   ctx.printRefRows = options.printRefRows;
   const widths=options.noteWidths||{current:[16,g,g,g],revised:[16,g,g,g]};
@@ -1127,17 +1140,18 @@ function buildSvgLayout(mode, options = {}){
   const trunkStyle=group=>new Set(group.map(styleKey)).size===1
     ? {col:group[0].col,dash:linkScope(group[0].l,I)==='outer'?' stroke-dasharray="6 4"':''}
     : {col:COL.gray,dash:''};
-  // 折れ線は共通幹を短くし、括弧・合流点・矢じりの内側にレーンの幅を確保する。
-  const gapX = elbow ? 12 : Math.max(22, G * 0.26);
+  // 折れ線の分岐幹は12px、合流幹は20px（半径3pxの丸と10pxの矢じりの間に7px）。
+  const splitGap=elbow?ELBOW_SPLIT_GAP:Math.max(22,G*0.26);
+  const mergeGap=elbow?ELBOW_MERGE_GAP:splitGap;
   const isMerged=o=>merges.get(`${o.l.toId}|${styleKey(o)}`).length>1;
   let minX=leftEnd+4,maxX=XR[3]-4;
   if(elbow)for(const o of items){
     if(o.a.y===o.b.y)continue;
-    minX=Math.max(minX,o.a.x+3+(splits.get(o.l.fromId).length>1?gapX:0)+4);
-    maxX=Math.min(maxX,o.b.x-3-(isMerged(o)?gapX:ah)-4);
+    minX=Math.max(minX,o.a.x+3+(splits.get(o.l.fromId).length>1?splitGap:0)+4);
+    maxX=Math.min(maxX,o.b.x-3-(isMerged(o)?mergeGap:ah)-4);
   }
   // 共通幹は従来どおり共有するが、その先の枝の縦区間は別々に割り当てる。
-  const lanes=elbow?allocateElbowLanes(items.map(o=>[o.a.y,o.b.y]),minX,maxX):{xs:[],spacing:Infinity};
+  const lanes=elbow?allocateElbowLanes(items.map(o=>[o.a.y,o.b.y]),minX,maxX):{xs:[],spacing:Infinity,extraWidth:0};
   const seg = (x1, y1, x2, y2, lane) => {
     if (elbow) return elbowPath(x1,y1,x2,y2,lane);
     if (!curve) return `M${x1},${y1} L${x2},${y2}`;
@@ -1167,7 +1181,7 @@ function buildSvgLayout(mode, options = {}){
     // 始点
     let sx = x1, sy = y1;
     if (isSplit){
-      sx = x1 + gapX; sy = y1;
+      sx = x1 + splitGap; sy = y1;
       const k = 's' + l.fromId;
       const trunk=trunkStyle(splitGroup);
       if (!trunkDone.has(k)){ trunkDone.add(k); arrows.push(`<path d="M${x1},${y1} L${sx},${sy}" fill="none" stroke="${trunk.col}" stroke-width="2"${trunk.dash}/>`, `<circle cx="${sx}" cy="${sy}" r="3" fill="${trunk.col}"/>`); }
@@ -1175,7 +1189,7 @@ function buildSvgLayout(mode, options = {}){
     // 終点
     let ex = x2, ey = y2, ang = 0;
     if (isMerge){
-      ex = x2 - gapX; ey = y2;
+      ex = x2 - mergeGap; ey = y2;
       const k = 'm' + l.toId + styleKey(o);
       if (!trunkDone.has(k)){ trunkDone.add(k); arrows.push(`<path d="M${ex},${ey} L${x2 - ah},${y2}" fill="none" stroke="${col}" stroke-width="2"${dash}/>`, arrowHead(x2, y2, 0, col), `<circle cx="${ex}" cy="${ey}" r="3" fill="${col}"/>`); }
     }
@@ -1254,7 +1268,7 @@ const contentH=Math.ceil(bottom+20);
   out.push(`<rect x="${-notes.left}" y="0" width="${svgW}" height="${totalH}" fill="#FFFFFF"/>`);
   out.push(...head, ...backgrounds, ...notes.leaders, ...ctx.lines, ...ctx.shapes, ...arrows, ...ctx.overlay, ...notes.boxes, ...legend);
   out.push('</svg>');
-  return { svg: out.join(''), W: svgW, H: totalH, contentH, bands, bandBounds, anchors:ctx.anchors, noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,elbowSpacing:lanes.spacing };
+  return { svg: out.join(''), W: svgW, H: totalH, contentH, bands, bandBounds, anchors:ctx.anchors, noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:G+lanes.extraWidth };
 }
 function rot(cx, cy, dx, dy, a){ const c = Math.cos(a), s = Math.sin(a); return [+(cx + dx * c - dy * s).toFixed(2), +(cy + dx * s + dy * c).toFixed(2)]; }
 function dataAttr(data){ return data ? Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('') : ''; }
@@ -1527,8 +1541,8 @@ function layoutSide(side, X, dir, ctx){
    ========================================================= */
 let lastSize = { W: 0, H: 0 }, lastNoteIds=[];
 function renderDiagram(){
-  const { svg, W, H, noteIds, elbowSpacing } = buildSvg(ui.mode === 'edit' ? 'edit' : 'export');
-  $('#elbowDensity').hidden=elbowSpacing>=4;
+  const { svg, W, H, noteIds, centerGap } = buildSvg(ui.mode === 'edit' ? 'edit' : 'export');
+  $('#elbowDensity').hidden=centerGap<=state.meta.settings.centerGap;
   lastNoteIds=noteIds;
   lastSize = { W, H };
   const host = $('#diagramHost');
@@ -1737,7 +1751,7 @@ function panelHome(){
       '・係の箱どうし：係の業務が丸ごと移る（移行先の背景に色が付く）', h('br'),
       '・複数の業務 → 改正後の1つの業務：統合（すべてがその業務につながる）', h('br'),
       '色は自動で、同じ部の中なら赤、他の部なら青になります。矢印をクリックすると色の変更・解除ができます。', h('br'),
-      '［表示］の「矢印の形」で曲線（既定）／折れ線／直線を切り替えられます。折れ線は縦の区間を別々のレーンに配置します。密集する場合は中央の幅を広げるか、表示する部を絞ってください。印刷の中央幅は固定です。'),
+      '［表示］の「矢印の形」で曲線（既定）／折れ線／直線を切り替えられます。折れ線は縦区間を4px以上離し、必要な場合だけ中央の幅を自動で広げます。印刷では文字サイズを保つため拡張を制限し、収まらない場合は表示する部を絞るか矢印の形を変えてください。'),
     guideSec('alignment', '左右の行揃え・印刷',
       '［表示］の「揃える単位」で部・課・係を切り替えます。分割・統合・移管は同じ帯にまとまります。', h('br'),
       '「変化のない帯をたたむ」「変化のない業務を省く」で図を短くできます。隠れた業務を編集する場合は設定をオフにしてください。', h('br'),
@@ -2796,11 +2810,24 @@ function paginatePrintBands(full, pageH, render){
   return pages;
 }
 
-function makePrintPages(){
-  const full = buildSvg('export', { print: true }), paper = state.meta.settings.printPaper;
+function makePrintPages(onFailure=()=>{}){
+  // まず通常幅で改ページし、実際に同じページにある枝だけの必要幅を調べる。
+  // 幅を増やすと改ページも変わり得るので、全ページを同じ幅で再計算する。
+  let centerGap=PRINT_CENTER_GAP;
+  while(true){
+    const pages=makePrintPagesAtGap(centerGap);
+    if(!pages)return null;
+    const required=pages.reduce((max,p)=>Math.max(max,p.elbowRequiredGap),centerGap);
+    if(required<=centerGap)return pages;
+    if(centerGap>=PRINT_ELBOW_MAX_GAP){onFailure('elbow');return null;}
+    centerGap=Math.min(PRINT_ELBOW_MAX_GAP,required);
+  }
+}
+function makePrintPagesAtGap(centerGap){
+  const full = buildSvg('export', { print: true,centerGap }), paper = state.meta.settings.printPaper;
   const pageH = Math.floor(full.W * (paper === 'A3' ? 279 / 404 : 192 / 281));
   const printRefRows = new Map();
-  const noteOptions={noteIds:full.noteIds,noteSides:full.noteSides,noteWidths:full.noteWidths};
+  const noteOptions={centerGap,noteIds:full.noteIds,noteSides:full.noteSides,noteWidths:full.noteWidths};
   const render = (bands, lastPage) => buildSvg('export', { print: true, bands, lastPage, printRefRows,...noteOptions });
   let pages, printRefs, grew;
   do {
@@ -2827,14 +2854,17 @@ function makePrintPages(){
   // 上位組織の箱はページごとに再描画されるが、同じ付箋は最初のページにだけ出す。
   const remaining=new Set(full.noteIds);
   return pages.map((bands,i)=>{
-    const p=buildSvg('export',{print:true,bands,lastPage:i===pages.length-1,pageNo:i+1,pageCount:pages.length,pageH,printRefRows,printRefs,noteSides:full.noteSides,noteWidths:full.noteWidths,noteIds:[...remaining]});
+    const p=buildSvg('export',{print:true,centerGap,bands,lastPage:i===pages.length-1,pageNo:i+1,pageCount:pages.length,pageH,printRefRows,printRefs,noteSides:full.noteSides,noteWidths:full.noteWidths,noteIds:[...remaining]});
     p.noteIds.forEach(id=>remaining.delete(id));return p;
   });
 }
 function doPrint(){
-  const pages=makePrintPages();
-  if(!pages){alert('最小の組織単位でも用紙1枚に収まりません。変化のない業務を省く設定をオンにするなど、表示内容を減らすか、付箋を出力に含めない設定にしてください。');return;}
-  if(pages.some(p=>p.elbowSpacing<4)&&!confirm('印刷用の中央幅では折れ線が密集し、判別しにくくなる可能性があります。表示する部を絞るか矢印の形を変えることもできます。このまま印刷しますか？'))return;
+  let failure='';
+  const pages=makePrintPages(reason=>{failure=reason;});
+  if(!pages){
+    alert(failure==='elbow'?'印刷用の中央幅では折れ線の間隔を確保できません。表示する部を絞るか、矢印の形を変更してから印刷してください。':'最小の組織単位でも用紙1枚に収まりません。変化のない業務を省く設定をオンにするなど、表示内容を減らすか、付箋を出力に含めない設定にしてください。');
+    return;
+  }
   const pa=$('#printArea');
   pa.classList.toggle('a3',state.meta.settings.printPaper==='A3');
   pa.innerHTML=pages.map(p=>`<div class="printPage">${p.svg}</div>`).join('');
