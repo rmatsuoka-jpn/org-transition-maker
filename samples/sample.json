@@ -1,0 +1,419 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "title": "令和○年度 組織改正に伴う業務遷移図",
+    "headers": [
+      "部名",
+      "課名",
+      "係名",
+      "業務内容"
+    ],
+    "settings": {
+      "centerGap": 170,
+      "arrowStyle": "curve",
+      "showLegend": true,
+      "onlyChanged": false,
+      "hidden": []
+    }
+  },
+  "current": [
+    {
+      "id": "dept_fhxchy0vli",
+      "name": "総務部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_df02sj0vli",
+          "name": "総務課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_gcjewq0vli",
+              "name": "総務係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_51gi8x0vli",
+                  "text": "文書の収受・発送",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_x056970vli",
+                  "text": "庁議の運営",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_jtgtz30vli",
+                  "text": "公印の管理",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_7fvdfl0vli",
+                  "text": "電話交換業務",
+                  "status": "abolished"
+                }
+              ]
+            },
+            {
+              "id": "team_y99l8l0vli",
+              "name": "人事係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_sqg3d80vli",
+                  "text": "職員の任用",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_ppul220vli",
+                  "text": "給与・手当",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_dpjlel0vli",
+                  "text": "職員研修",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_89fo5c0vli",
+          "name": "契約管財課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_8a8i4k0vli",
+              "name": "契約係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_ub0kxc0vli",
+                  "text": "入札・契約事務",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_eu8d930vli",
+                  "text": "物品の調達",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_useoxc0vli",
+      "name": "企画部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_gthztt0vli",
+          "name": "企画政策課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_1rq49f0vli",
+              "name": "企画係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_q7nanp0vli",
+                  "text": "総合計画の策定・進行管理",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_2fc8650vli",
+                  "text": "行政改革の推進",
+                  "status": "normal"
+                }
+              ]
+            },
+            {
+              "id": "team_6ani6p0vli",
+              "name": "情報政策係",
+              "status": "normal",
+              "prevName": "",
+              "note": "DX推進部へ移管",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_upzo4x0vli",
+                  "text": "基幹システムの管理",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_8ixuib0vli",
+                  "text": "庁内ネットワークの運用",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_yomkuc0vli",
+                  "text": "情報セキュリティ対策",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "revised": [
+    {
+      "id": "dept_rrucee0vlj",
+      "name": "総務部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_nkw7ov0vlj",
+          "name": "総務課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_p7i3tp0vli",
+              "name": "総務係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_yx7vwb0vli",
+                  "text": "文書の収受・発送",
+                  "status": "normal",
+                  "originId": "task_51gi8x0vli"
+                },
+                {
+                  "id": "task_snc02h0vli",
+                  "text": "庁議の運営",
+                  "status": "normal",
+                  "originId": "task_x056970vli"
+                },
+                {
+                  "id": "task_qotbg60vli",
+                  "text": "公印の管理",
+                  "status": "normal",
+                  "originId": "task_jtgtz30vli"
+                },
+                {
+                  "id": "task_54c5jn0vli",
+                  "text": "物品の調達",
+                  "status": "normal"
+                }
+              ]
+            },
+            {
+              "id": "team_7ulg500vlj",
+              "name": "人事係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_yx9xi80vli",
+                  "text": "職員の任用",
+                  "status": "normal",
+                  "originId": "task_sqg3d80vli"
+                },
+                {
+                  "id": "task_rapr4g0vli",
+                  "text": "給与・手当",
+                  "status": "normal",
+                  "originId": "task_ppul220vli"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_xxqn420vlj",
+          "name": "契約課",
+          "status": "renamed",
+          "prevName": "契約管財課",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_es0nw90vlj",
+              "name": "契約係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_r89aax0vlj",
+                  "text": "入札・契約事務",
+                  "status": "normal",
+                  "originId": "task_ub0kxc0vli"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "originId": "dept_fhxchy0vli"
+    },
+    {
+      "id": "dept_kwei3f0vlj",
+      "name": "企画部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_r65tmj0vlj",
+          "name": "企画政策課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_pjgyic0vlj",
+              "name": "企画係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_i9jprh0vlj",
+                  "text": "総合計画の策定・進行管理",
+                  "status": "normal",
+                  "originId": "task_q7nanp0vli"
+                },
+                {
+                  "id": "task_8vqru30vlj",
+                  "text": "行政改革の推進",
+                  "status": "normal",
+                  "originId": "task_2fc8650vli"
+                },
+                {
+                  "id": "task_wck7870vli",
+                  "text": "職員研修",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "originId": "dept_useoxc0vli"
+    },
+    {
+      "id": "dept_kqbiu40vlj",
+      "name": "DX推進部",
+      "status": "new",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_q965nt0vlj",
+          "name": "デジタル推進課",
+          "status": "new",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_bomotb0vli",
+              "name": "DX推進係",
+              "status": "new",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_at11ze0vli",
+                  "text": "基幹システムの管理",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_6i92550vli",
+                  "text": "庁内ネットワークの運用",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_hl27950vli",
+                  "text": "情報セキュリティ対策",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_nkmt9d0vli",
+                  "text": "業務のデジタル化推進",
+                  "status": "new"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": "link_hhg3u50vlj",
+      "fromType": "task",
+      "fromId": "task_eu8d930vli",
+      "toType": "task",
+      "toId": "task_54c5jn0vli",
+      "color": ""
+    },
+    {
+      "id": "link_do3op40vlj",
+      "fromType": "task",
+      "fromId": "task_dpjlel0vli",
+      "toType": "task",
+      "toId": "task_wck7870vli",
+      "color": ""
+    },
+    {
+      "id": "link_m0czyl0vlj",
+      "fromType": "team",
+      "fromId": "team_6ani6p0vli",
+      "toType": "team",
+      "toId": "team_bomotb0vli",
+      "color": ""
+    }
+  ]
+}

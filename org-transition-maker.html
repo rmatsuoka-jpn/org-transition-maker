@@ -1,0 +1,2070 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>組織・業務遷移図メーカー</title>
+<style>
+  :root{
+    --orange:#ED7D31; --accent:#E2701F; --accent-weak:#FFF1E6; --ink:#1B1F24; --muted:#6B7280; --line:#E5E7EB;
+    --bg:#F5F6F8; --surface:#FFFFFF; --hover:#F2F4F7; --sel:#2F6FEB; --danger:#D92D20; --ok:#12B76A; --warn:#F79009;
+    --radius:8px; --panel-w:340px; --shadow:0 8px 24px rgba(16,24,40,.12),0 2px 6px rgba(16,24,40,.06);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font-family:"Yu Gothic UI","Segoe UI",Meiryo,"Hiragino Sans","Noto Sans CJK JP",sans-serif;color:var(--ink);background:var(--bg);font-size:13px;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+  button,input,select,textarea{font:inherit;color:inherit}
+  svg.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  /* ヘッダー */
+  #toolbar{height:56px;flex:none;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 14px;position:relative;z-index:20}
+  .tb-left{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+  .tb-center{display:flex;align-items:center;gap:6px;flex:none}
+  .tb-right{display:flex;align-items:center;gap:6px;flex:1;justify-content:flex-end}
+  .logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#F59E57,#E2701F);display:grid;place-items:center;color:#fff;flex:none}
+  .logo svg.i{width:17px;height:17px}
+  #titleInput{min-width:120px;width:100%;max-width:380px;font-weight:700;font-size:14px;padding:6px 8px;border:1px solid transparent;border-radius:6px;background:transparent;text-overflow:ellipsis}
+  #titleInput:hover{background:var(--hover)}
+  #titleInput:focus{outline:none;background:#fff;border-color:var(--line);box-shadow:0 0 0 3px rgba(226,112,31,.15)}
+  .divider{width:1px;height:22px;background:var(--line);margin:0 4px}
+  .btn{display:inline-flex;align-items:center;gap:6px;height:32px;border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);padding:0 12px;cursor:pointer;white-space:nowrap;font-weight:600;font-size:12.5px;transition:background .12s,border-color .12s,box-shadow .12s}
+  .btn:hover{background:var(--hover)}
+  .btn:disabled{opacity:.35;cursor:default;background:transparent}
+  .btn.ghost{border-color:transparent;background:transparent}
+  .btn.ghost:hover,.btn.ghost.active{background:var(--hover)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover,.btn.primary.active{background:#C95F14;border-color:#C95F14}
+  .btn.on{background:var(--accent-weak);border-color:#F6C9A4;color:#B2520E}
+  .btn.danger{color:var(--danger);border-color:#F4C7C3}
+  .btn.danger:hover{background:#FEF3F2}
+  .btn.small{height:28px;padding:0 9px;font-size:12px;font-weight:600}
+  .btn.icon{width:32px;padding:0;justify-content:center}
+  .btn .caret{width:12px;height:12px;opacity:.6}
+  .seg{display:inline-flex;background:var(--hover);border-radius:9px;padding:3px;gap:2px}
+  .seg button{border:none;background:transparent;height:26px;padding:0 12px;border-radius:7px;cursor:pointer;font-weight:600;font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px}
+  .seg button.cur{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(16,24,40,.12)}
+  .pill{display:inline-flex;align-items:center;gap:5px;height:28px;border-radius:999px;padding:0 11px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid transparent;white-space:nowrap}
+  .pill.ok{color:#067647;background:#ECFDF3}
+  .pill.ng{color:#fff;background:var(--danger)}
+  .pill.warn{color:#93370D;background:#FFFAEB;border-color:#FEDF89}
+  /* メニュー */
+  .menu-wrap{position:relative}
+  .menu{display:none;position:absolute;top:calc(100% + 6px);right:0;min-width:230px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;z-index:30}
+  .menu.open{display:block}
+  .mi{display:flex;align-items:center;gap:10px;width:100%;border:none;background:transparent;padding:8px 10px;border-radius:7px;cursor:pointer;text-align:left;font-size:13px}
+  .mi:hover{background:var(--hover)}
+  .mi .sub{margin-left:auto;color:var(--muted);font-size:11px}
+  .mi.danger{color:var(--danger)}
+  .mi svg.i{color:var(--muted)}
+  .mi.danger svg.i{color:var(--danger)}
+  .menu hr{border:none;border-top:1px solid var(--line);margin:6px 4px}
+  .menu .mrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;font-size:13px}
+  .menu .mlabel{color:var(--muted);font-size:11px;font-weight:600;padding:6px 10px 2px;letter-spacing:.02em}
+  .switch{position:relative;width:34px;height:20px;flex:none}
+  .switch input{opacity:0;width:0;height:0}
+  .switch span{position:absolute;inset:0;background:#D0D5DD;border-radius:999px;transition:.15s;cursor:pointer}
+  .switch span::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;background:#fff;border-radius:50%;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:.15s}
+  .switch input:checked+span{background:var(--accent)}
+  .switch input:checked+span::after{transform:translateX(14px)}
+  .menu .seg{width:100%}
+  .menu .seg button{flex:1;justify-content:center}
+  input[type=range]{width:120px;accent-color:var(--accent)}
+  /* メイン */
+  #main{flex:1;display:flex;min-height:0}
+  #stage{flex:1;position:relative;min-width:0;display:flex}
+  #canvasWrap{flex:1;overflow:auto;padding:24px}
+  #canvasWrap svg{display:block;background:#fff;border-radius:10px;box-shadow:0 1px 3px rgba(16,24,40,.08),0 0 0 1px rgba(16,24,40,.04);margin:0 auto}
+  #linkHint{display:none;position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:10;background:#1B1F24;color:#fff;border-radius:10px;padding:9px 14px;font-weight:600;font-size:12.5px;box-shadow:var(--shadow);max-width:calc(100% - 40px);align-items:center;gap:10px}
+  #linkHint .x{border:none;background:rgba(255,255,255,.15);color:#fff;border-radius:6px;height:24px;padding:0 8px;cursor:pointer;font-size:12px;font-weight:600;white-space:nowrap}
+  body.linking #linkHint{display:flex}
+  #zoomCtl{position:absolute;right:18px;bottom:18px;z-index:10;display:flex;align-items:center;gap:2px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:3px;box-shadow:0 4px 12px rgba(16,24,40,.10)}
+  #zoomCtl .btn{height:28px}
+  #zoomLabel{min-width:46px;text-align:center;font-size:12px;font-weight:600;color:var(--muted)}
+  #diagram text{pointer-events:none;user-select:none}
+  #diagram *:not([data-kind]){pointer-events:none}
+  #diagram [data-kind]{cursor:pointer}
+  body.linking #diagram [data-kind]{cursor:crosshair}
+  #diagram .hitrow:hover{fill:rgba(47,111,235,.10)}
+  #diagram rect[data-kind=node]:not(.hitpad):hover,#diagram rect[data-kind=taskbox]:not(.hitpad):hover,
+  #diagram .hitpad:hover + rect{stroke:#2F6FEB;stroke-width:2.5}
+  #diagram .addbtn:hover{fill:#FFD9B8;stroke:#ED7D31}
+  #diagram path.linkhit:hover{stroke:rgba(47,111,235,.25)}
+  #panel{width:var(--panel-w);flex:none;background:#fff;border-left:1px solid var(--line);overflow:auto;padding:16px 16px 40px}
+  body.preview #panel,body.panel-closed #panel{display:none}
+  #panel{position:relative}
+  .pclose{position:sticky;top:0;float:right;margin:-4px -6px 0 8px;z-index:2;background:#fff}
+  body.preview .edit-only{display:none!important}
+  .p-head{font-weight:700;font-size:15px;margin:0 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  .p-sub{color:var(--muted);font-size:12px;margin:-6px 0 10px}
+  .field{margin-bottom:10px}
+  .field>label{display:block;font-size:11px;color:var(--muted);margin-bottom:3px}
+  .field input[type=text],.field textarea,.field select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff}
+  .field input:focus,.field textarea:focus,.field select:focus,.tasks input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(226,112,31,.15)}
+  .field textarea{resize:vertical;min-height:52px}
+  .chk{display:flex;gap:6px;align-items:center;margin-bottom:10px;font-size:12px}
+  .btns{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 12px}
+  .section-title{font-weight:bold;margin:16px 0 6px;font-size:12px;color:#444;display:flex;justify-content:space-between;align-items:center}
+  .tasks .trow{display:flex;gap:3px;align-items:center;margin-bottom:4px}
+  .tasks .trow input[type=text]{flex:1;min-width:0;padding:4px 6px;border:1px solid var(--line);border-radius:5px}
+  .tasks .trow select{width:62px;padding:3px 2px;border:1px solid var(--line);border-radius:5px;font-size:12px}
+  .tasks .trow.sel input[type=text]{border-color:var(--accent);box-shadow:0 0 0 2px rgba(47,111,235,.15)}
+  .tasks .trow.warnrow input[type=text]{border-color:var(--danger)}
+  .icon-btn{border:1px solid var(--line);background:#fff;border-radius:5px;width:24px;height:26px;padding:0;cursor:pointer;font-size:12px}
+  .icon-btn:hover{background:#f0f3f8}
+  .hint{color:var(--muted);font-size:11.5px;line-height:1.6;margin:6px 0}
+  .linklist{list-style:none;padding:0;margin:0}
+  .linklist li{display:flex;gap:6px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:6px;padding:5px 7px;margin-bottom:4px;font-size:12px}
+  .linklist .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+  .issue-list{list-style:none;margin:0;padding:0}
+  .issue-list li{padding:4px 6px;border-radius:5px;cursor:pointer;font-size:12px}
+  .issue-list li:hover{background:#f0f3f8}
+  .help ol{padding-left:18px;margin:6px 0;line-height:1.7}
+  .help h4{margin:14px 0 4px;font-size:12px}
+  .kbd{display:inline-block;border:1px solid #ccc;border-bottom-width:2px;border-radius:4px;padding:0 4px;font-size:11px;background:#fafafa}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#323232;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:80vw}
+  #toast.show{opacity:1}
+  #printArea{display:none}
+  /* 右クリックメニュー */
+  #ctx{position:fixed;display:none;min-width:210px;max-width:300px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:5px;z-index:90;font-size:12.5px}
+  #ctx.open{display:block}
+  #ctx .ch{padding:6px 10px 4px;color:var(--muted);font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #ctx button{display:flex;align-items:center;gap:8px;width:100%;border:none;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;text-align:left}
+  #ctx button:hover{background:var(--hover)}
+  #ctx button.danger{color:var(--danger)}
+  #ctx button .ck{width:14px;text-align:center;color:var(--accent);font-weight:700}
+  #ctx button:disabled{opacity:.4;cursor:default;background:transparent}
+  #ctx hr{border:none;border-top:1px solid var(--line);margin:4px 2px}
+  /* 折りたたみガイド */
+  details.g{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:#fff;overflow:hidden}
+  details.g>summary{list-style:none;cursor:pointer;padding:9px 12px;font-weight:700;font-size:12.5px;display:flex;align-items:center;gap:8px;user-select:none}
+  details.g>summary::-webkit-details-marker{display:none}
+  details.g>summary::before{content:"";width:6px;height:6px;border-right:2px solid #98A2B3;border-bottom:2px solid #98A2B3;transform:rotate(-45deg);transition:transform .15s;margin-right:2px}
+  details.g[open]>summary::before{transform:rotate(45deg)}
+  details.g>summary:hover{background:var(--hover)}
+  details.g .gbody{padding:2px 12px 10px;color:#475467;font-size:12px;line-height:1.7}
+  details.g .gbody ol,details.g .gbody ul{padding-left:18px;margin:4px 0}
+  .quick{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:14px}
+  .quick .btn{justify-content:center;height:34px}
+  /* ダイアログ */
+  .dlg-back{position:fixed;inset:0;background:rgba(16,24,40,.45);display:none;align-items:center;justify-content:center;z-index:100;padding:20px}
+  .dlg-back.open{display:flex}
+  .dlg{background:#fff;border-radius:14px;box-shadow:var(--shadow);width:min(860px,100%);max-height:calc(100vh - 40px);display:flex;flex-direction:column}
+  .dlg-h{padding:16px 20px 10px;font-weight:700;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+  .dlg-b{padding:0 20px;overflow:auto;font-size:12.5px;line-height:1.7;color:#344054}
+  .dlg-f{padding:14px 20px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;justify-content:flex-end}
+  .dlg textarea{width:100%;min-height:200px;font-family:Consolas,"BIZ UDGothic",monospace;font-size:12.5px;padding:10px;border:1px solid var(--line);border-radius:8px;resize:vertical;white-space:pre;tab-size:12}
+  .dlg textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(226,112,31,.15)}
+  .dlg code,.dlg pre{background:#F7F7F8;border:1px solid var(--line);border-radius:6px;font-family:Consolas,"BIZ UDGothic",monospace;font-size:12px}
+  .dlg code{padding:1px 5px}
+  .dlg pre{padding:10px 12px;margin:6px 0;white-space:pre-wrap;max-height:260px;overflow:auto}
+  .dlg .result{margin:8px 0 4px;padding:8px 10px;border-radius:8px;background:#F2F4F7;font-weight:600}
+  .dlg .result.ok{background:#ECFDF3;color:#067647}
+  .dlg .result.ng{background:#FEF3F2;color:#B42318}
+  .dlg .opts{display:flex;gap:16px;margin:8px 0;flex-wrap:wrap}
+  .dlg .opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
+  .dlg .caution{background:#FFFAEB;border:1px solid #FEDF89;border-radius:8px;padding:8px 10px;color:#7A2E0E;margin:8px 0}
+  .dlg details.g{margin:10px 0}
+  @media print{
+    @page{size:A4 landscape;margin:8mm}
+    body{background:#fff;display:block}
+    #toolbar,#main,#toast{display:none!important}
+    #printArea{display:block}
+    #printArea svg{width:100%;height:auto;max-height:188mm}
+  }
+</style>
+</head>
+<body>
+<header id="toolbar">
+  <div class="tb-left">
+    <div class="logo" title="組織・業務遷移図メーカー"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="6" height="5" rx="1"/><rect x="3" y="15" width="6" height="5" rx="1"/><rect x="15" y="9.5" width="6" height="5" rx="1"/><path d="M9 6.5c3 0 3 5.5 6 5.5M9 17.5c3 0 3-5.5 6-5.5"/></svg></div>
+    <input id="titleInput" type="text" title="図のタイトル（クリックで編集）" placeholder="図のタイトル">
+  </div>
+  <div class="tb-center">
+    <div class="seg" role="tablist">
+      <button id="segEdit" title="編集モード"><svg class="i" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>編集</button>
+      <button id="segPreview" title="編集用の表示を消して仕上がりを確認"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>プレビュー</button>
+    </div>
+    <span class="divider edit-only"></span>
+    <button class="btn ghost edit-only" id="btnCopy" title="現行の組織と業務を改正後側へ複製"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>改正後へコピー</button>
+    <button class="btn ghost edit-only" id="btnLink" title="業務の移行を矢印でつなぐ"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h12"/><path d="m13 6 6 6-6 6"/></svg>リンク作成</button>
+  </div>
+  <div class="tb-right">
+    <span class="pill edit-only" id="badgeLeak" title="クリックで次の該当業務へ移動"></span>
+    <span class="pill edit-only" id="badgeOrphan" title="クリックで次の該当業務へ移動"></span>
+    <span class="divider edit-only"></span>
+    <button class="btn ghost icon" id="btnUndo" title="元に戻す（Ctrl+Z）"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button class="btn ghost icon" id="btnRedo" title="やり直し（Ctrl+Y）"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+    <button class="btn ghost icon edit-only" id="btnPanel" title="右側の編集パネルを表示／非表示"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+    <span class="divider"></span>
+    <div class="menu-wrap">
+      <button class="btn ghost" data-menu="mFile"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>ファイル<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="menu" id="mFile">
+        <button class="mi" id="btnNew"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>新規作成</button>
+        <button class="mi" id="btnSample"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg>サンプルを表示</button>
+        <hr>
+        <button class="mi" id="btnOpen"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>開く…<span class="sub">JSON</span></button>
+        <button class="mi" id="btnImport"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 15 3 3-3 3"/></svg>テキストで取り込む…<span class="sub">現行／改正後</span></button>
+        <button class="mi" id="btnSave"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>保存<span class="sub">Ctrl+S</span></button>
+        <hr>
+        <div class="mrow" title="ブラウザ内に自動保存します（共用端末ではOFF推奨）"><span>ブラウザに自動保存</span><label class="switch"><input type="checkbox" id="chkAutosave"><span></span></label></div>
+        <button class="mi danger" id="btnClearStore"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>ブラウザの保存データを消去</button>
+      </div>
+    </div>
+    <div class="menu-wrap">
+      <button class="btn ghost" data-menu="mView"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>表示<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="menu" id="mView">
+        <div class="mrow"><span>凡例を表示</span><label class="switch"><input type="checkbox" id="chkLegend"><span></span></label></div>
+        <div class="mlabel">矢印の形</div>
+        <div class="mrow"><div class="seg" id="segArrow"><button data-v="curve">曲線</button><button data-v="straight">直線</button></div></div>
+        <div class="mlabel">中央の幅</div>
+        <div class="mrow"><input type="range" id="rngGap" min="80" max="420" step="10" style="width:100%"></div>
+        <hr>
+        <div class="mrow"><span>変更のある部だけ表示</span><label class="switch"><input type="checkbox" id="chkOnlyChanged"><span></span></label></div>
+        <div class="mlabel">表示する部（出力にも反映）</div>
+        <div id="deptList" style="max-height:220px;overflow:auto;padding:0 6px"></div>
+        <hr>
+        <div class="mlabel">見出し</div>
+        <button class="mi" id="btnHeaders"><svg class="i" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>タイトル・階層名を変更</button>
+      </div>
+    </div>
+    <div class="menu-wrap">
+      <button class="btn primary" data-menu="mExport"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>出力<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="menu" id="mExport">
+        <button class="mi" id="btnClip"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>画像をコピー<span class="sub">PowerPointへ貼付</span></button>
+        <button class="mi" id="btnPng"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>PNG画像で保存</button>
+        <button class="mi" id="btnSvg"><svg class="i" viewBox="0 0 24 24"><path d="M4 20 20 4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/><path d="M4 4h6M14 20h6"/></svg>SVGで保存</button>
+        <hr>
+        <button class="mi" id="btnCsv"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>遷移サマリー（CSV）<span class="sub">Excel</span></button>
+        <button class="mi" id="btnPrint"><svg class="i" viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>印刷 / PDF</button>
+      </div>
+    </div>
+  </div>
+</header>
+<div id="main">
+  <div id="stage">
+    <div id="canvasWrap"><div id="diagramHost"></div></div>
+    <div id="linkHint"><span id="linkHintText"></span><button class="x" id="btnLinkGo" style="display:none;background:#E2701F">移す</button><button class="x" id="btnLinkEnd">終了（Esc）</button></div>
+    <div id="zoomCtl">
+      <button class="btn ghost icon" id="btnZoomOut" title="縮小"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <span id="zoomLabel">100%</span>
+      <button class="btn ghost icon" id="btnZoomIn" title="拡大"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="btn ghost icon" id="btnZoomFit" title="幅に合わせる"><svg class="i" viewBox="0 0 24 24"><path d="M3 9V5a2 2 0 0 1 2-2h4M15 3h4a2 2 0 0 1 2 2v4M21 15v4a2 2 0 0 1-2 2h-4M9 21H5a2 2 0 0 1-2-2v-4"/></svg></button>
+    </div>
+  </div>
+  <aside id="panel"></aside>
+</div>
+<div class="dlg-back" id="importDlg">
+  <div class="dlg" role="dialog" aria-modal="true">
+    <div class="dlg-h"><span id="impTitle">組織・業務をテキストで取り込む</span><button class="btn ghost icon" id="impClose" title="閉じる">✕</button></div>
+    <div class="dlg-b">
+      <div class="opts" style="margin-top:0">
+        <span style="font-weight:700">取り込み先：</span>
+        <label><input type="radio" name="impSide" value="current" checked>現行（左）</label>
+        <label><input type="radio" name="impSide" value="revised">改正後（右）</label>
+      </div>
+      <div class="caution" id="impRevNote" style="display:none;background:#EFF8FF;border-color:#B2DDFF;color:#175CD3">改正後に取り込むと、現行と<b>同じ業務名</b>のものを自動で対応づけます。同じ係にあれば「継続」、別の係にあれば「移動（矢印）」になります。対応が見つからなかった業務は「引き継ぎ漏れ」「出所不明」として残るので、そこだけ手で処理してください。状態の欄に「新設」と書くと、新設業務として取り込みます。</div>
+      <div>1行に1つの業務を、<b>部,課,係,業務,状態</b> の順で入力してください。区切りは<b>カンマ</b>または<b>タブ</b>です。Excelの表はセルを選択してコピーし、そのまま貼り付けられます。</div>
+      <pre id="impExample"></pre>
+      <ul style="margin:4px 0;padding-left:18px">
+        <li>1行目が見出し（「部,課,係,業務…」）の場合は、自動で読み飛ばします。</li>
+        <li>課や係がない場合は、その欄を空欄にします（例：<code>総務部,,秘書係,秘書業務</code>）。</li>
+        <li>行の<b>先頭側</b>が空欄の場合は、上の行と同じ部署として扱います（Excelのセル結合に対応）。</li>
+        <li>「状態」は省略できます。「廃止」と書くと、廃止予定の業務として取り込みます。</li>
+      </ul>
+      <textarea id="impText" placeholder="ここに貼り付け（例：総務部,総務課,総務係,文書の収受・発送）" spellcheck="false"></textarea>
+      <div class="result" id="impResult">テキストを貼り付けると、読み取り結果がここに表示されます。</div>
+      <div class="opts">
+        <label><input type="radio" name="impMode" value="replace" checked><span class="impSideName">現行</span>を<b>置き換える</b></label>
+        <label><input type="radio" name="impMode" value="append"><span class="impSideName">現行</span>に<b>追加する</b>（同じ名前の部・課・係にまとめる）</label>
+      </div>
+      <details class="g" id="impAi">
+        <summary>AIで取り込み用テキストを作る（プロンプト）</summary>
+        <div class="gbody">
+          事務分掌規則、組織図、業務一覧などをAIのチャット欄に貼り付けて、このプロンプトで変換できます。出力されたCSVを、上の欄にそのまま貼り付けてください。
+          <div class="caution">⚠ 外部のAIサービスに資料を入力する前に、所属団体の情報セキュリティポリシーと生成AIの利用ルールを確認してください。非公開の資料は、庁内で利用が認められたAIでのみ扱ってください。</div>
+          <pre id="impPrompt"></pre>
+          <button class="btn small" id="impCopyPrompt">プロンプトをコピー</button>
+        </div>
+      </details>
+    </div>
+    <div class="dlg-f">
+      <span style="margin-right:auto;color:var(--muted);font-size:12px">取り込み後も「元に戻す」で取り消せます</span>
+      <button class="btn" id="impCancel">キャンセル</button>
+      <button class="btn primary" id="impRun" disabled>取り込む</button>
+    </div>
+  </div>
+</div>
+<div id="ctx" role="menu"></div>
+<div id="printArea"></div>
+<div id="toast"></div>
+<input type="file" id="fileInput" accept=".json,application/json" hidden>
+
+<script>
+'use strict';
+/* =========================================================
+   組織・業務遷移図メーカー  MVP v1.0
+   - 完全オフライン（外部通信なし／CSPで通信を禁止）
+   - 描画はすべて純粋なSVG（PNG/SVG出力と同一の描画結果）
+   ========================================================= */
+
+const SCHEMA_VERSION = 1;
+const FONT = 'Meiryo, "Yu Gothic", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif';
+const COL = {
+  orange:'#ED7D31', red:'#C00000', blue:'#1F4E9E', lightRed:'#FCE4E4', lightBlue:'#DDEBF7',
+  gray:'#8C8C8C', grayBg:'#E7E6E6', newBg:'#FFF6D5', newBadge:'#2E7D32', renamed:'#7B1FA2',
+  note:'#C00000', warn:'#E53935', sel:'#2F6FEB', header:'#7F7F7F'
+};
+const LINK_COLORS = [['', '自動（赤＝部内／青＝他部）'], ['#C00000','赤'], ['#1F4E9E','青'], ['#2E7D32','緑'], ['#7B1FA2','紫'], ['#404040','黒']];
+const LY = {
+  colW:[112,130,130,236], colGap:28, padX:8, padY:6,
+  fs:13, lh:18, tfs:12.5, tlh:17, rowPad:2, nfs:11, nlh:15,
+  deptGap:28, top:96, margin:24
+};
+const ADD_H = 26; // 編集モードで業務の箱の下端に出す追加ボタンの高さ
+const STORE_KEY ='otm:v1:' + location.pathname;
+const AUTOSAVE_KEY = 'otm:autosave:' + location.pathname;
+
+/* ---------- ユーティリティ ---------- */
+const $ = s => document.querySelector(s);
+const uid = p => p + '_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lvName = lv => (state.meta.headers[lv] || '').replace(/名$/, '') || ['部','課','係','業務'][lv];
+const sideName = s => s === 'current' ? '現行' : '改正後';
+function toast(msg, ms = 2600){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms); }
+function h(tag, props, ...kids){
+  const el = document.createElement(tag);
+  kids.flat(Infinity).forEach(c => { if (c == null || c === false) return; el.append(c.nodeType ? c : document.createTextNode(String(c))); });
+  for (const [k, v] of Object.entries(props || {})){
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'style') el.style.cssText = v;
+    else if (k === 'value' || k === 'checked') el[k] = v;
+    else if (k.startsWith('data-')) el.setAttribute(k, v);
+    else if (v === true) el.setAttribute(k, '');
+    else el.setAttribute(k, v);
+  }
+  return el;
+}
+function download(filename, blob){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const ymd = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
+const safeFile = s => (String(s || '業務遷移図').replace(/[\\/:*?"<>|\r\n]/g, '_').trim() || '業務遷移図') + '_' + ymd();
+
+/* ---------- 文字の折り返し計測 ---------- */
+const measCtx = document.createElement('canvas').getContext('2d');
+const wrapCache = new Map();
+function textW(s, fs, bold){ measCtx.font = `${bold ? 'bold ' : ''}${fs}px ${FONT}`; return measCtx.measureText(s).width; }
+function wrap(text, fs, maxW, bold){
+  const key = `${fs}|${maxW}|${bold ? 1 : 0}|${text}`;
+  if (wrapCache.has(key)) return wrapCache.get(key);
+  measCtx.font = `${bold ? 'bold ' : ''}${fs}px ${FONT}`;
+  const out = [];
+  for (const para of String(text).split('\n')){
+    let line = '';
+    for (const ch of [...para]){
+      const t = line + ch;
+      if (line && measCtx.measureText(t).width > maxW){
+        // 行頭禁則（句読点・閉じ括弧を前の行へ）
+        if (/[、。，．）」』】〕・ー!?！？]/.test(ch) && line.length > 1){ out.push(line + ch); line = ''; continue; }
+        out.push(line); line = ch;
+      } else line = t;
+    }
+    out.push(line);
+  }
+  if (wrapCache.size > 5000) wrapCache.clear();
+  wrapCache.set(key, out);
+  return out;
+}
+
+/* ---------- データモデル ---------- */
+function mkNode(level, name, status = 'normal'){
+  const n = { id: uid(['dept', 'sec', 'team'][level]), name, status, prevName: '', note: '', skip: false };
+  if (level < 2) n.children = []; else n.tasks = [];
+  return n;
+}
+function mkTask(text, status = 'normal'){ return { id: uid('task'), text, status }; }
+function mkDeptFull(side){
+  const st = side === 'revised' ? 'new' : 'normal';
+  const d = mkNode(0, '新しい' + lvName(0), st);
+  const s = mkNode(1, '新しい' + lvName(1), st);
+  const t = mkNode(2, '新しい' + lvName(2), st);
+  s.children.push(t); d.children.push(s); return d;
+}
+function defaultState(){
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    meta: {
+      title: '令和○年度 組織改正に伴う業務遷移図',
+      headers: ['部名', '課名', '係名', '業務内容'],
+      settings: { centerGap: 170, arrowStyle: 'curve', showLegend: true, onlyChanged: false, hidden: [] }
+    },
+    current: [], revised: [], links: []
+  };
+}
+function blankState(){
+  const s = defaultState();
+  const d = mkNode(0, 'A部'); const sec = mkNode(1, '○○課'); const tm = mkNode(2, '○○係');
+  tm.tasks.push(mkTask('業務1'), mkTask('業務2'));
+  sec.children.push(tm); d.children.push(sec); s.current.push(d);
+  return s;
+}
+function sampleState(){
+  const s = defaultState();
+  const t = (x, st) => mkTask(x, st);
+  const cp = k => ({ id: uid('task'), text: k.text, status: 'normal', originId: k.id });
+  const tm = (name, tasks, o) => Object.assign(mkNode(2, name), { tasks }, o || {});
+  const sc = (name, ch, o) => Object.assign(mkNode(1, name), { children: ch }, o || {});
+  const dp = (name, ch, o) => Object.assign(mkNode(0, name), { children: ch }, o || {});
+  const c = {
+    bunsho: t('文書の収受・発送'), chogi: t('庁議の運営'), koin: t('公印の管理'), denwa: t('電話交換業務', 'abolished'),
+    ninyo: t('職員の任用'), kyuyo: t('給与・手当'), kenshu: t('職員研修'),
+    nyusatsu: t('入札・契約事務'), buppin: t('物品の調達'),
+    keikaku: t('総合計画の策定・進行管理'), gyokaku: t('行政改革の推進'),
+    sys: t('基幹システムの管理'), nw: t('庁内ネットワークの運用'), sec: t('情報セキュリティ対策')
+  };
+  const cSoumuB = dp('総務部', [
+    sc('総務課', [tm('総務係', [c.bunsho, c.chogi, c.koin, c.denwa]), tm('人事係', [c.ninyo, c.kyuyo, c.kenshu])]),
+    sc('契約管財課', [tm('契約係', [c.nyusatsu, c.buppin])])
+  ]);
+  const cJoho = tm('情報政策係', [c.sys, c.nw, c.sec], { note: 'DX推進部へ移管' });
+  const cKikakuB = dp('企画部', [sc('企画政策課', [tm('企画係', [c.keikaku, c.gyokaku]), cJoho])]);
+  s.current = [cSoumuB, cKikakuB];
+
+  const rBuppin = t('物品の調達');
+  const rKenshu = t('職員研修');
+  const rDx = tm('DX推進係', [t('基幹システムの管理'), t('庁内ネットワークの運用'), t('情報セキュリティ対策'), t('業務のデジタル化推進', 'new')], { status: 'new' });
+  s.revised = [
+    dp('総務部', [
+      sc('総務課', [tm('総務係', [cp(c.bunsho), cp(c.chogi), cp(c.koin), rBuppin]), tm('人事係', [cp(c.ninyo), cp(c.kyuyo)])]),
+      sc('契約課', [tm('契約係', [cp(c.nyusatsu)])], { status: 'renamed', prevName: '契約管財課' })
+    ], { originId: cSoumuB.id }),
+    dp('企画部', [sc('企画政策課', [tm('企画係', [cp(c.keikaku), cp(c.gyokaku), rKenshu])])], { originId: cKikakuB.id }),
+    dp('DX推進部', [sc('デジタル推進課', [rDx], { status: 'new' })], { status: 'new' })
+  ];
+  s.links = [
+    { id: uid('link'), fromType: 'task', fromId: c.buppin.id, toType: 'task', toId: rBuppin.id, color: '' },
+    { id: uid('link'), fromType: 'task', fromId: c.kenshu.id, toType: 'task', toId: rKenshu.id, color: '' },
+    { id: uid('link'), fromType: 'team', fromId: cJoho.id, toType: 'team', toId: rDx.id, color: '' }
+  ];
+  return s;
+}
+
+/* 全ノードの索引 */
+function buildIndex(s = state){
+  const m = new Map();
+  for (const side of ['current', 'revised']){
+    s[side].forEach(d => {
+      m.set(d.id, { kind: 'node', level: 0, node: d, side, list: s[side], parent: null, dept: d });
+      d.children.forEach(sec => {
+        m.set(sec.id, { kind: 'node', level: 1, node: sec, side, list: d.children, parent: d, dept: d, section: sec });
+        sec.children.forEach(tm => {
+          m.set(tm.id, { kind: 'node', level: 2, node: tm, side, list: sec.children, parent: sec, dept: d, section: sec, team: tm });
+          tm.tasks.forEach(k => m.set(k.id, { kind: 'task', task: k, side, list: tm.tasks, parent: tm, dept: d, section: sec, team: tm }));
+        });
+      });
+    });
+  }
+  return m;
+}
+function walkTasks(side, fn){ state[side].forEach(d => d.children.forEach(s => s.children.forEach(t => t.tasks.forEach(k => fn(k, t, s, d))))); }
+function pathOf(info){
+  const nm = n => (n.skip ? '' : n.name);
+  return [info.dept && nm(info.dept), info.section && nm(info.section), info.team && nm(info.team)].filter(Boolean).join(' / ');
+}
+
+/* リンクの範囲（部内/他部）判定 */
+function linkScope(l, I){
+  const f = I.get(l.fromId), t = I.get(l.toId);
+  if (!f || !t) return null;
+  const fd = f.dept, td = t.dept;
+  const same = td.originId === fd.id || fd.name.trim() === td.name.trim() || (td.prevName && td.prevName.trim() === fd.name.trim());
+  return same ? 'inner' : 'outer';
+}
+function linkColor(l, I){ const sc = linkScope(l, I); return l.color || (sc === 'inner' ? COL.red : COL.blue); }
+
+/* ハイライトはリンクから毎回算出（保存しない） */
+function deriveDecor(I){
+  const d = { taskColor: new Map(), boxText: new Map(), boxBg: new Map() };
+  state.links.forEach(l => {
+    const sc = linkScope(l, I); if (!sc) return;
+    const col = linkColor(l, I);
+    if (l.fromType === 'task') d.taskColor.set(l.fromId, col); else d.boxText.set(l.fromId, col);
+    if (l.toType === 'task') d.taskColor.set(l.toId, col);
+    else d.boxBg.set(l.toId, l.color ? hexTint(l.color) : (sc === 'inner' ? COL.lightRed : COL.lightBlue));
+  });
+  return d;
+}
+function hexTint(hex){
+  const n = parseInt(hex.slice(1), 16); const r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const m = v => Math.round(v + (255 - v) * 0.85);
+  return `rgb(${m(r)},${m(g)},${m(b)})`;
+}
+
+/* 表示の絞り込み：変更のある部の判定 */
+function changedDepts(){
+  const I = buildIndex(); const { leaks, orphans } = runChecks(); const issue = new Set([...leaks, ...orphans]);
+  const touched = new Set();
+  state.links.forEach(l => { const f = I.get(l.fromId), t = I.get(l.toId); if (f) touched.add(f.dept.id); if (t) touched.add(t.dept.id); });
+  const nm = n => n.skip ? '' : n.name;
+  const sig = d => JSON.stringify([d.name, d.children.map(s => [nm(s), s.children.map(t => [nm(t), t.tasks.map(k => k.text)])])]);
+  const dirtyTree = d => {
+    let x = false;
+    const chk = (n, lv) => { if (n.status !== 'normal' || n.note) x = true; if (lv < 2) n.children.forEach(c => chk(c, lv + 1)); else n.tasks.forEach(k => { if (k.status !== 'normal' || issue.has(k.id)) x = true; }); };
+    chk(d, 0); return x;
+  };
+  const pair = d => state.revised.find(r => r.originId === d.id) || state.revised.find(r => r.name === d.name);
+  const changed = new Set(), paired = new Set();
+  state.current.forEach(d => {
+    const r = pair(d);
+    if (r) paired.add(r.id);
+    if (!r || touched.has(d.id) || touched.has(r.id) || dirtyTree(d) || dirtyTree(r) || sig(d) !== sig(r)){ changed.add(d.id); if (r) changed.add(r.id); }
+  });
+  state.revised.forEach(r => { if (!paired.has(r.id)) changed.add(r.id); });
+  return changed;
+}
+function visibleDepts(side, changed){
+  const st = state.meta.settings; const hidden = new Set(st.hidden || []);
+  let list = state[side].filter(d => !hidden.has(d.id));
+  if (st.onlyChanged) list = list.filter(d => changed.has(d.id));
+  return list;
+}
+
+/* 品質チェック：引き継ぎ漏れ／出所不明 */
+function runChecks(){
+  const leaks = [], orphans = [];
+  const outTask = new Set(), outTeam = new Set(), inTask = new Set(), inTeam = new Set();
+  state.links.forEach(l => { (l.fromType === 'task' ? outTask : outTeam).add(l.fromId); (l.toType === 'task' ? inTask : inTeam).add(l.toId); });
+  const curIds = new Set(), copied = new Set();
+  walkTasks('revised', k => { if (k.originId) copied.add(k.originId); });
+  walkTasks('current', (k, tm) => {
+    curIds.add(k.id);
+    if (k.status === 'abolished' || outTask.has(k.id) || outTeam.has(tm.id) || copied.has(k.id)) return;
+    leaks.push(k.id);
+  });
+  walkTasks('revised', (k, tm) => {
+    if (k.status === 'new' || inTask.has(k.id) || inTeam.has(tm.id) || (k.originId && curIds.has(k.originId))) return;
+    orphans.push(k.id);
+  });
+  return { leaks, orphans };
+}
+
+/* ---------- 状態・履歴・保存 ---------- */
+let state = null;
+let undoStack = [], redoStack = [], lastSnap = '';
+let dirty = false;
+const ui = { mode: 'edit', selected: null, multi: [], anchor: null, linkMode: false, linkSource: null, pendingTarget: null, zoom: 1, focusTask: null, cursor: { leak: -1, orphan: -1 }, autosave: true };
+
+function setState(s, { resetHistory = true } = {}){
+  state = s; ui.selected = null; ui.multi = []; ui.linkSource = null;
+  if (resetHistory){ undoStack = []; redoStack = []; }
+  lastSnap = JSON.stringify(state);
+}
+function commit(opts = {}){
+  const now = JSON.stringify(state);
+  if (now !== lastSnap){
+    undoStack.push(lastSnap); if (undoStack.length > 50) undoStack.shift();
+    redoStack = []; lastSnap = now; dirty = true; persist();
+  }
+  renderDiagram(); renderToolbar();
+  if (opts.panel !== false) renderPanel();
+}
+function undo(){
+  if (!undoStack.length) return;
+  redoStack.push(JSON.stringify(state)); state = JSON.parse(undoStack.pop()); lastSnap = JSON.stringify(state);
+  validateSelection(); persist(); renderAll();
+}
+function redo(){
+  if (!redoStack.length) return;
+  undoStack.push(JSON.stringify(state)); state = JSON.parse(redoStack.pop()); lastSnap = JSON.stringify(state);
+  validateSelection(); persist(); renderAll();
+}
+function validateSelection(){
+  const I0 = buildIndex();
+  ui.multi = ui.multi.filter(id => I0.has(id));
+  if (ui.selected && ui.selected.kind === 'multi'){ if (ui.multi.length > 1) return; ui.selected = ui.multi.length ? { kind: 'task', id: ui.multi[0] } : null; }
+  if (!ui.selected) return;
+  const { kind, id } = ui.selected;
+  if (kind === 'link' ? !state.links.some(l => l.id === id) : (kind !== 'header' && !buildIndex().has(id))) ui.selected = null;
+}
+function persist(){
+  if (!ui.autosave) return;
+  try { localStorage.setItem(STORE_KEY, lastSnap); } catch (e) { /* 保存不可環境では無視 */ }
+}
+
+/* 読み込み時の検証・正規化 */
+function normalize(obj){
+  if (!obj || typeof obj !== 'object' || !Array.isArray(obj.current)) throw new Error('このアプリの保存形式ではありません');
+  const s = defaultState();
+  if (obj.meta){
+    if (obj.meta.title != null) s.meta.title = String(obj.meta.title);
+    if (Array.isArray(obj.meta.headers) && obj.meta.headers.length === 4) s.meta.headers = obj.meta.headers.map(String);
+    const st = obj.meta.settings || {};
+    if (Number.isFinite(+st.centerGap)) s.meta.settings.centerGap = Math.min(420, Math.max(80, +st.centerGap));
+    if (st.arrowStyle === 'straight' || st.arrowStyle === 'curve') s.meta.settings.arrowStyle = st.arrowStyle;
+    if (typeof st.showLegend === 'boolean') s.meta.settings.showLegend = st.showLegend;
+    if (typeof st.onlyChanged === 'boolean') s.meta.settings.onlyChanged = st.onlyChanged;
+    if (Array.isArray(st.hidden)) s.meta.settings.hidden = st.hidden.map(String);
+  }
+  const seen = new Set();
+  const sid = (v, p) => { let id = v != null ? String(v) : uid(p); if (seen.has(id)) id = uid(p); seen.add(id); return id; };
+  const orgSt = ['normal', 'abolished', 'new', 'renamed'];
+  const nn = (n, lv) => {
+    const o = { id: sid(n.id, ['dept', 'sec', 'team'][lv]), name: String(n.name ?? ''), status: orgSt.includes(n.status) ? n.status : 'normal',
+      prevName: String(n.prevName || ''), note: String(n.note || ''), skip: lv > 0 && !!n.skip };
+    if (n.originId) o.originId = String(n.originId);
+    if (lv < 2) o.children = (Array.isArray(n.children) ? n.children : []).map(c => nn(c, lv + 1));
+    else o.tasks = (Array.isArray(n.tasks) ? n.tasks : []).map(k => {
+      const t = { id: sid(k.id, 'task'), text: String(k.text ?? ''), status: ['normal', 'abolished', 'new'].includes(k.status) ? k.status : 'normal' };
+      if (k.originId) t.originId = String(k.originId); return t;
+    });
+    return o;
+  };
+  s.current = obj.current.map(d => nn(d, 0));
+  s.revised = (Array.isArray(obj.revised) ? obj.revised : []).map(d => nn(d, 0));
+  const I = buildIndex(s);
+  const okType = (type, id, side) => { const x = I.get(id); return x && x.side === side && (type === 'task' ? x.kind === 'task' : (x.kind === 'node' && x.level === 2)); };
+  s.links = (Array.isArray(obj.links) ? obj.links : []).filter(l => l && okType(l.fromType, l.fromId, 'current') && okType(l.toType, l.toId, 'revised'))
+    .map(l => ({ id: String(l.id || uid('link')), fromType: l.fromType, fromId: l.fromId, toType: l.toType, toId: l.toId, color: /^#[0-9a-fA-F]{6}$/.test(l.color || '') ? l.color : '' }));
+  return s;
+}
+
+/* =========================================================
+   レイアウト＆SVG描画
+   ========================================================= */
+function buildSvg(mode){
+  const editing = mode === 'edit';
+  const I = buildIndex(), decor = deriveDecor(I), chk = runChecks();
+  const changed = state.meta.settings.onlyChanged ? changedDepts() : new Set();
+  const vis = { current: visibleDepts('current', changed), revised: visibleDepts('revised', changed) };
+  const ctx = { vis, lines: [], shapes: [], overlay: [], anchors: { task: {}, box: {} }, decor, editing,
+    leak: new Set(chk.leaks), orphan: new Set(chk.orphans) };
+  const W = LY.colW, g = LY.colGap, G = state.meta.settings.centerGap;
+  const XL = []; let x = LY.margin; for (let c = 0; c < 4; c++){ XL[c] = x; x += W[c] + g; }
+  const leftEnd = XL[3] + W[3];
+  const XR = []; XR[3] = leftEnd + G; XR[2] = XR[3] + W[3] + g; XR[1] = XR[2] + W[2] + g; XR[0] = XR[1] + W[1] + g;
+  const totalW = XR[0] + W[0] + LY.margin;
+
+  const bL = layoutSide('current', XL, 1, ctx);
+  const bR = layoutSide('revised', XR, -1, ctx);
+  let bottom = Math.max(bL, bR) + 10;
+
+  // 見出し
+  const head = [];
+  head.push(txt(totalW / 2, 14, 26, state.meta.title || '（タイトル未入力）', { fs: 18, bold: true, anchor: 'middle', data: editing ? { kind: 'title' } : null }));
+  head.push(rectS(XL[0], 44, leftEnd - XL[0], 24, { fill: COL.orange, stroke: 'none', rx: 4 }));
+  head.push(txt((XL[0] + leftEnd) / 2, 44, 24, '現行', { fs: 14, bold: true, fill: '#fff', anchor: 'middle' }));
+  head.push(rectS(XR[3], 44, XR[0] + W[0] - XR[3], 24, { fill: COL.orange, stroke: 'none', rx: 4 }));
+  head.push(txt((XR[3] + XR[0] + W[0]) / 2, 44, 24, '改正後', { fs: 14, bold: true, fill: '#fff', anchor: 'middle' }));
+  for (let c = 0; c < 4; c++){
+    for (const X of [XL, XR]){
+      head.push(txt(X[c] + W[c] / 2, 72, 16, state.meta.headers[c], { fs: 11, fill: COL.header, anchor: 'middle' }));
+      if (editing) head.push(rectS(X[c], 72, W[c], 16, { fill: 'transparent', stroke: 'none', data: { kind: 'header' } }));
+    }
+  }
+  if (editing) head.push(rectS(totalW / 2 - 260, 10, 520, 30, { fill: 'transparent', stroke: 'none', data: { kind: 'title' } }));
+
+  // 遷移矢印（同じ先へ向かう複数の矢印は合流、同じ元から出る複数の矢印は分岐）
+  const arrows = [];
+  const curve = state.meta.settings.arrowStyle === 'curve';
+  const ah = 10;
+  const anchorOf = (type, id) => type === 'task' ? ctx.anchors.task[id] : ctx.anchors.box[id];
+  const items = state.links.map(l => ({ l, a: anchorOf(l.fromType, l.fromId), b: anchorOf(l.toType, l.toId), col: linkColor(l, I) })).filter(o => o.a && o.b);
+  const groupBy = keyFn => { const m = new Map(); items.forEach(o => { const k = keyFn(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }); return m; };
+  const merges = groupBy(o => `${o.l.toId}|${o.col}`), splits = groupBy(o => `${o.l.fromId}|${o.col}`);
+  const gapX = Math.max(22, G * 0.26);
+  const seg = (x1, y1, x2, y2) => {
+    if (!curve) return `M${x1},${y1} L${x2},${y2}`;
+    const dx = Math.max(16, (x2 - x1) / 2);
+    return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
+  };
+  const arrowHead = (x2, y2, ang, col) => {
+    const p2 = rot(x2, y2, -ah, -ah * 0.5, ang), p3 = rot(x2, y2, -ah, ah * 0.5, ang);
+    return `<polygon points="${x2},${y2} ${p2.join(',')} ${p3.join(',')}" fill="${col}"/>`;
+  };
+  // 係ごとのリンクの端に付ける括弧
+  const bracketDone = new Set();
+  const bracket = (b, col) => {
+    const key = `${b.edge}|${b.top}|${col}`; if (bracketDone.has(key)) return; bracketDone.add(key);
+    const x0 = b.edge + b.dir * 2, x1 = b.edge + b.dir * 9, t = b.top + 5, btm = b.bottom - 5;
+    arrows.push(`<path d="M${x0},${t} L${x1},${t} L${x1},${btm} L${x0},${btm}" fill="none" stroke="${col}" stroke-width="2.2"/>`);
+  };
+  const trunkDone = new Set();
+  items.forEach(o => {
+    const { l, a, b, col } = o;
+    const sel = ui.selected && ui.selected.kind === 'link' && ui.selected.id === l.id && editing;
+    const sw = sel ? 3.5 : 2;
+    const isMerge = merges.get(`${l.toId}|${col}`).length > 1;
+    const isSplit = splits.get(`${l.fromId}|${col}`).length > 1;
+    const x1 = a.x + 3, y1 = a.y, x2 = b.x - 3, y2 = b.y;
+    // 始点
+    let sx = x1, sy = y1;
+    if (isSplit){
+      sx = x1 + gapX; sy = y1;
+      const k = 's' + l.fromId + col;
+      if (!trunkDone.has(k)){ trunkDone.add(k); arrows.push(`<path d="M${x1},${y1} L${sx},${sy}" fill="none" stroke="${col}" stroke-width="2"/>`, `<circle cx="${sx}" cy="${sy}" r="3" fill="${col}"/>`); }
+    }
+    // 終点
+    let ex = x2, ey = y2, ang = 0;
+    if (isMerge){
+      ex = x2 - gapX; ey = y2;
+      const k = 'm' + l.toId + col;
+      if (!trunkDone.has(k)){ trunkDone.add(k); arrows.push(`<path d="M${ex},${ey} L${x2 - ah},${y2}" fill="none" stroke="${col}" stroke-width="2"/>`, arrowHead(x2, y2, 0, col), `<circle cx="${ex}" cy="${ey}" r="3" fill="${col}"/>`); }
+    }
+    let d;
+    if (isMerge) d = seg(sx, sy, ex, ey);
+    else {
+      if (curve){ d = seg(sx, sy, x2 - ah, y2); ang = 0; }
+      else { ang = Math.atan2(y2 - sy, x2 - sx); d = `M${sx},${sy} L${x2 - ah * Math.cos(ang)},${y2 - ah * Math.sin(ang)}`; }
+      arrows.push(arrowHead(x2, y2, ang, col));
+    }
+    arrows.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw}"/>`);
+    if (l.fromType === 'task') arrows.push(`<circle cx="${x1}" cy="${y1}" r="2.8" fill="${col}"/>`);
+    else bracket(a, col);
+    if (l.toType === 'team') bracket(b, col);
+    if (editing) arrows.push(`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="16" data-kind="link" data-id="${esc(l.id)}"/>`);
+  });
+
+  // 凡例
+  const legend = [];
+  if (state.meta.settings.showLegend){
+    let lx = LY.margin, ly = bottom + 14;
+    legend.push(rectS(lx, ly, totalW - LY.margin * 2, 34, { fill: '#FAFAFA', stroke: '#D0D0D0', rx: 4 }));
+    lx += 12; const cy = ly + 17;
+    const item = (draw, label) => { const w = draw(lx, cy); legend.push(txt(lx + w + 6, cy - 9, 18, label, { fs: 11.5 })); lx += w + 12 + textW(label, 11.5) + 22; };
+    const lineItem = col => (x0, y0) => { legend.push(`<line x1="${x0}" y1="${y0}" x2="${x0 + 26}" y2="${y0}" stroke="${col}" stroke-width="2"/>`, `<polygon points="${x0 + 32},${y0} ${x0 + 24},${y0 - 4} ${x0 + 24},${y0 + 4}" fill="${col}"/>`); return 32; };
+    legend.push(txt(lx, cy - 9, 18, '凡例', { fs: 11.5, bold: true })); lx += 40;
+    item(lineItem(COL.red), '赤文字・赤矢印：部内の異動');
+    item(lineItem(COL.blue), '青文字・青矢印：他部への移管');
+    item((x0, y0) => { legend.push(rectS(x0, y0 - 8, 26, 16, { fill: COL.lightBlue, stroke: COL.orange })); return 26; }, '括弧・背景色：係ごとの移管');
+    item((x0, y0) => { legend.push(txt(x0, y0 - 9, 18, '業務', { fs: 11.5, fill: COL.gray }), `<line x1="${x0}" y1="${y0}" x2="${x0 + 25}" y2="${y0}" stroke="${COL.gray}" stroke-width="1.2"/>`); return 26; }, '廃止');
+    item((x0, y0) => { legend.push(badge(x0, y0 - 7, 'NEW', COL.newBadge)); return 30; }, '新設');
+    bottom = ly + 34;
+  }
+  const omitC = state.current.length - vis.current.length, omitR = state.revised.length - vis.revised.length;
+  if (omitC || omitR){
+    const parts = []; if (omitC) parts.push(`現行 ${omitC}${lvName(0)}`); if (omitR) parts.push(`改正後 ${omitR}${lvName(0)}`);
+    legend.push(txt(LY.margin, bottom + 6, 18, `※ 表示を絞り込んでいます（${parts.join('・')}を省略）`, { fs: 11.5, fill: '#666' }));
+    bottom += 24;
+  }
+  const totalH = Math.ceil(bottom + 20);
+
+  const out = [];
+  out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}" font-family="${esc(FONT)}">`);
+  out.push(`<rect x="0" y="0" width="${totalW}" height="${totalH}" fill="#FFFFFF"/>`);
+  out.push(...head, ...ctx.lines, ...ctx.shapes, ...arrows, ...ctx.overlay, ...legend);
+  out.push('</svg>');
+  return { svg: out.join(''), W: totalW, H: totalH };
+}
+function rot(cx, cy, dx, dy, a){ const c = Math.cos(a), s = Math.sin(a); return [+(cx + dx * c - dy * s).toFixed(2), +(cy + dx * s + dy * c).toFixed(2)]; }
+function dataAttr(data){ return data ? Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('') : ''; }
+function rectS(x, y, w, h, o = {}){
+  const open = `<rect x="${x}" y="${y}" width="${w}" height="${h}"${o.rx ? ` rx="${o.rx}"` : ''} fill="${o.fill || '#fff'}" stroke="${o.stroke || COL.orange}" stroke-width="${o.sw || 1.5}"${o.dash ? ` stroke-dasharray="${o.dash}"` : ''}${o.cls ? ` class="${o.cls}"` : ''}${dataAttr(o.data)}`;
+  return o.tip ? `${open}><title>${esc(o.tip)}</title></rect>` : `${open}/>`;
+}
+/* y = 行の上端、lh = 行の高さ */
+function txt(x, y, lh, s, o = {}){
+  const fs = o.fs || 13;
+  const base = (y + lh / 2 + fs * 0.36).toFixed(2);
+  return `<text x="${x}" y="${base}" font-size="${fs}"${o.bold ? ' font-weight="bold"' : ''} fill="${o.fill || '#000'}"${o.anchor ? ` text-anchor="${o.anchor}"` : ''}${dataAttr(o.data)}>${esc(s)}</text>`;
+}
+function badge(x, y, label, col){
+  const w = Math.ceil(textW(label, 9.5, true)) + 8;
+  return rectS(x, y, w, 14, { fill: col, stroke: 'none', rx: 3 }) + txt(x + w / 2, y, 14, label, { fs: 9.5, bold: true, fill: '#fff', anchor: 'middle' });
+}
+
+function layoutSide(side, X, dir, ctx){
+  const W = LY.colW, M = new Map(), editing = ctx.editing;
+  const sel = (kind, id) => editing && ui.selected && ui.selected.kind === kind && ui.selected.id === id;
+  const isSrc = (type, id) => {
+    if (!editing || !ui.linkSource) return false;
+    const L = ui.linkSource;
+    if (type === 'task' && L.type === 'tasks') return L.ids.includes(id);
+    return L.type === type && L.id === id;
+  };
+  const inMulti = id => editing && !ui.linkMode && ui.multi.length > 1 && ui.multi.includes(id);
+  const inner = c => dir > 0 ? X[c] + W[c] : X[c];
+  const outer = c => dir > 0 ? X[c] : X[c] + W[c];
+  const gapOf = lv => lv === 0 ? 16 : 10;
+
+  const measureOrg = (n, lv) => {
+    if (lv > 0 && n.skip) return { skip: true, ownH: 0, boxH: 0 };
+    const iw = W[lv] - LY.padX * 2;
+    const name = wrap(n.name || '（名称未入力）', LY.fs, iw, true);
+    const prev = (n.status === 'renamed' && n.prevName) ? wrap('（旧：' + n.prevName + '）', LY.nfs, iw, false) : [];
+    const boxH = Math.max(34, LY.padY * 2 + name.length * LY.lh + prev.length * LY.nlh);
+    const note = n.note ? wrap(n.note, LY.nfs, W[lv], false) : [];
+    const noteH = note.length ? 3 + note.length * LY.nlh : 0;
+    return { name, prev, note, boxH, noteH, ownH: boxH + noteH };
+  };
+  const measureTasks = team => {
+    const iw = W[3] - LY.padX * 2 - 13;
+    const rows = team.tasks.map(k => {
+      const lines = wrap(k.text || '（未入力）', LY.tfs, iw - (k.status === 'new' ? 34 : 0), true);
+      return { k, lines, h: lines.length * LY.tlh + LY.rowPad * 2 };
+    });
+    const addH = editing ? ADD_H : 0;
+    const boxH = rows.length ? LY.padY * 2 + rows.reduce((a, r) => a + r.h, 0) + addH : (editing ? LY.padY * 2 + addH : 30);
+    return { rows, boxH, addH };
+  };
+  const size = (n, lv) => {
+    const me = measureOrg(n, lv); M.set(n.id, me);
+    let ks;
+    if (lv < 2) ks = n.children.map(c => size(c, lv + 1));
+    else { me.tm = measureTasks(n); ks = [me.tm.boxH]; }
+    me.kidsH = ks.length ? ks.reduce((a, b) => a + b, 0) + gapOf(lv) * (ks.length - 1) : 0;
+    me.H = Math.max(me.ownH, me.kidsH);
+    return me.H;
+  };
+  const line = pts => ctx.lines.push(`<polyline points="${pts.map(p => p.map(v => +v.toFixed(2)).join(',')).join(' ')}" fill="none" stroke="${COL.orange}" stroke-width="1.5"/>`);
+
+  const drawOrgBox = (n, lv, me, bt) => {
+    const x = X[lv], w = W[lv];
+    let fill = '#fff', tc = '#000';
+    if (n.status === 'abolished'){ fill = COL.grayBg; tc = '#595959'; }
+    if (n.status === 'new') fill = COL.newBg;
+    const src = lv === 2 && isSrc('team', n.id);
+    const tip = editing ? (lv === 2 ? `クリックで「${n.name}」と業務一覧を編集（右クリックでメニュー）` : `クリックで「${n.name}」を編集（右クリックでメニュー）`) : null;
+    // 箱の外側にも少し余白を持たせた、クリック用の透明な領域
+    if (editing) ctx.shapes.push(rectS(x - 8, bt - 4, w + 16, me.boxH + 8, { fill: 'rgba(255,255,255,.01)', stroke: 'none', cls: 'hitpad', tip, data: { kind: 'node', id: n.id } }));
+    ctx.shapes.push(rectS(x, bt, w, me.boxH, { fill, stroke: COL.orange, tip, data: editing ? { kind: 'node', id: n.id } : null }));
+    if (sel('node', n.id) || src) ctx.overlay.push(rectS(x - 3, bt - 3, w + 6, me.boxH + 6, { fill: 'none', stroke: src ? COL.orange : COL.sel, sw: 2.5, dash: src ? '5 3' : null, rx: 3 }));
+    const blockH = me.name.length * LY.lh + me.prev.length * LY.nlh;
+    let ty = bt + (me.boxH - blockH) / 2;
+    me.name.forEach(ln => { ctx.shapes.push(txt(x + w / 2, ty, LY.lh, ln, { fs: LY.fs, bold: true, fill: tc, anchor: 'middle' })); ty += LY.lh; });
+    me.prev.forEach(ln => { ctx.shapes.push(txt(x + w / 2, ty, LY.nlh, ln, { fs: LY.nfs, fill: '#666', anchor: 'middle' })); ty += LY.nlh; });
+    if (n.status === 'new') ctx.shapes.push(badge(x + w - 32, bt - 7, 'NEW', COL.newBadge));
+    if (n.status === 'renamed') ctx.shapes.push(badge(x + w - 52, bt - 7, '名称変更', COL.renamed));
+    if (n.status === 'abolished') ctx.shapes.push(badge(x + w - 32, bt - 7, '廃止', '#757575'));
+    let ny = bt + me.boxH + 3;
+    me.note.forEach(ln => { ctx.shapes.push(txt(x + w / 2, ny, LY.nlh, ln, { fs: LY.nfs, bold: true, fill: COL.note, anchor: 'middle' })); ny += LY.nlh; });
+  };
+
+  const drawTaskBox = (team, tm, top) => {
+    const x = X[3], w = W[3];
+    const bg = ctx.decor.boxBg.get(team.id) || '#fff';
+    const tip = editing ? `クリックで「${team.name}」の業務一覧を編集` : null;
+    if (editing) ctx.shapes.push(rectS(x - 8, top - 4, w + 16, tm.boxH + 8, { fill: 'rgba(255,255,255,.01)', stroke: 'none', cls: 'hitpad', tip, data: { kind: 'taskbox', id: team.id } }));
+    ctx.shapes.push(rectS(x, top, w, tm.boxH, { fill: bg, stroke: COL.orange, tip, data: editing ? { kind: 'taskbox', id: team.id } : null }));
+    if (sel('taskbox', team.id) || isSrc('team', team.id)) ctx.overlay.push(rectS(x - 3, top - 3, w + 6, tm.boxH + 6, { fill: 'none', stroke: isSrc('team', team.id) ? COL.orange : COL.sel, sw: 2.5, dash: isSrc('team', team.id) ? '5 3' : null, rx: 3 }));
+    const boxCol = ctx.decor.boxText.get(team.id);
+    let y = top + LY.padY;
+    tm.rows.forEach(r => {
+      const k = r.k;
+      let fill = '#000', bold = false, strike = false;
+      if (boxCol){ fill = boxCol; bold = true; }
+      const tc = ctx.decor.taskColor.get(k.id); if (tc){ fill = tc; bold = true; }
+      if (k.status === 'abolished'){ fill = COL.gray; bold = false; strike = true; }
+      if (editing){
+        ctx.shapes.push(rectS(x + 2, y, w - 4, r.h, { fill: 'transparent', stroke: 'none', cls: 'hitrow', tip: ui.linkMode ? null : 'クリックで編集／Ctrl・Shift＋クリックで複数選択／右クリックでメニュー', data: { kind: 'task', id: k.id } }));
+        const warn = ctx.leak.has(k.id) || ctx.orphan.has(k.id);
+        if (warn) ctx.overlay.push(rectS(x + 2, y, w - 4, r.h, { fill: 'rgba(229,57,53,.07)', stroke: COL.warn, sw: 1.5, dash: '4 2', rx: 2 }));
+        if (inMulti(k.id)) ctx.overlay.push(rectS(x + 1, y, w - 2, r.h, { fill: 'rgba(47,111,235,.10)', stroke: COL.sel, sw: 1.5, rx: 2 }));
+        if (sel('task', k.id) || isSrc('task', k.id)) ctx.overlay.push(rectS(x + 1, y - 1, w - 2, r.h + 2, { fill: 'none', stroke: isSrc('task', k.id) ? COL.orange : COL.sel, sw: 2.2, dash: isSrc('task', k.id) ? '5 3' : null, rx: 2 }));
+      }
+      const tx = x + LY.padX + 13;
+      ctx.shapes.push(txt(x + LY.padX, y + LY.rowPad, LY.tlh, '・', { fs: LY.tfs, fill, bold }));
+      r.lines.forEach((ln, i) => {
+        const ly = y + LY.rowPad + i * LY.tlh;
+        ctx.shapes.push(txt(tx, ly, LY.tlh, ln, { fs: LY.tfs, fill, bold }));
+        if (strike) ctx.shapes.push(`<line x1="${tx}" y1="${(ly + LY.tlh / 2 + 1).toFixed(2)}" x2="${(tx + textW(ln, LY.tfs, false)).toFixed(2)}" y2="${(ly + LY.tlh / 2 + 1).toFixed(2)}" stroke="${COL.gray}" stroke-width="1.2"/>`);
+      });
+      if (k.status === 'new') ctx.shapes.push(badge(x + w - LY.padX - 30, y + (r.h - 14) / 2, 'NEW', COL.newBadge));
+      ctx.anchors.task[k.id] = { x: inner(3), y: y + r.h / 2 };
+      y += r.h;
+    });
+    // 編集モード：箱の下端に追加ボタン
+    if (editing){
+      const by = y + 2, bh = ADD_H - 4, bx = x + 4, bw = w - 8;
+      const btnR = (bx0, bw0, label, data, strong, tipText) => {
+        ctx.overlay.push(rectS(bx0, by, bw0, bh, { fill: strong ? '#FFE3CC' : '#FFF7F0', stroke: strong ? COL.orange : '#F3C29E', sw: strong ? 1.5 : 1, dash: strong ? null : '3 2', rx: 4, cls: 'addbtn', tip: tipText, data }));
+        ctx.overlay.push(txt(bx0 + bw0 / 2, by, bh, label, { fs: 11.5, bold: strong, fill: '#B2520E', anchor: 'middle' }));
+      };
+      const src = ui.linkMode && ui.linkSource;
+      if (side === 'current') btnR(bx, bw, '＋ 業務を追加', { kind: 'addTask', id: team.id }, false, 'この係に業務を1行追加');
+      else if (src) btnR(bx, bw, src.type === 'team' ? '↓ この係へ係ごと移す' : (src.type === 'tasks' ? `↓ この係へ移す（${src.ids.length}件）` : '↓ この係へ移す'), { kind: 'moveHere', id: team.id }, true, 'ここをクリックすると、この係に業務を作って矢印でつなぎます');
+      else {
+        btnR(bx, bw / 2 - 2, '＋ 新設業務', { kind: 'addNew', id: team.id }, false, '新しく始まる業務として追加（NEWが付きます）');
+        btnR(bx + bw / 2 + 2, bw / 2 - 2, '＋ 現行から移す', { kind: 'addFrom', id: team.id }, false, '現行側の業務を選んで、この係へ移します');
+      }
+    }
+    const cy = top + tm.boxH / 2;
+    ctx.anchors.box[team.id] = { x: inner(3) + dir * 9, y: cy, edge: inner(3), dir, top, bottom: top + tm.boxH };
+    return cy;
+  };
+
+  const place = (n, lv, top) => {
+    const me = M.get(n.id);
+    const kTop = top + (me.H - me.kidsH) / 2;
+    const as = [];
+    let ky = kTop;
+    if (lv < 2) n.children.forEach(c => { as.push(place(c, lv + 1, ky)); ky += M.get(c.id).H + gapOf(lv); });
+    else as.push(drawTaskBox(n, me.tm, kTop));
+    const cy = as.length ? (as[0] + as[as.length - 1]) / 2 : top + me.ownH / 2;
+    let anchor;
+    if (me.skip){
+      anchor = cy;
+      line([[X[lv], anchor], [X[lv] + W[lv], anchor]]);
+      if (editing){
+        ctx.shapes.push(rectS(X[lv] + 10, anchor - 9, W[lv] - 20, 18, { fill: 'rgba(255,255,255,.01)', stroke: '#C8C8C8', sw: 1, dash: '3 3', rx: 9, data: { kind: 'node', id: n.id } }));
+        if (sel('node', n.id)) ctx.overlay.push(rectS(X[lv] + 8, anchor - 11, W[lv] - 16, 22, { fill: 'none', stroke: COL.sel, sw: 2.2, rx: 10 }));
+      }
+    } else {
+      let bt = cy - me.boxH / 2;
+      bt = Math.max(top, Math.min(bt, top + me.H - me.ownH));
+      anchor = bt + me.boxH / 2;
+      drawOrgBox(n, lv, me, bt);
+    }
+    if (as.length){
+      const pi = inner(lv), co = outer(lv < 2 ? lv + 1 : 3), mx = (pi + co) / 2;
+      const ys = [anchor, ...as];
+      if (as.length === 1 && Math.abs(as[0] - anchor) < 0.5) line([[pi, anchor], [co, anchor]]);
+      else {
+        line([[pi, anchor], [mx, anchor]]);
+        line([[mx, Math.min(...ys)], [mx, Math.max(...ys)]]);
+        as.forEach(a => line([[mx, a], [co, a]]));
+      }
+    }
+    return anchor;
+  };
+
+  let y = LY.top;
+  ctx.vis[side].forEach(d => { size(d, 0); place(d, 0, y); y += M.get(d.id).H + LY.deptGap; });
+  if (!state[side].length && editing){
+    const msg = side === 'revised' ? '「現行 → 改正後コピー」で複製するか、下のボタンで部を追加' : '下のボタンで部を追加';
+    ctx.shapes.push(txt((X[0] + X[3] + W[3] * (dir > 0 ? 1 : 0) + (dir < 0 ? W[0] : 0)) / 2, y, 24, msg, { fs: 12, fill: '#999', anchor: 'middle' }));
+    y += 36;
+  }
+  if (editing){
+    const xs = dir > 0 ? X[0] : X[3];
+    const wAll = dir > 0 ? X[3] + W[3] - X[0] : X[0] + W[0] - X[3];
+    ctx.shapes.push(rectS(xs, y, wAll, 28, { fill: '#FFFAF5', stroke: '#F3B386', sw: 1, dash: '4 3', rx: 5, data: { kind: 'addDept', side } }));
+    ctx.shapes.push(txt(xs + wAll / 2, y, 28, `＋ ${lvName(0)}を追加（${sideName(side)}）`, { fs: 12, fill: '#B2520E', anchor: 'middle' }));
+    y += 28 + 6;
+  }
+  return y;
+}
+
+/* =========================================================
+   画面描画
+   ========================================================= */
+let lastSize = { W: 0, H: 0 };
+function renderDiagram(){
+  const { svg, W, H } = buildSvg(ui.mode === 'edit' ? 'edit' : 'export');
+  lastSize = { W, H };
+  const host = $('#diagramHost');
+  host.innerHTML = svg;
+  const el = host.querySelector('svg');
+  el.id = 'diagram';
+  el.setAttribute('width', Math.round(W * ui.zoom));
+  el.setAttribute('height', Math.round(H * ui.zoom));
+}
+function renderAll(){ renderDiagram(); renderToolbar(); renderPanel(); }
+
+function renderToolbar(){
+  const ti = $('#titleInput'); if (document.activeElement !== ti) ti.value = state.meta.title;
+  $('#chkLegend').checked = state.meta.settings.showLegend;
+  $('#chkOnlyChanged').checked = !!state.meta.settings.onlyChanged;
+  renderDeptList();
+  $('#btnPanel').classList.toggle('active', ui.panelOpen);
+  document.querySelectorAll('#segArrow button').forEach(b => b.classList.toggle('cur', b.dataset.v === state.meta.settings.arrowStyle));
+  $('#rngGap').value = state.meta.settings.centerGap;
+  $('#btnUndo').disabled = !undoStack.length;
+  $('#btnRedo').disabled = !redoStack.length;
+  $('#segEdit').classList.toggle('cur', ui.mode === 'edit');
+  $('#segPreview').classList.toggle('cur', ui.mode !== 'edit');
+  $('#btnLink').classList.toggle('on', ui.linkMode);
+  $('#zoomLabel').textContent = Math.round(ui.zoom * 100) + '%';
+  $('#chkAutosave').checked = ui.autosave;
+  document.body.classList.toggle('preview', ui.mode !== 'edit');
+  document.body.classList.toggle('linking', ui.linkMode);
+  let hint = '';
+  if (ui.linkMode){
+    const n = ui.linkSource && ui.linkSource.type === 'tasks' ? ui.linkSource.ids.length : 0;
+    if (ui.pendingTarget){
+      const t = buildIndex().get(ui.pendingTarget.id);
+      const tn = t ? (t.kind === 'task' ? `「${t.task.text}」` : `「${t.node.name}」`) : '';
+      hint = n ? `${n}件選択中。Ctrl/Shift＋クリックで追加し、［移す］で確定（${tn}へ）`
+               : `${tn}${ui.pendingTarget.type === 'task' ? 'の移行元' : 'へ移す業務'}を、現行側（左）でクリック（Ctrl/Shift＋クリックで複数選択）`;
+    } else if (n){
+      hint = `${n}件選択中 → 移行先の係（↓ この係へ移す）をクリック。既存の業務行をクリックすると統合します`;
+    } else if (ui.linkSource){
+      hint = '② 移行先：改正後の「↓ この係へ移す」か係の箱をクリック（既存の業務行をクリックするとその業務につなぎます）';
+    } else hint = '① 移行元：現行側（左）の業務行、または係の箱をクリック（Ctrl/Shift＋クリックで複数選択）';
+  }
+  $('#linkHintText').textContent = hint;
+  $('#btnLinkGo').style.display = ui.linkMode && ui.pendingTarget && ui.linkSource && ui.linkSource.type === 'tasks' ? '' : 'none';
+  if (ui.linkMode && ui.pendingTarget && ui.linkSource && ui.linkSource.type === 'tasks') $('#btnLinkGo').textContent = `${ui.linkSource.ids.length}件を移す`;
+  const { leaks, orphans } = runChecks();
+  const bl = $('#badgeLeak'), bo = $('#badgeOrphan');
+  bl.textContent = leaks.length ? `⚠ 引き継ぎ漏れ ${leaks.length}` : '✓ 漏れなし';
+  bl.className = 'pill edit-only ' + (leaks.length ? 'ng' : 'ok');
+  bl.title = leaks.length ? 'クリックで次の引き継ぎ漏れへ移動' : '現行の業務はすべて行き先が決まっています';
+  bo.textContent = orphans.length ? `出所不明 ${orphans.length}` : '✓ 出所OK';
+  bo.className = 'pill edit-only ' + (orphans.length ? 'warn' : 'ok');
+  bo.title = orphans.length ? 'クリックで次の出所不明の業務へ移動' : '改正後の業務はすべて移行元か新設が決まっています';
+}
+
+function renderDeptList(){
+  const box = $('#deptList'); if (!box) return;
+  const hidden = new Set(state.meta.settings.hidden || []);
+  box.innerHTML = '';
+  const group = (side) => {
+    if (!state[side].length) return;
+    box.append(h('div', { style: 'font-size:11px;color:#98A2B3;margin:6px 4px 2px' }, sideName(side)));
+    state[side].forEach(d => box.append(h('label', { style: 'display:flex;gap:8px;align-items:center;padding:4px;border-radius:6px;cursor:pointer;font-size:12.5px' },
+      h('input', { type: 'checkbox', checked: !hidden.has(d.id), onchange: e => {
+        const set = new Set(state.meta.settings.hidden || []); e.target.checked ? set.delete(d.id) : set.add(d.id);
+        state.meta.settings.hidden = [...set]; commit({ panel: false });
+      } }), d.name || '（名称未入力）')));
+  };
+  group('current'); group('revised');
+  if (state.meta.settings.hidden && state.meta.settings.hidden.length)
+    box.append(h('button', { class: 'btn small', style: 'margin:6px 4px', onclick: e => { e.stopPropagation(); state.meta.settings.hidden = []; commit({ panel: false }); } }, 'すべて表示'));
+}
+
+/* ---------- 右パネル ---------- */
+function field(label, input){ return h('div', { class: 'field' }, h('label', null, label), input); }
+function btn(label, fn, cls = ''){ return h('button', { class: 'btn small ' + cls, onclick: fn }, label); }
+function textInput(obj, key, opts = {}){
+  const tag = opts.multiline ? 'textarea' : 'input';
+  return h(tag, { type: opts.multiline ? null : 'text', value: obj[key] || '', placeholder: opts.placeholder || '', rows: opts.multiline ? 2 : null, 'data-field': String(key),
+    oninput: e => { obj[key] = e.target.value; renderDiagram(); if (opts.live) opts.live(); },
+    onchange: () => commit({ panel: false }) });
+}
+
+function setPanelOpen(open){
+  ui.panelOpen = open;
+  try { localStorage.setItem('otm:panel', open ? '1' : '0'); } catch (e) {}
+  document.body.classList.toggle('panel-closed', !open);
+  const b = $('#btnPanel'); if (b) b.classList.toggle('active', open);
+}
+function renderPanel(){
+  if (ui.selected && !ui.panelOpen) setPanelOpen(true);
+  const p = $('#panel'); p.innerHTML = '';
+  p.append(h('button', { class: 'btn ghost icon pclose', title: 'パネルを閉じる', onclick: () => { ui.selected = null; setPanelOpen(false); renderDiagram(); } }, '✕'));
+  const s = ui.selected;
+  if (!s){ p.append(...panelHome().filter(Boolean)); return; }
+  if (s.kind === 'header'){ p.append(...panelHeader()); return; }
+  if (s.kind === 'multi'){ p.append(...panelMulti().filter(Boolean)); return; }
+  if (s.kind === 'link'){ const l = state.links.find(x => x.id === s.id); if (l){ p.append(...panelLink(l).filter(Boolean)); return; } }
+  const I = buildIndex(); const info = I.get(s.id);
+  if (!info){ ui.selected = null; p.append(...panelHome()); return; }
+  p.append(...(info.kind === 'task' ? panelTask(info, I) : panelNode(info, I)).filter(Boolean));
+  if (ui.focusField){
+    const el = p.querySelector(`[data-field="${ui.focusField}"]`);
+    if (el){ el.focus(); el.select && el.select(); }
+    ui.focusField = null;
+  }
+  if (ui.focusTask){
+    const el = p.querySelector(`[data-task-input="${CSS.escape(ui.focusTask)}"]`);
+    if (el){ el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+    ui.focusTask = null;
+  }
+}
+
+const GUIDE_KEY = 'otm:guide';
+let guideOpen = (() => { try { return JSON.parse(localStorage.getItem(GUIDE_KEY)) || { flow: true }; } catch (e) { return { flow: true }; } })();
+function guideSec(key, title, ...body){
+  return h('details', { class: 'g', open: !!guideOpen[key], ontoggle: e => { guideOpen[key] = e.target.open; try { localStorage.setItem(GUIDE_KEY, JSON.stringify(guideOpen)); } catch (err) {} } },
+    h('summary', null, title), h('div', { class: 'gbody' }, ...body));
+}
+function panelHome(){
+  const I = buildIndex(); const { leaks, orphans } = runChecks();
+  const issue = (ids, label) => ids.length ? [h('div', { class: 'section-title' }, `${label}（${ids.length}件）`),
+    h('ul', { class: 'issue-list' }, ids.slice(0, 40).map(id => { const x = I.get(id); return h('li', { onclick: () => selectAndReveal('task', id) }, `・${x.task.text || '（未入力）'}`, h('span', { style: 'color:#888' }, `　${pathOf(x)}`)); }))] : [];
+  return [
+    h('div', { class: 'p-head' }, 'はじめに'),
+    h('div', { class: 'quick' },
+      h('button', { class: 'btn', onclick: () => openImport(false) }, 'テキストで取込'),
+      h('button', { class: 'btn', onclick: () => openImport(true) }, 'AI用プロンプト')),
+    ...issue(leaks, '⚠ 引き継ぎ漏れ'),
+    ...issue(orphans, '出所不明'),
+    leaks.length || orphans.length ? h('div', { style: 'height:10px' }) : null,
+    guideSec('flow', '基本の流れ',
+      h('ol', null,
+        h('li', null, '左（現行）に組織と業務を入力（テキストの取り込みも可）'),
+        h('li', null, '［改正後へコピー］で右側に複製'),
+        h('li', null, '右側で組織を改正後の形に修正（追加・名称変更・削除）'),
+        h('li', null, '移った業務は、改正後の業務の箱の下にある［＋ 現行から移す］→ 現行側の業務をクリック'),
+        h('li', null, '新しく始まる業務は［＋ 新設業務］で追加'),
+        h('li', null, '右上のチェックが「漏れなし」「出所OK」になったら［出力］'))),
+    guideSec('edit', '編集のしかた',
+      '図の箱や業務行にマウスを合わせると青く光ります。クリックすると、この欄で編集できます。業務の一覧では ', h('span', { class: 'kbd' }, 'Enter'), ' で次の行を追加、Excel等から複数行を貼り付けると一括登録されます。', h('br'),
+      h('b', null, '右クリック'), 'で、その項目に使える操作のメニューが出ます。', h('br'),
+      h('span', { class: 'kbd' }, 'Ctrl'), '＋クリックで業務を複数選択、', h('span', { class: 'kbd' }, 'Shift'), '＋クリックで範囲選択（Windowsと同じ）。選んだ業務はまとめて移す・廃止・削除できます。', h('br'),
+      h('span', { class: 'kbd' }, 'Ctrl+Z'), ' 元に戻す　', h('span', { class: 'kbd' }, 'Ctrl+S'), ' 保存　', h('span', { class: 'kbd' }, 'Delete'), ' 選択中の項目を削除'),
+    guideSec('link', 'リンク（矢印）の種類',
+      '・業務の行どうし：その業務だけが移る（文字に色が付く）', h('br'),
+      '・係の箱どうし：係の業務が丸ごと移る（移行先の背景に色が付く）', h('br'),
+      '・複数の業務 → 改正後の1つの業務：統合（すべてがその業務につながる）', h('br'),
+      '色は自動で、同じ部の中なら赤、他の部なら青になります。矢印をクリックすると色の変更・解除ができます。'),
+    guideSec('check', 'チェックの意味',
+      '・引き継ぎ漏れ：現行の業務で、改正後への行き先（コピー・リンク）がなく「廃止」でもないもの', h('br'),
+      '・出所不明：改正後の業務で、移行元がなく「新設」でもないもの'),
+    guideSec('import', 'テキスト取り込み・AIの活用',
+      '［ファイル］→［テキストで取り込む］から、「部,課,係,業務」形式のテキストやExcelの表を一括で取り込めます。', h('br'),
+      '改正後側にも取り込むと、同じ業務名は自動で「継続」「移動」としてつながり、残った業務だけを手で処理すれば済みます。名前が少し違う業務は、業務をクリックすると「候補」が表示されます。', h('br'),
+      '事務分掌規則などをAIで変換するためのプロンプトも、取り込み画面に入っています。'),
+    guideSec('view', '表示の絞り込み・出力',
+      '［表示］→「変更のある部だけ表示」をオンにすると、変更のない部を省いて表示・出力します。「表示する部」のチェックで、部ごとに分けて出力することもできます。絞り込み中は、図の下に「省略しています」と表示されます。'),
+  ];
+}
+
+function panelMulti(){
+  const I = buildIndex(); const xs = ui.multi.map(id => I.get(id)).filter(Boolean);
+  const side = xs[0] ? xs[0].side : 'current';
+  return [
+    h('div', { class: 'p-head' }, `${sideName(side)}｜${xs.length}件を選択中`),
+    h('div', { class: 'hint' }, 'Ctrl＋クリックで追加・解除、Shift＋クリックで範囲選択（同じ係の中）。右クリックでもまとめて操作できます。'),
+    h('div', { class: 'btns' },
+      side === 'current' ? btn(`↔ ${xs.length}件を改正後へ移す`, () => startMoveSelected(ui.multi), 'primary') : null,
+      side === 'current' ? btn('まとめて廃止', () => bulkStatus(ui.multi, 'abolished')) : btn('まとめて新設', () => bulkStatus(ui.multi, 'new')),
+      btn('通常に戻す', () => bulkStatus(ui.multi, 'normal')),
+      btn('まとめて削除', () => bulkDelete(ui.multi), 'danger'),
+      btn('選択を解除', () => { ui.multi = []; ui.selected = null; renderAll(); })),
+    h('div', { class: 'section-title' }, '選択中の業務'),
+    h('ul', { class: 'linklist' }, xs.map(x => h('li', null, h('span', null, x.task.text || '（未入力）', h('br'), h('span', { style: 'color:#888' }, pathOf(x))),
+      h('button', { class: 'icon-btn', title: '選択から外す', onclick: () => { ui.multi = ui.multi.filter(v => v !== x.task.id); validateSelection(); renderAll(); } }, '×'))))
+  ];
+}
+function bulkStatus(ids, st){
+  const I = buildIndex(); let n = 0;
+  ids.forEach(id => { const x = I.get(id); if (x && x.kind === 'task'){ x.task.status = st; n++; } });
+  commit(); toast(`${n}件を「${{ normal: '通常', abolished: '廃止', new: '新設' }[st]}」にしました`);
+}
+function bulkDelete(ids){
+  if (!ids.length) return;
+  if (ids.length > 1 && !confirm(`選択中の${ids.length}件の業務と、それにつながる矢印を削除します。（元に戻す で復元できます）`)) return;
+  removeTasks(ids); ui.multi = []; ui.selected = null; commit();
+}
+
+function panelHeader(){
+  const H = state.meta.headers;
+  return [
+    h('div', { class: 'p-head' }, 'タイトル・見出しの設定'),
+    field('図のタイトル', textInput(state.meta, 'title', { live: () => { const ti = $('#titleInput'); ti.value = state.meta.title; } })),
+    ...[0, 1, 2, 3].map(i => field(`見出し${i + 1}（${['第1階層', '第2階層', '第3階層', '業務欄'][i]}）`, textInput(H, i))),
+    h('div', { class: 'hint' }, '例：「本部名・部名・グループ名・担当業務」。末尾の「名」はボタン表示では省略されます。'),
+    btn('閉じる', () => { ui.selected = null; renderPanel(); })
+  ];
+}
+
+function linksOf(id){ return state.links.filter(l => l.fromId === id || l.toId === id); }
+function linkList(links, I){
+  if (!links.length) return h('div', { class: 'hint' }, 'リンクはありません');
+  return h('ul', { class: 'linklist' }, links.map(l => {
+    const f = I.get(l.fromId), t = I.get(l.toId);
+    const lbl = x => x.kind === 'task' ? `「${x.task.text}」` : `${x.node.name}（係全体）`;
+    return h('li', null,
+      h('span', { style: 'cursor:pointer', onclick: () => { ui.selected = { kind: 'link', id: l.id }; renderAll(); } },
+        h('span', { class: 'dot', style: `background:${linkColor(l, I)}` }), `${lbl(f)} → ${lbl(t)}`),
+      h('button', { class: 'icon-btn', title: 'リンクを解除', onclick: () => removeLink(l.id) }, '×'));
+  }));
+}
+
+function panelNode(info, I){
+  const n = info.node, lv = info.level, side = info.side;
+  const stOpts = side === 'current' ? [['normal', '通常'], ['abolished', '廃止']] : [['normal', '通常'], ['new', '新設'], ['renamed', '名称変更']];
+  const items = [
+    h('div', { class: 'p-head' }, `${sideName(side)}｜${lvName(lv)}`),
+    info.parent ? h('div', { class: 'p-sub' }, pathOf(info.level === 2 ? { dept: info.dept, section: info.section } : { dept: info.dept })) : null,
+    field('名称', textInput(n, 'name')),
+    field('状態', h('select', { value: n.status, onchange: e => { n.status = e.target.value; commit(); } }, stOpts.map(([v, l]) => h('option', { value: v }, l)))),
+    n.status === 'renamed' ? field('旧名称（「旧：○○」と表示）', textInput(n, 'prevName')) : null,
+    field('注釈（箱の下に赤字で表示。例：「B部に移管」）', textInput(n, 'note', { multiline: true })),
+    lv > 0 ? h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!n.skip, onchange: e => { n.skip = e.target.checked; commit(); } }),
+      `この${lvName(lv)}を置かない（線だけ通す）`) : null,
+    h('div', { class: 'btns' },
+      btn('↑ 上へ', () => moveIn(info.list, n, -1)), btn('↓ 下へ', () => moveIn(info.list, n, 1)),
+      lv < 2 ? btn(`＋ ${lvName(lv + 1)}を追加`, () => addChild(n, lv, side)) : null,
+      btn(`＋ ${lvName(lv)}を下に追加`, () => addSibling(info)),
+      btn('削除', () => deleteNode(info), 'danger'))
+  ];
+  if (lv === 2){
+    items.push(h('div', { class: 'section-title' }, `${lvName(3)}（${n.tasks.length}件）`,
+      side === 'current' ? btn('↔ 係ごとリンク', () => startLink({ type: 'team', id: n.id })) : null));
+    items.push(taskEditor(n, side));
+    items.push(h('div', { class: 'section-title' }, '係単位のリンク'), linkList(linksOf(n.id), I));
+  }
+  return items;
+}
+
+function cleanLine(s){
+  return s.replace(/\t/g, ' ').replace(/^\s*([・\-‐－–—*＊●○◯■□◆◇▪•·◎]|\d{1,3}[.)．）]|[（(]\d{1,3}[)）]|[①-⑳])\s*/, '').trim();
+}
+function taskEditor(team, side){
+  const { leaks, orphans } = runChecks(); const warn = new Set([...leaks, ...orphans]);
+  const stOpts = side === 'current' ? [['normal', '通常'], ['abolished', '廃止']] : [['normal', '通常'], ['new', '新設']];
+  const box = h('div', { class: 'tasks' });
+  team.tasks.forEach((k, i) => {
+    const input = h('input', { type: 'text', value: k.text, 'data-task-input': k.id, placeholder: '業務名',
+      oninput: e => { k.text = e.target.value; renderDiagram(); },
+      onchange: () => commit({ panel: false }),
+      onkeydown: e => {
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Enter'){ e.preventDefault(); const nk = mkTask('', k.status === 'new' ? 'new' : 'normal'); team.tasks.splice(i + 1, 0, nk); ui.focusTask = nk.id; commit(); }
+        else if (e.key === 'Backspace' && !k.text && team.tasks.length > 1){
+          e.preventDefault(); const prev = team.tasks[i - 1] || team.tasks[i + 1];
+          removeTasks([k.id]); ui.focusTask = prev && prev.id; commit();
+        }
+      },
+      onpaste: e => {
+        const text = (e.clipboardData || window.clipboardData).getData('text');
+        if (!/\r?\n/.test(text.trim())) return;
+        e.preventDefault();
+        const lines = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
+        if (!lines.length) return;
+        const total = lines.length;
+        let at = i + 1;
+        if (!k.text.trim()){ k.text = lines.shift(); }
+        const added = lines.map(t => mkTask(t, k.status === 'new' ? 'new' : 'normal'));
+        team.tasks.splice(at, 0, ...added);
+        ui.focusTask = (added[added.length - 1] || k).id;
+        commit(); toast(`${total}件の業務を登録しました`);
+      }
+    });
+    const row = h('div', { class: 'trow' + (warn.has(k.id) ? ' warnrow' : '') + (ui.selected && ui.selected.id === k.id ? ' sel' : '') },
+      input,
+      h('select', { value: k.status, title: '状態', onchange: e => { k.status = e.target.value; commit({ panel: false }); } }, stOpts.map(([v, l]) => h('option', { value: v }, l))),
+      h('button', { class: 'icon-btn', title: '上へ', onclick: () => moveIn(team.tasks, k, -1) }, '↑'),
+      h('button', { class: 'icon-btn', title: '下へ', onclick: () => moveIn(team.tasks, k, 1) }, '↓'),
+      side === 'current' ? h('button', { class: 'icon-btn', title: 'この業務からリンク', onclick: () => startLink({ type: 'task', id: k.id }) }, '↔') : null,
+      h('button', { class: 'icon-btn', title: '削除', onclick: () => { removeTasks([k.id]); commit(); } }, '×'));
+    box.append(row);
+  });
+  const addRow = st => { const nk = mkTask('', st); team.tasks.push(nk); ui.focusTask = nk.id; commit(); };
+  box.append(side === 'current'
+    ? h('div', { class: 'btns' }, btn('＋ 業務を追加', () => addRow('normal')))
+    : h('div', { class: 'btns' }, btn('＋ 新設業務を追加', () => addRow('new')), btn('＋ 現行から移す', () => startAddFrom(team.id), 'primary')));
+  box.append(h('div', { class: 'hint' }, side === 'current'
+    ? 'Enterで次の行を追加／空欄でBackspaceで行を削除。Excel・Wordから複数行を貼り付けると、行頭の「・」「-」「1.」などを除いて一括登録します。'
+    : '「現行から移す」を押してから現行側の業務をクリックすると、この係に業務が作られ、矢印でつながります。新しく始まる業務は「新設業務を追加」へ。Enter・貼り付けでも追加できます。'));
+  return box;
+}
+
+/* 似た名前の候補（文字の2-gramの一致度） */
+function similarity(a, b){
+  a = normText(a); b = normText(b);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  if (a.includes(b) || b.includes(a)) return 0.8 * Math.min(a.length, b.length) / Math.max(a.length, b.length) + 0.2;
+  const grams = s => { const m = new Map(); for (let i = 0; i < s.length - 1; i++){ const g = s.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); } return m; };
+  const A = grams(a), B = grams(b); let inter = 0, na = 0, nb = 0;
+  A.forEach(v => na += v); B.forEach(v => nb += v);
+  A.forEach((v, g) => { if (B.has(g)) inter += Math.min(v, B.get(g)); });
+  return na + nb ? (2 * inter) / (na + nb) : 0;
+}
+function candidatesFor(k, side){
+  const { leaks, orphans } = runChecks(); const I = buildIndex();
+  const pool = (side === 'revised' ? leaks : orphans).map(id => I.get(id)).filter(Boolean);
+  return pool.map(x => ({ x, sc: similarity(k.text, x.task.text) })).filter(o => o.sc >= 0.3).sort((a, b) => b.sc - a.sc).slice(0, 4);
+}
+function candidateBox(k, side){
+  const cands = candidatesFor(k, side);
+  const title = side === 'revised' ? '移行元の候補（名前が似ている現行の業務）' : '行き先の候補（名前が似ている改正後の業務）';
+  return [h('div', { class: 'section-title' }, title),
+    cands.length ? h('ul', { class: 'linklist' }, cands.map(({ x, sc }) => h('li', null,
+      h('span', null, h('b', null, x.task.text), h('br'), h('span', { style: 'color:#888' }, `${pathOf(x)}　一致度 ${Math.round(sc * 100)}%`)),
+      h('button', { class: 'btn small primary', onclick: () => {
+        if (side === 'revised') performLink({ type: 'task', id: x.task.id }, 'task', k.id);
+        else performLink({ type: 'task', id: k.id }, 'task', x.task.id);
+      } }, 'つなぐ'))))
+    : h('div', { class: 'hint' }, '名前が似ている候補は見つかりませんでした。')];
+}
+function panelTask(info, I){
+  const k = info.task, side = info.side;
+  const stOpts = side === 'current' ? [['normal', '通常'], ['abolished', '廃止']] : [['normal', '通常'], ['new', '新設']];
+  const { leaks, orphans } = runChecks();
+  const origin = k.originId ? I.get(k.originId) : null;
+  return [
+    h('div', { class: 'p-head' }, `${sideName(side)}｜${lvName(3)}`),
+    h('div', { class: 'p-sub' }, pathOf(info)),
+    leaks.includes(k.id) ? h('div', { class: 'hint', style: 'color:#C62828' }, '⚠ 引き継ぎ漏れ：改正後への行き先がありません。リンクを作るか、廃止にしてください。') : null,
+    orphans.includes(k.id) ? h('div', { class: 'hint', style: 'color:#8a5a00' }, '出所不明：移行元のリンクがありません。リンクを作るか、新設にしてください。') : null,
+    ...((side === 'revised' ? orphans : leaks).includes(k.id) ? candidateBox(k, side) : []),
+    field('業務名', textInput(k, 'text', { multiline: true })),
+    field('状態', h('select', { value: k.status, onchange: e => { k.status = e.target.value; commit(); } }, stOpts.map(([v, l]) => h('option', { value: v }, l)))),
+    origin ? h('div', { class: 'hint' }, `コピー元：${origin.task.text}（${pathOf(origin)}）`) : null,
+    h('div', { class: 'btns' },
+      btn('↑ 上へ', () => moveIn(info.list, k, -1)), btn('↓ 下へ', () => moveIn(info.list, k, 1)),
+      side === 'current' ? btn('↔ リンク先を選ぶ', () => startLink({ type: 'task', id: k.id }), 'primary') : null,
+      btn(`${lvName(2)}の一覧を開く`, () => { ui.selected = { kind: 'node', id: info.team.id }; renderAll(); }),
+      btn('削除', () => { removeTasks([k.id]); ui.selected = { kind: 'node', id: info.team.id }; commit(); }, 'danger')),
+    h('div', { class: 'section-title' }, 'リンク'),
+    linkList(linksOf(k.id), I)
+  ];
+}
+
+function panelLink(l){
+  const I = buildIndex(); const f = I.get(l.fromId), t = I.get(l.toId);
+  const sc = linkScope(l, I);
+  const desc = x => x.kind === 'task' ? `「${x.task.text}」（${pathOf(x)}）` : `${pathOf(x)} の業務すべて`;
+  return [
+    h('div', { class: 'p-head' }, '遷移リンク'),
+    field('移行元（現行）', h('div', null, desc(f))),
+    field('移行先（改正後）', h('div', null, desc(t))),
+    field('区分', h('div', null, (l.fromType === 'team' || l.toType === 'team' ? '係単位' : '業務単位') + '・' + (sc === 'inner' ? '部内の異動' : '他部への移管'))),
+    field('色', h('select', { value: l.color || '', onchange: e => { l.color = e.target.value; commit(); } }, LINK_COLORS.map(([v, lab]) => h('option', { value: v }, lab)))),
+    h('div', { class: 'btns' }, btn('リンクを解除', () => removeLink(l.id), 'danger'), btn('閉じる', () => { ui.selected = null; renderAll(); }))
+  ];
+}
+
+/* ---------- 編集操作 ---------- */
+function moveIn(list, item, d){
+  const i = list.indexOf(item), j = i + d;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]]; commit();
+}
+function addChild(n, lv, side){
+  const st = side === 'revised' ? 'new' : 'normal';
+  const c = mkNode(lv + 1, '新しい' + lvName(lv + 1), st);
+  if (lv + 1 === 1) c.children.push(mkNode(2, '新しい' + lvName(2), st));
+  n.children.push(c); ui.selected = { kind: 'node', id: c.id }; commit();
+}
+function addSibling(info){
+  const lv = info.level, st = info.side === 'revised' ? 'new' : 'normal';
+  let c;
+  if (lv === 0) c = mkDeptFull(info.side);
+  else { c = mkNode(lv, '新しい' + lvName(lv), st); if (lv === 1) c.children.push(mkNode(2, '新しい' + lvName(2), st)); }
+  info.list.splice(info.list.indexOf(info.node) + 1, 0, c);
+  ui.selected = { kind: 'node', id: c.id }; commit();
+}
+function collectIds(n, lv, acc = new Set()){
+  acc.add(n.id);
+  if (lv < 2) n.children.forEach(c => collectIds(c, lv + 1, acc)); else n.tasks.forEach(k => acc.add(k.id));
+  return acc;
+}
+function deleteNode(info){
+  const n = info.node, lv = info.level;
+  const ids = collectIds(n, lv);
+  const nLinks = state.links.filter(l => ids.has(l.fromId) || ids.has(l.toId)).length;
+  const nTasks = [...ids].filter(id => id.startsWith('task')).length;
+  if ((nTasks || nLinks || (lv < 2 && n.children.length)) &&
+      !confirm(`「${n.name}」を削除します。\n含まれる業務 ${nTasks}件・リンク ${nLinks}件も削除されます。\n（元に戻す で復元できます）`)) return;
+  info.list.splice(info.list.indexOf(n), 1);
+  state.links = state.links.filter(l => !ids.has(l.fromId) && !ids.has(l.toId));
+  ui.selected = null; commit();
+}
+function removeTasks(ids){
+  const set = new Set(ids); const I = buildIndex();
+  ids.forEach(id => { const x = I.get(id); if (x) x.list.splice(x.list.indexOf(x.task), 1); });
+  state.links = state.links.filter(l => !set.has(l.fromId) && !set.has(l.toId));
+}
+function removeLink(id){
+  state.links = state.links.filter(l => l.id !== id);
+  if (ui.selected && ui.selected.kind === 'link') ui.selected = null;
+  commit();
+}
+function copyToRevised(){
+  if (!state.current.length){ toast('現行側に組織がありません'); return; }
+  if (state.revised.length && !confirm('改正後側を、現行の内容で置き換えます。\n改正後側の内容とリンクはすべて削除されます。（元に戻す で復元できます）\nよろしいですか？')) return;
+  const clone = (n, lv) => {
+    const c = { id: uid(['dept', 'sec', 'team'][lv]), name: n.name, status: 'normal', prevName: '', note: '', skip: !!n.skip, originId: n.id };
+    if (lv < 2) c.children = n.children.filter(x => x.status !== 'abolished').map(x => clone(x, lv + 1));
+    else c.tasks = n.tasks.filter(k => k.status !== 'abolished').map(k => ({ id: uid('task'), text: k.text, status: 'normal', originId: k.id }));
+    return c;
+  };
+  state.revised = state.current.filter(d => d.status !== 'abolished').map(d => clone(d, 0));
+  state.links = [];
+  ui.selected = null; commit();
+  toast('改正後側に複製しました。廃止指定の組織・業務は複製していません。');
+}
+
+/* ---------- リンク作成モード ---------- */
+function startLink(source){
+  if (ui.mode !== 'edit') return;
+  ui.linkMode = true; ui.linkSource = source || null; ui.pendingTarget = null;
+  renderDiagram(); renderToolbar();
+}
+/* 改正後側から開始：移行先（係 または 業務）を先に決めておく */
+function startAddFrom(teamId, type = 'team'){
+  if (ui.mode !== 'edit') return;
+  ui.linkMode = true; ui.linkSource = null; ui.pendingTarget = { type, id: teamId };
+  renderDiagram(); renderToolbar();
+}
+function exitLinkMode(){ ui.linkMode = false; ui.linkSource = null; ui.pendingTarget = null; renderDiagram(); renderToolbar(); }
+/* 複数選択された現行業務を移行元にしてリンク作成を開始 */
+function startMoveSelected(ids){
+  const I = buildIndex();
+  ids = ids.filter(id => { const x = I.get(id); return x && x.kind === 'task' && x.side === 'current'; });
+  if (!ids.length){ toast('現行側の業務を選んでください'); return; }
+  startLink(ids.length === 1 ? { type: 'task', id: ids[0] } : { type: 'tasks', ids });
+}
+function finishPending(){
+  const pt = ui.pendingTarget, src = ui.linkSource;
+  ui.linkMode = false; ui.pendingTarget = null; ui.linkSource = null;
+  if (pt && src) performLink(src, pt.type, pt.id);
+  renderDiagram(); renderToolbar();
+}
+
+/* 元の位置に残っているコピー（現行→改正後コピーで作られたもの）を消すか確認 */
+function cleanupLeftovers(srcTaskIds, keepIds){
+  const I = buildIndex(); const src = new Set(srcTaskIds), keep = new Set(keepIds);
+  const left = [];
+  walkTasks('revised', k => { if (k.originId && src.has(k.originId) && !keep.has(k.id)) left.push(k); });
+  if (!left.length) return;
+  const names = left.slice(0, 6).map(k => `・${k.text}（${pathOf(I.get(k.id))}）`).join('\n') + (left.length > 6 ? `\nほか${left.length - 6}件` : '');
+  if (confirm(`改正後側の元の位置に、コピーされた業務が残っています。\n\n${names}\n\n移動したので削除しますか？\n（両方に残す＝業務を分割する場合は「キャンセル」）`)) removeTasks(left.map(k => k.id));
+}
+
+/* リンクの作成（移す・統合を含む） */
+function performLink(src, toType, toId){
+  if (src.type === 'tasks'){
+    if (src.ids.length === 1) return performLink({ type: 'task', id: src.ids[0] }, toType, toId);
+    return performMulti(src.ids, toType, toId);
+  }
+  const I = buildIndex();
+  const s = I.get(src.id), t = I.get(toId);
+  if (!s || !t) return;
+  if (src.type === 'task' && toType === 'team'){
+    // 業務を移す：移行先の係に同名の業務を作り、業務どうしをつなぐ
+    const team = t.node;
+    if (state.links.some(l => l.fromId === src.id && team.tasks.some(k => k.id === l.toId))){ toast('この業務は、すでにこの係へつながっています'); return; }
+    const nk = mkTask(s.task.text);
+    team.tasks.push(nk);
+    state.links.push({ id: uid('link'), fromType: 'task', fromId: src.id, toType: 'task', toId: nk.id, color: '' });
+    cleanupLeftovers([src.id], [nk.id]);
+    commit();
+    toast(`「${s.task.text}」を「${team.name}」へ移しました`);
+    return;
+  }
+  if (state.links.some(l => l.fromId === src.id && l.toId === toId)){ toast('同じリンクがすでにあります'); return; }
+  state.links.push({ id: uid('link'), fromType: src.type, fromId: src.id, toType, toId, color: '' });
+  if (src.type === 'team' && toType === 'team'){
+    // 係ごとの移管：移行先にない業務を自動で追加
+    const have = new Set(t.node.tasks.map(k => normText(k.text)));
+    s.node.tasks.filter(k => k.status !== 'abolished' && !have.has(normText(k.text))).forEach(k => t.node.tasks.push(mkTask(k.text)));
+  }
+  if (src.type === 'task') cleanupLeftovers([src.id], [toId]);
+  else cleanupLeftovers(s.node.tasks.map(k => k.id), toType === 'team' ? t.node.tasks.map(k => k.id) : [toId]);
+  commit();
+  toast(src.type === 'team' && toType === 'team' ? `「${s.node.name}」の業務を係ごと「${t.node.name}」へ移管しました` : 'リンクを作成しました');
+}
+/* 複数業務の移動（係へ）・統合（既存業務へ） */
+function performMulti(ids, toType, toId){
+  const I = buildIndex(); const t = I.get(toId); if (!t) return;
+  const srcs = ids.map(id => I.get(id)).filter(x => x && x.kind === 'task' && x.side === 'current');
+  const skipped = srcs.filter(x => x.task.status === 'abolished').length;
+  const items = srcs.filter(x => x.task.status !== 'abolished');
+  if (!items.length){ toast('移せる業務がありません（廃止の業務は移せません）'); return; }
+  if (toType === 'team'){
+    // 1つの係の業務をすべて選んでいる場合は、係ごとの移管を提案
+    const teams = new Set(items.map(x => x.team.id));
+    if (teams.size === 1){
+      const team = items[0].team; const all = team.tasks.filter(k => k.status !== 'abolished');
+      if (all.length >= 2 && all.every(k => items.some(x => x.task.id === k.id))){
+        if (confirm(`「${team.name}」の業務をすべて選んでいます。\n\n係ごとの移管（移行先の背景に色が付きます）にしますか？\n\n［OK］係ごとに移管する\n［キャンセル］業務ごとに移す`)){
+          performLink({ type: 'team', id: team.id }, 'team', toId); return;
+        }
+      }
+    }
+    const team = t.node; const made = [];
+    items.forEach(x => {
+      if (state.links.some(l => l.fromId === x.task.id && team.tasks.some(k => k.id === l.toId))) return;
+      const nk = mkTask(x.task.text); team.tasks.push(nk); made.push(nk.id);
+      state.links.push({ id: uid('link'), fromType: 'task', fromId: x.task.id, toType: 'task', toId: nk.id, color: '' });
+    });
+    cleanupLeftovers(items.map(x => x.task.id), made);
+    ui.multi = []; commit();
+    toast(`${made.length}件を「${team.name}」へ移しました` + (skipped ? `（廃止の${skipped}件は除外）` : ''));
+  } else {
+    let n = 0;
+    items.forEach(x => {
+      if (state.links.some(l => l.fromId === x.task.id && l.toId === toId)) return;
+      state.links.push({ id: uid('link'), fromType: 'task', fromId: x.task.id, toType: 'task', toId, color: '' }); n++;
+    });
+    cleanupLeftovers(items.map(x => x.task.id), [toId]);
+    ui.multi = []; commit();
+    toast(`${n}件を「${t.kind === 'task' ? t.task.text : t.node.name}」に統合しました` + (skipped ? `（廃止の${skipped}件は除外）` : ''));
+  }
+}
+
+function handleLinkClick(kind, id, mod){
+  const I = buildIndex(); const x = I.get(id);
+  if (!x) return;
+  let type = null;
+  if (kind === 'task') type = 'task';
+  else if (kind === 'taskbox' || (kind === 'node' && x.level === 2)) type = 'team';
+  if (!type){ toast(`業務の行、または${lvName(2)}の箱をクリックしてください`); return; }
+  if (x.side === 'current'){
+    // 複数選択（Ctrl/Shift＋クリック）
+    if (type === 'task' && (mod.ctrl || mod.shift)){
+      let ids = ui.linkSource ? (ui.linkSource.type === 'tasks' ? [...ui.linkSource.ids] : ui.linkSource.type === 'task' ? [ui.linkSource.id] : []) : [];
+      if (mod.shift && ids.length){ ids = [...new Set([...ids, ...rangeIds(ids[ids.length - 1], id)])]; }
+      else ids = ids.includes(id) ? ids.filter(v => v !== id) : [...ids, id];
+      ui.linkSource = ids.length ? { type: 'tasks', ids } : null;
+      renderDiagram(); renderToolbar(); return;
+    }
+    if (ui.pendingTarget){
+      if (type === 'task' && ui.linkSource && ui.linkSource.type === 'tasks'){
+        const ids = ui.linkSource.ids.includes(id) ? ui.linkSource.ids : [...ui.linkSource.ids, id];
+        ui.linkSource = { type: 'tasks', ids };
+      } else ui.linkSource = { type, id };
+      finishPending(); return;
+    }
+    ui.linkSource = { type, id }; renderDiagram(); renderToolbar(); return;
+  }
+  if (ui.pendingTarget){ toast('移したい業務を、現行側（左）でクリックしてください'); return; }
+  if (!ui.linkSource){ toast('先に現行側（左）の移行元をクリックしてください'); return; }
+  const src = ui.linkSource; ui.linkSource = null;
+  performLink(src, type, id);
+}
+/* 同じ係の中での範囲選択 */
+function rangeIds(fromId, toId){
+  const I = buildIndex(); const a = I.get(fromId), b = I.get(toId);
+  if (!a || !b || a.kind !== 'task' || b.kind !== 'task' || a.team.id !== b.team.id) return [toId];
+  const list = a.list; const i = list.indexOf(a.task), j = list.indexOf(b.task);
+  return list.slice(Math.min(i, j), Math.max(i, j) + 1).map(k => k.id);
+}
+/* 通常モードでの業務の選択（Windowsと同じ操作） */
+function selectTask(id, mod){
+  const I = buildIndex(); const x = I.get(id); if (!x) return;
+  const sameSide = ui.multi.every(v => { const y = I.get(v); return y && y.side === x.side; });
+  let ids = sameSide ? [...ui.multi] : [];
+  if (mod.shift && ui.anchor && I.get(ui.anchor) && I.get(ui.anchor).side === x.side){
+    ids = [...new Set([...(mod.ctrl ? ids : []), ...rangeIds(ui.anchor, id)])];
+  } else if (mod.ctrl){
+    ids = ids.includes(id) ? ids.filter(v => v !== id) : [...ids, id];
+    ui.anchor = id;
+  } else { ids = [id]; ui.anchor = id; }
+  ui.multi = ids;
+  ui.selected = ids.length > 1 ? { kind: 'multi' } : (ids.length ? { kind: 'task', id: ids[0] } : null);
+  renderAll();
+}
+
+/* ---------- 右クリックメニュー ---------- */
+function closeCtx(){ const m = $('#ctx'); if (m.classList.contains('open')){ m.classList.remove('open'); return true; } return false; }
+function openCtx(x, y, title, items){
+  const m = $('#ctx'); m.innerHTML = '';
+  if (title) m.append(h('div', { class: 'ch' }, title));
+  items.filter(Boolean).forEach(it => {
+    if (it === '-'){ m.append(h('hr')); return; }
+    m.append(h('button', { class: it.danger ? 'danger' : '', disabled: !!it.disabled, onclick: e => { e.stopPropagation(); closeCtx(); it.fn(); } },
+      h('span', { class: 'ck' }, it.checked ? '✓' : ''), it.label));
+  });
+  m.classList.add('open');
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.min(x, innerWidth - r.width - 8) + 'px';
+  m.style.top = Math.min(y, innerHeight - r.height - 8) + 'px';
+}
+function editField(sel, field){ ui.multi = sel.kind === 'task' ? [sel.id] : []; ui.selected = sel; ui.focusField = field; setPanelOpen(true); renderAll(); }
+function statusItems(target, opts){
+  return opts.map(([v, l]) => ({ label: `状態：${l}`, checked: target.status === v, fn: () => { target.status = v; commit(); } }));
+}
+function ctxForTask(x){
+  const k = x.task, side = x.side, I = buildIndex();
+  const { leaks, orphans } = runChecks();
+  const items = [];
+  if (side === 'current'){
+    items.push({ label: '改正後へ移す…', fn: () => startMoveSelected([k.id]), disabled: k.status === 'abolished' });
+    items.push(k.status === 'abolished' ? { label: '廃止を取り消す', fn: () => { k.status = 'normal'; commit(); } } : { label: '廃止にする', fn: () => { k.status = 'abolished'; commit(); } });
+    if (leaks.includes(k.id) && candidatesFor(k, 'current').length) items.push({ label: '行き先の候補を見る', fn: () => selectAndReveal('task', k.id) });
+  } else {
+    items.push({ label: '移行元を選ぶ…（現行側をクリック）', fn: () => startAddFrom(k.id, 'task') });
+    items.push(k.status === 'new' ? { label: '新設を取り消す', fn: () => { k.status = 'normal'; commit(); } } : { label: '新設にする', fn: () => { k.status = 'new'; commit(); } });
+    if (orphans.includes(k.id) && candidatesFor(k, 'revised').length) items.push({ label: '移行元の候補を見る', fn: () => selectAndReveal('task', k.id) });
+  }
+  items.push('-',
+    { label: '名前を変更', fn: () => editField({ kind: 'task', id: k.id }, 'text') },
+    { label: '上へ', fn: () => moveIn(x.list, k, -1), disabled: x.list.indexOf(k) === 0 },
+    { label: '下へ', fn: () => moveIn(x.list, k, 1), disabled: x.list.indexOf(k) === x.list.length - 1 },
+    { label: 'この下に業務を追加', fn: () => { const nk = mkTask('', side === 'revised' ? 'new' : 'normal'); x.list.splice(x.list.indexOf(k) + 1, 0, nk); ui.selected = { kind: 'node', id: x.team.id }; ui.multi = []; ui.focusTask = nk.id; setPanelOpen(true); commit(); } });
+  const ls = linksOf(k.id);
+  if (ls.length) items.push('-', { label: `つながりを解除（${ls.length}本）`, fn: () => { const ids = new Set(ls.map(l => l.id)); state.links = state.links.filter(l => !ids.has(l.id)); commit(); } });
+  items.push('-', { label: '削除', danger: true, fn: () => { removeTasks([k.id]); ui.selected = null; ui.multi = []; commit(); } });
+  return items;
+}
+function ctxForMulti(ids){
+  const I = buildIndex(); const side = I.get(ids[0]).side;
+  return [
+    side === 'current' ? { label: `${ids.length}件を改正後へ移す…`, fn: () => startMoveSelected(ids) } : null,
+    side === 'current' ? { label: 'まとめて廃止にする', fn: () => bulkStatus(ids, 'abolished') } : { label: 'まとめて新設にする', fn: () => bulkStatus(ids, 'new') },
+    { label: 'まとめて通常に戻す', fn: () => bulkStatus(ids, 'normal') },
+    '-',
+    { label: 'まとめて削除', danger: true, fn: () => bulkDelete(ids) },
+  ];
+}
+function ctxForNode(x){
+  const n = x.node, lv = x.level, side = x.side;
+  const stOpts = side === 'current' ? [['normal', '通常'], ['abolished', '廃止']] : [['normal', '通常'], ['new', '新設'], ['renamed', '名称変更']];
+  const items = [];
+  if (lv === 2){
+    items.push({ label: '業務を追加', fn: () => { const nk = mkTask('', side === 'revised' ? 'new' : 'normal'); n.tasks.push(nk); ui.selected = { kind: 'node', id: n.id }; ui.multi = []; ui.focusTask = nk.id; setPanelOpen(true); commit(); } });
+    if (side === 'current') items.push({ label: '係ごと改正後へ移す…', fn: () => startLink({ type: 'team', id: n.id }) });
+    else items.push({ label: '現行から業務を移す…', fn: () => startAddFrom(n.id) });
+    if (n.tasks.length) items.push({ label: `業務をすべて選択（${n.tasks.length}件）`, fn: () => { ui.multi = n.tasks.map(k => k.id); ui.anchor = ui.multi[0]; ui.selected = ui.multi.length > 1 ? { kind: 'multi' } : { kind: 'task', id: ui.multi[0] }; setPanelOpen(true); renderAll(); } });
+    items.push('-');
+  } else {
+    items.push({ label: `${lvName(lv + 1)}を追加`, fn: () => addChild(n, lv, side) });
+  }
+  items.push({ label: `${lvName(lv)}を下に追加`, fn: () => addSibling(x) }, '-');
+  items.push(...statusItems(n, stOpts), '-');
+  items.push({ label: '名前を変更', fn: () => editField({ kind: 'node', id: n.id }, 'name') });
+  items.push({ label: '注釈を編集', fn: () => editField({ kind: 'node', id: n.id }, 'note') });
+  if (lv > 0) items.push({ label: `この${lvName(lv)}を置かない（線だけ通す）`, checked: !!n.skip, fn: () => { n.skip = !n.skip; commit(); } });
+  items.push('-',
+    { label: '上へ', fn: () => moveIn(x.list, n, -1), disabled: x.list.indexOf(n) === 0 },
+    { label: '下へ', fn: () => moveIn(x.list, n, 1), disabled: x.list.indexOf(n) === x.list.length - 1 },
+    '-', { label: '削除', danger: true, fn: () => deleteNode(x) });
+  return items;
+}
+function ctxForLink(l){
+  return [
+    ...LINK_COLORS.map(([v, lab]) => ({ label: `色：${lab}`, checked: (l.color || '') === v, fn: () => { l.color = v; commit(); } })),
+    '-', { label: 'リンクを解除', danger: true, fn: () => removeLink(l.id) }
+  ];
+}
+$('#canvasWrap').addEventListener('contextmenu', e => {
+  if (ui.mode !== 'edit') return;
+  const t = e.target.closest('[data-kind]');
+  if (!t) return;
+  const kind = t.dataset.kind, id = t.dataset.id;
+  if (!['task', 'node', 'taskbox', 'link'].includes(kind)) return;
+  e.preventDefault();
+  if (ui.linkMode) exitLinkMode();
+  const I = buildIndex();
+  if (kind === 'link'){
+    const l = state.links.find(v => v.id === id); if (!l) return;
+    ui.selected = { kind: 'link', id }; ui.multi = []; renderAll();
+    openCtx(e.clientX, e.clientY, '矢印（遷移リンク）', ctxForLink(l)); return;
+  }
+  if (kind === 'task'){
+    if (ui.multi.length > 1 && ui.multi.includes(id)){ openCtx(e.clientX, e.clientY, `${ui.multi.length}件を選択中`, ctxForMulti(ui.multi)); return; }
+    const x = I.get(id); if (!x) return;
+    ui.multi = [id]; ui.anchor = id; ui.selected = { kind: 'task', id }; renderDiagram(); if (ui.panelOpen) renderPanel();
+    openCtx(e.clientX, e.clientY, `${sideName(x.side)}の業務：${x.task.text || '（未入力）'}`, ctxForTask(x)); return;
+  }
+  const x = I.get(id); if (!x) return;
+  ui.multi = []; ui.selected = { kind: 'node', id }; renderDiagram(); if (ui.panelOpen) renderPanel();
+  openCtx(e.clientX, e.clientY, `${sideName(x.side)}の${lvName(x.level)}：${x.node.name}`, ctxForNode(x));
+});
+document.addEventListener('click', e => { if (!e.target.closest('#ctx')) closeCtx(); });
+$('#canvasWrap').addEventListener('scroll', () => closeCtx());
+window.addEventListener('resize', () => closeCtx());
+
+/* ---------- 図のクリック ---------- */
+$('#canvasWrap').addEventListener('click', e => {
+  if (ui.mode !== 'edit') return;
+  closeCtx();
+  const mod = { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey };
+  const t = e.target.closest('[data-kind]');
+  if (!t){ if (!ui.linkMode && (ui.selected || ui.multi.length)){ ui.selected = null; ui.multi = []; renderAll(); } return; }
+  const kind = t.dataset.kind, id = t.dataset.id;
+  if (kind === 'addDept'){ const d = mkDeptFull(t.dataset.side); state[t.dataset.side].push(d); ui.selected = { kind: 'node', id: d.id }; commit(); return; }
+  if (kind === 'title' || kind === 'header'){ ui.selected = { kind: 'header' }; renderAll(); return; }
+  if (kind === 'addTask' || kind === 'addNew'){
+    const x = buildIndex().get(id); if (!x) return;
+    if (ui.linkMode){ ui.linkMode = false; ui.linkSource = null; ui.pendingTarget = null; }
+    const nk = mkTask('', kind === 'addNew' ? 'new' : 'normal');
+    x.node.tasks.push(nk); ui.selected = { kind: 'node', id }; ui.focusTask = nk.id; commit();
+    return;
+  }
+  if (kind === 'addFrom'){ startAddFrom(id); return; }
+  if (kind === 'moveHere'){ const src = ui.linkSource; ui.linkSource = null; if (src) performLink(src, 'team', id); return; }
+  if (ui.linkMode && kind !== 'link'){ handleLinkClick(kind, id, mod); return; }
+  if (kind === 'task'){ selectTask(id, mod); return; }
+  ui.multi = [];
+  if (kind === 'taskbox') ui.selected = { kind: 'node', id };
+  else ui.selected = { kind, id };
+  renderAll();
+});
+function selectAndReveal(kind, id){
+  ui.selected = { kind, id }; ui.multi = kind === 'task' ? [id] : []; ui.anchor = kind === 'task' ? id : null; renderAll();
+  const el = document.querySelector(`#diagram [data-id="${CSS.escape(id)}"]`);
+  if (el) el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+}
+function cycleIssue(type){
+  const list = runChecks()[type === 'leak' ? 'leaks' : 'orphans'];
+  if (!list.length) return;
+  ui.cursor[type] = (ui.cursor[type] + 1) % list.length;
+  selectAndReveal('task', list[ui.cursor[type]]);
+}
+
+/* =========================================================
+   テキスト取り込み
+   ========================================================= */
+const IMPORT_EXAMPLE = `部,課,係,業務,状態
+総務部,総務課,総務係,文書の収受・発送,
+,,,庁議の運営,
+,,,電話交換業務,廃止
+,,人事係,職員の任用,
+総務部,,秘書係,市長の日程調整,`;
+const AI_PROMPT = `あなたは自治体の組織・業務の整理を手伝うアシスタントです。
+以下の【元資料】（事務分掌規則、組織図、業務一覧など）を読み、組織と業務の一覧をCSV形式に変換してください。
+
+# 出力形式
+- 1行目は見出し「部,課,係,業務,状態」
+- 2行目以降は「1行に1つの業務」を出力する
+- 区切りは半角カンマ。値の中にカンマが含まれる場合は "" で囲む
+- 部・課・係は、すべての行で省略せずに毎行書く
+- 課や係が存在しない組織は、その列を空欄にする（例：総務部,,秘書係,市長の日程調整,）
+- 業務がまだ書かれていない係は、業務を空欄にして1行だけ出力する
+- 状態は通常は空欄。元資料で「廃止」「廃止予定」と明記された業務は「廃止」、「新設」「新規」と明記された業務は「新設」と書く
+- 組織改正の前後で2つの資料がある場合は、それぞれ別のコードブロックで出力する（見出しに「現行」「改正後」と書く）
+
+# 名称と業務名のルール
+- 部・課・係の名称は元資料の表記どおりにする（略称にしない）
+- 業務名は元資料の文言を基本とし、1項目40文字以内に簡潔にする。「〜に関すること」は省略してよい
+- 1つの分掌事項に複数の業務が含まれる場合は、意味のまとまりごとに分けてよい
+- 「その他〜に関すること」のような包括的な項目も1行として残す
+- 元資料にない部署や業務を、推測で追加しない
+
+# 出力のしかた
+- CSVは1つのコードブロックにまとめて出力する
+- 読み取れなかった箇所や判断に迷った箇所は、コードブロックの後に「確認事項」として箇条書きにする
+
+【元資料】
+（ここに事務分掌規則などを貼り付け）`;
+
+/* 1行を区切る（カンマ／タブ／全角カンマ、"..." の囲みに対応） */
+function splitLine(line){
+  const delim = line.includes('\t') ? '\t' : (line.includes(',') ? ',' : (line.includes('，') ? '，' : ','));
+  const out = []; let cur = '', q = false;
+  for (let i = 0; i < line.length; i++){
+    const ch = line[i];
+    if (q){
+      if (ch === '"'){ if (line[i + 1] === '"'){ cur += '"'; i++; } else q = false; }
+      else cur += ch;
+    } else if (ch === '"' && cur.trim() === '') { q = true; cur = ''; }
+    else if (ch === delim){ out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out.map(v => v.trim());
+}
+function parseImport(text){
+  const lines = text.replace(/\r\n?/g, '\n').split('\n').map(l => l.replace(/^﻿/, ''));
+  const rows = [], warns = [];
+  let prev = ['', '', ''], first = true;
+  lines.forEach((line, idx) => {
+    if (!line.trim() || /^```/.test(line.trim())) return;
+    const c = splitLine(line);
+    if (first){
+      first = false;
+      if (/^(部|部名|本部|局)/.test(c[0] || '') && c.slice(1).some(v => /業務|課|係/.test(v))) return; // 見出し行
+    }
+    while (c.length < 5) c.push('');
+    if (c.slice(0, 4).every(v => !v)) return;
+    // 先頭側の空欄は上の行を引き継ぐ（セル結合対応）
+    let k = 0; while (k < 3 && !c[k]) k++;
+    for (let j = 0; j < k; j++) c[j] = prev[j];
+    if (!c[0]){ warns.push(`${idx + 1}行目：部名がありません`); return; }
+    prev = [c[0], c[1], c[2]];
+    rows.push({ dept: c[0], sec: c[1], team: c[2], task: c[3] ? cleanLine(c[3]) : '', abolished: /廃止/.test(c[4]), isNew: /新設|新規/.test(c[4]) });
+  });
+  return { rows, warns };
+}
+function buildFromRows(rows, base){
+  const list = base;
+  const find = (arr, name, lv) => {
+    let n = arr.find(x => name ? (!x.skip && x.name === name) : (lv > 0 && x.skip));
+    if (!n){ n = mkNode(lv, name); if (lv > 0 && !name) n.skip = true; arr.push(n); }
+    return n;
+  };
+  let tasks = 0;
+  rows.forEach(r => {
+    const D = find(list, r.dept, 0);
+    const S = find(D.children, r.sec, 1);
+    const T = find(S.children, r.team, 2);
+    if (r.task){ T.tasks.push(mkTask(r.task, r.isNew ? 'new' : (r.abolished ? 'abolished' : 'normal'))); tasks++; }
+  });
+  return tasks;
+}
+function summarize(rows){
+  const d = new Set(), sc = new Set(), t = new Set(); let n = 0;
+  rows.forEach(r => { d.add(r.dept); sc.add(r.dept + '/' + r.sec); t.add(r.dept + '/' + r.sec + '/' + r.team); if (r.task) n++; });
+  return `${lvName(0)} ${d.size}・${lvName(1)} ${sc.size}・${lvName(2)} ${t.size}・業務 ${n}件`;
+}
+function impSide(){ return document.querySelector('input[name=impSide]:checked').value; }
+function syncImpSide(){
+  const sd = impSide();
+  document.querySelectorAll('.impSideName').forEach(e => e.textContent = sideName(sd));
+  $('#impRevNote').style.display = sd === 'revised' ? 'block' : 'none';
+}
+document.querySelectorAll('input[name=impSide]').forEach(r => r.addEventListener('change', syncImpSide));
+function openImport(showAi, side){
+  if (side) document.querySelector(`input[name=impSide][value=${side}]`).checked = true;
+  syncImpSide();
+  $('#impExample').textContent = IMPORT_EXAMPLE;
+  $('#impPrompt').textContent = AI_PROMPT;
+  $('#impAi').open = !!showAi;
+  $('#importDlg').classList.add('open');
+  updateImportPreview();
+  setTimeout(() => (showAi ? $('#impCopyPrompt') : $('#impText')).focus(), 50);
+}
+function closeImport(){ $('#importDlg').classList.remove('open'); }
+function updateImportPreview(){
+  const txt = $('#impText').value, r = $('#impResult');
+  if (!txt.trim()){ r.className = 'result'; r.textContent = 'テキストを貼り付けると、読み取り結果がここに表示されます。'; $('#impRun').disabled = true; return; }
+  const { rows, warns } = parseImport(txt);
+  if (!rows.length){ r.className = 'result ng'; r.textContent = '読み取れる行がありません。「部,課,係,業務」の順になっているか確認してください。'; $('#impRun').disabled = true; return; }
+  r.className = 'result ' + (warns.length ? 'ng' : 'ok');
+  r.textContent = `読み取り結果：${summarize(rows)}` + (warns.length ? `　／　⚠ ${warns.slice(0, 3).join('、')}${warns.length > 3 ? ` ほか${warns.length - 3}件` : ''}（この行は取り込みません）` : '');
+  $('#impRun').disabled = false;
+}
+/* 業務名の正規化（自動対応づけ・候補表示に使用） */
+function normText(t){
+  return String(t || '').replace(/に関すること|に関する事務|に係る事務|の事務|事務$/g, '').replace(/[\s　・、，,。．.（）()「」『』\-－ー]/g, '').toLowerCase();
+}
+/* 改正後の組織・業務を、現行と名前で自動対応づけ */
+function autoMatchRevised(){
+  const nm = n => n ? (n.skip ? '' : n.name) : '';
+  // 組織：同名があれば originId、なければ新設
+  const curByLv = [new Map(), new Map(), new Map()];
+  state.current.forEach(d => { curByLv[0].set(d.name, d); d.children.forEach(sc => { if (!sc.skip) curByLv[1].set(sc.name, sc); sc.children.forEach(t => { if (!t.skip) curByLv[2].set(t.name, t); }); }); });
+  const markOrg = (n, lv) => {
+    if (!n.originId && n.status === 'normal' && !n.skip){ const c = curByLv[lv].get(n.name); if (c) n.originId = c.id; else n.status = 'new'; }
+    if (lv < 2) n.children.forEach(c => markOrg(c, lv + 1));
+  };
+  state.revised.forEach(d => markOrg(d, 0));
+  // 業務
+  const cur = [];
+  walkTasks('current', (k, t, sc, d) => { if (k.status !== 'abolished') cur.push({ k, t, sc, d, n: normText(k.text) }); });
+  const used = new Set();
+  walkTasks('revised', k => { if (k.originId) used.add(k.originId); });
+  state.links.forEach(l => { if (l.fromType === 'task') used.add(l.fromId); });
+  const linked = new Set(state.links.map(l => l.toId));
+  let cont = 0, moved = 0;
+  walkTasks('revised', (k, t, sc, d) => {
+    if (k.originId || k.status === 'new' || linked.has(k.id)) return;
+    const n = normText(k.text); if (!n) return;
+    const cands = cur.filter(c => c.n === n); if (!cands.length) return;
+    const score = c => (c.d.name === d.name ? 4 : 0) + (nm(c.sc) === nm(sc) ? 2 : 0) + (c.t.name === t.name ? 1 : 0) - (used.has(c.k.id) ? 10 : 0);
+    cands.sort((a, b) => score(b) - score(a));
+    const c = cands[0]; used.add(c.k.id);
+    if (c.d.name === d.name && nm(c.sc) === nm(sc) && c.t.name === t.name){ k.originId = c.k.id; cont++; }
+    else { state.links.push({ id: uid('link'), fromType: 'task', fromId: c.k.id, toType: 'task', toId: k.id, color: '' }); moved++; }
+  });
+  return { cont, moved };
+}
+function runImport(){
+  const { rows } = parseImport($('#impText').value);
+  if (!rows.length) return;
+  const side = impSide();
+  const mode = document.querySelector('input[name=impMode]:checked').value;
+  if (side === 'current'){
+    if (rows.some(r => r.isNew)) rows.forEach(r => r.isNew = false);
+    if (mode === 'replace'){
+      const hasLinks = state.links.length > 0, hasRev = state.revised.length > 0;
+      if ((state.current.length || hasRev) && !confirm('現行側を取り込んだ内容で置き換えます。' + (hasLinks || hasRev ? '\n改正後側との対応（コピー元・矢印）は外れます。改正後側を作り直す場合は、取り込み後に［改正後へコピー］を実行するか、改正後もテキストで取り込んでください。' : '') + '\n（元に戻す で復元できます）')) return;
+      const fresh = []; const n = buildFromRows(rows, fresh);
+      state.current = fresh; state.links = [];
+      state.revised.forEach(d => { (function strip(x, lv){ delete x.originId; if (lv < 2) x.children.forEach(c => strip(c, lv + 1)); else x.tasks.forEach(k => delete k.originId); })(d, 0); });
+      ui.selected = null; commit(); toast(`現行を置き換えました（業務 ${n}件）`);
+    } else {
+      const n = buildFromRows(rows, state.current);
+      ui.selected = null; commit(); toast(`現行に追加しました（業務 ${n}件）`);
+    }
+  } else {
+    rows.forEach(r => r.abolished = false);
+    if (mode === 'replace'){
+      if (state.revised.length && !confirm('改正後側を取り込んだ内容で置き換えます。\n改正後側の内容と矢印はすべて削除されます。（元に戻す で復元できます）')) return;
+      state.revised = []; state.links = [];
+    }
+    const n = buildFromRows(rows, state.revised);
+    const m = autoMatchRevised();
+    ui.selected = null; commit();
+    const { leaks, orphans } = runChecks();
+    toast(`改正後に業務 ${n}件を取り込みました。継続 ${m.cont}件・移動 ${m.moved}件を自動で対応づけ、未処理は漏れ ${leaks.length}件・出所不明 ${orphans.length}件です`, 7000);
+  }
+  closeImport(); $('#impText').value = '';
+}
+async function copyText(text){
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch (e){
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (err) {} ta.remove(); return ok;
+  }
+}
+$('#btnImport').onclick = () => openImport(false);
+$('#impClose').onclick = closeImport;
+$('#impCancel').onclick = closeImport;
+$('#impRun').onclick = runImport;
+$('#impText').addEventListener('input', updateImportPreview);
+$('#impCopyPrompt').onclick = async () => { toast(await copyText(AI_PROMPT) ? 'プロンプトをコピーしました。AIのチャット欄に貼り付け、末尾に元資料を貼ってください' : 'コピーできませんでした。枠内の文章を選択してコピーしてください', 4000); };
+$('#importDlg').addEventListener('click', e => { if (e.target.id === 'importDlg') closeImport(); });
+
+/* =========================================================
+   出力
+   ========================================================= */
+async function toPngBlob(){
+  const { svg, W, H } = buildSvg('export');
+  const scale = Math.min(2.5, 16000 / Math.max(W, H));
+  const img = new Image();
+  await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('画像の生成に失敗しました')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(W * scale); cv.height = Math.round(H * scale);
+  const c2 = cv.getContext('2d'); c2.fillStyle = '#fff'; c2.fillRect(0, 0, cv.width, cv.height);
+  c2.drawImage(img, 0, 0, cv.width, cv.height);
+  return await new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('PNG変換に失敗しました')), 'image/png'));
+}
+async function exportPng(){ try { download(safeFile(state.meta.title) + '.png', await toPngBlob()); } catch (e) { toast(e.message); } }
+async function copyPng(){
+  if (!navigator.clipboard || !window.ClipboardItem){ toast('このブラウザ環境では画像コピーが使えません。「PNG保存」をご利用ください', 4000); return; }
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': toPngBlob() })]);
+    toast('画像をコピーしました。PowerPoint等で Ctrl+V で貼り付けできます');
+  } catch (e) { toast('コピーできませんでした（' + (e.message || e.name) + '）。「PNG保存」をご利用ください', 4500); }
+}
+function exportSvg(){
+  const { svg } = buildSvg('export');
+  download(safeFile(state.meta.title) + '.svg', new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + svg], { type: 'image/svg+xml' }));
+}
+function exportCsv(){
+  const I = buildIndex(), H = state.meta.headers;
+  const nm = n => (n && !n.skip ? n.name : '');
+  const org = x => x ? [nm(x.dept), nm(x.section), nm(x.team)] : ['', '', ''];
+  const rows = [[`現行_${H[0]}`, `現行_${H[1]}`, `現行_${H[2]}`, `現行_${H[3]}`, '区分', `改正後_${H[0]}`, `改正後_${H[1]}`, `改正後_${H[2]}`, `改正後_${H[3]}`, '備考']];
+  const copies = new Map();
+  walkTasks('revised', (k) => { if (k.originId){ if (!copies.has(k.originId)) copies.set(k.originId, []); copies.get(k.originId).push(k); } });
+  const kindOf = l => linkScope(l, I) === 'inner' ? '部内異動' : '他部移管';
+  walkTasks('current', (k, tm) => {
+    const src = I.get(k.id);
+    const base = [...org(src), k.text];
+    if (k.status === 'abolished'){ rows.push([...base, '廃止', '', '', '', '', '']); return; }
+    let n = 0;
+    (copies.get(k.id) || []).forEach(r => { const d = I.get(r.id); rows.push([...base, '継続', ...org(d), r.text, '']); n++; });
+    state.links.filter(l => l.fromType === 'task' && l.fromId === k.id).forEach(l => {
+      const d = I.get(l.toId);
+      rows.push([...base, kindOf(l), ...org(d), d.kind === 'task' ? d.task.text : k.text, d.kind === 'task' ? '' : `${lvName(2)}へ移行`]); n++;
+    });
+    state.links.filter(l => l.fromType === 'team' && l.fromId === tm.id).forEach(l => {
+      const d = I.get(l.toId);
+      rows.push([...base, kindOf(l), ...org(d), d.kind === 'task' ? d.task.text : k.text, `${lvName(2)}単位で移管`]); n++;
+    });
+    if (!n) rows.push([...base, '未配置（引き継ぎ漏れ）', '', '', '', '', '要確認']);
+  });
+  const { orphans } = runChecks(); const orph = new Set(orphans);
+  walkTasks('revised', (k) => {
+    const d = I.get(k.id);
+    if (k.status === 'new') rows.push(['', '', '', '', '新設', ...org(d), k.text, '']);
+    else if (orph.has(k.id)) rows.push(['', '', '', '', '出所不明', ...org(d), k.text, '要確認']);
+  });
+  const csv = rows.map(r => r.map(v => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
+  download(safeFile(state.meta.title) + '_遷移サマリー.csv', new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+}
+function doPrint(){
+  const pa = $('#printArea');
+  pa.innerHTML = buildSvg('export').svg;
+  const s = pa.querySelector('svg'); s.removeAttribute('width'); s.removeAttribute('height');
+  window.print();
+}
+window.addEventListener('afterprint', () => { $('#printArea').innerHTML = ''; });
+
+/* ---------- 保存・読込 ---------- */
+function saveJson(){
+  download(safeFile(state.meta.title) + '.json', new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+  dirty = false;
+}
+$('#fileInput').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const s = normalize(JSON.parse(await f.text()));
+    setState(s); persist(); renderAll(); dirty = false;
+    toast(`「${f.name}」を読み込みました`);
+  } catch (err) { alert('読み込めませんでした：' + err.message); }
+});
+
+/* ---------- ツールバー配線 ---------- */
+$('#titleInput').addEventListener('input', e => { state.meta.title = e.target.value; renderDiagram(); });
+$('#titleInput').addEventListener('change', () => commit({ panel: false }));
+$('#btnNew').onclick = () => { if (confirm('白紙から作成します。現在の内容は消えます（必要なら先に「保存」してください）。')){ setState(blankState()); persist(); renderAll(); } };
+$('#btnSample').onclick = () => { if (confirm('サンプルを読み込みます。現在の内容は消えます（必要なら先に「保存」してください）。')){ setState(sampleState()); persist(); renderAll(); } };
+$('#btnOpen').onclick = () => $('#fileInput').click();
+$('#btnSave').onclick = saveJson;
+$('#btnUndo').onclick = undo;
+$('#btnRedo').onclick = redo;
+const setMode = m => { ui.mode = m; ui.linkMode = false; ui.linkSource = null; ui.pendingTarget = null; renderAll(); };
+$('#segEdit').onclick = () => setMode('edit');
+$('#segPreview').onclick = () => setMode('preview');
+$('#btnLinkEnd').onclick = () => exitLinkMode();
+$('#btnLinkGo').onclick = () => finishPending();
+$('#btnPanel').onclick = () => { setPanelOpen(!ui.panelOpen); if (ui.panelOpen) renderPanel(); };
+$('#btnHeaders').onclick = () => { if (ui.mode !== 'edit') setMode('edit'); ui.selected = { kind: 'header' }; renderAll(); };
+document.querySelectorAll('#segArrow button').forEach(b => b.onclick = e => { e.stopPropagation(); state.meta.settings.arrowStyle = b.dataset.v; commit({ panel: false }); });
+/* ドロップダウンメニュー */
+function closeMenus(){ document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open')); document.querySelectorAll('[data-menu].active').forEach(b => b.classList.remove('active')); }
+document.querySelectorAll('[data-menu]').forEach(b => b.addEventListener('click', e => {
+  e.stopPropagation(); const m = document.getElementById(b.dataset.menu); const willOpen = !m.classList.contains('open');
+  closeMenus(); if (willOpen){ m.classList.add('open'); b.classList.add('active'); }
+}));
+document.addEventListener('click', e => { if (!e.target.closest('.menu')) closeMenus(); });
+document.querySelectorAll('.menu .mi').forEach(b => b.addEventListener('click', () => closeMenus()));
+$('#btnCopy').onclick = copyToRevised;
+$('#btnLink').onclick = () => ui.linkMode ? exitLinkMode() : startLink(null);
+$('#btnPng').onclick = exportPng;
+$('#btnClip').onclick = copyPng;
+$('#btnSvg').onclick = exportSvg;
+$('#btnCsv').onclick = exportCsv;
+$('#btnPrint').onclick = doPrint;
+$('#chkLegend').onchange = e => { state.meta.settings.showLegend = e.target.checked; commit({ panel: false }); };
+$('#chkOnlyChanged').onchange = e => { state.meta.settings.onlyChanged = e.target.checked; commit({ panel: false }); toast(e.target.checked ? '変更のない部を省略して表示しています（出力にも反映されます）' : 'すべての部を表示しています'); };
+$('#rngGap').oninput = e => { state.meta.settings.centerGap = +e.target.value; renderDiagram(); };
+$('#rngGap').onchange = () => commit({ panel: false });
+const setZoom = z => { ui.zoom = Math.min(2, Math.max(0.2, Math.round(z * 100) / 100)); renderDiagram(); renderToolbar(); };
+$('#btnZoomIn').onclick = () => setZoom(ui.zoom + 0.1);
+$('#btnZoomOut').onclick = () => setZoom(ui.zoom - 0.1);
+$('#btnZoomFit').onclick = () => setZoom(($('#canvasWrap').clientWidth - 40) / lastSize.W);
+$('#badgeLeak').onclick = () => cycleIssue('leak');
+$('#badgeOrphan').onclick = () => cycleIssue('orphan');
+$('#chkAutosave').onchange = e => {
+  ui.autosave = e.target.checked;
+  try { localStorage.setItem(AUTOSAVE_KEY, ui.autosave ? '1' : '0'); if (!ui.autosave) localStorage.removeItem(STORE_KEY); else persist(); } catch (err) {}
+  toast(ui.autosave ? 'ブラウザ内への自動保存をONにしました' : '自動保存をOFFにし、ブラウザ内の保存データを消去しました');
+};
+$('#btnClearStore').onclick = () => {
+  if (!confirm('このブラウザ内に保存されたデータを消去します（画面の内容はそのまま残ります）。')) return;
+  try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+  if (ui.autosave){ ui.autosave = false; try { localStorage.setItem(AUTOSAVE_KEY, '0'); } catch (e) {} }
+  renderToolbar(); toast('ブラウザ内の保存データを消去し、自動保存をOFFにしました');
+};
+
+document.addEventListener('keydown', e => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  const inField = tag === 'input' || tag === 'textarea' || tag === 'select';
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's'){ e.preventDefault(); saveJson(); return; }
+  if ($('#importDlg').classList.contains('open')){ if (e.key === 'Escape') closeImport(); return; }
+  if (e.key === 'Escape'){
+    if (document.querySelector('.menu.open')){ closeMenus(); return; }
+    if (ui.linkMode){ exitLinkMode(); return; }
+    if (closeCtx()) return;
+    if (!inField && (ui.selected || ui.multi.length)){ ui.selected = null; ui.multi = []; renderAll(); }
+    return;
+  }
+  if (inField) return;
+  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (mod && k === 'z' && !e.shiftKey){ e.preventDefault(); undo(); }
+  else if (mod && (k === 'y' || (k === 'z' && e.shiftKey))){ e.preventDefault(); redo(); }
+  else if ((e.key === 'Delete') && ui.selected && ui.mode === 'edit'){
+    const s = ui.selected;
+    if (s.kind === 'multi'){ bulkDelete(ui.multi); }
+    else if (s.kind === 'link') removeLink(s.id);
+    else if (s.kind === 'task'){ const x = buildIndex().get(s.id); removeTasks([s.id]); ui.selected = x ? { kind: 'node', id: x.team.id } : null; commit(); }
+    else if (s.kind === 'node'){ const x = buildIndex().get(s.id); if (x) deleteNode(x); }
+  }
+});
+window.addEventListener('beforeunload', e => { if (!ui.autosave && dirty){ e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------- 起動 ---------- */
+(function init(){
+  let saved = null;
+  try {
+    ui.autosave = localStorage.getItem(AUTOSAVE_KEY) !== '0';
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw && ui.autosave) saved = normalize(JSON.parse(raw));
+  } catch (e) { saved = null; }
+  let pOpen = null; try { pOpen = localStorage.getItem('otm:panel'); } catch (e) {}
+  setPanelOpen(pOpen === null ? window.innerWidth >= 1280 : pOpen === '1');
+  setState(saved || sampleState());
+  renderAll();
+  const avail = $('#canvasWrap').clientWidth - 48;
+  if (lastSize.W > avail && avail > 300) setZoom(avail / lastSize.W);
+  if (!saved) toast('サンプルを表示しています。「新規」で白紙から作成できます', 4000);
+})();
+</script>
+</body>
+</html>

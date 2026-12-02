@@ -1,0 +1,63 @@
+name: 機能の要望・改善
+description: 新しい機能や、既存機能の改善を提案する
+title: "[要望] 対象：内容"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        このリポジトリは公開されています。**実在の組織名・職員名・内部資料は書かないでください。**
+        1つのイシューには、1つの要望だけを書いてください。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 困っていること・背景
+      description: どんな場面で、何に困っているかを書いてください。
+      placeholder: 例）部が10以上ある組織だと、1枚の画像では文字が小さすぎて資料に使えない
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: こうしたい（要望の内容）
+      placeholder: 例）［出力］から、部ごとに分けたPNGを一括で書き出したい
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: 完了の条件
+      description: 何ができれば「対応できた」と言えるかを、箇条書きで書いてください。
+      placeholder: |
+        - 出力メニューに「部ごとにPNGで保存」がある
+        - ファイル名に部の名前が入る
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 領域
+      multiple: true
+      options:
+        - 編集
+        - 図・表示
+        - 取り込み
+        - 出力
+        - チェック
+        - 保存
+        - UI
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 代わりに考えた方法・補足（任意）
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 確認
+      options:
+        - label: 同じ内容のイシューがないことを確認した
+          required: true
+        - label: 実在の組織名・職員名・内部資料を含めていない
+          required: true
