@@ -1,0 +1,15 @@
+# 実在の組織データをコミットしないための除外設定
+# （保存したJSON、サマリーCSV、書き出した画像・PDF）
+*.json
+*.csv
+*.png
+*.svg
+*.pdf
+!samples/**
+
+# OS・エディタ
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
