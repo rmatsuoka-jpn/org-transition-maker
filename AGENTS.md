@@ -45,7 +45,7 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 | チェック | `runChecks()`（引き継ぎ漏れ／出所不明）、`changedDepts()`、`visibleDepts()` | |
 | 付箋 | `addNote()`、`updateNote()`、`deleteNote()`、`pruneNotes()`、`layoutNotes()`、`panelNotes()`、`revealNote()` | 対象IDに紐付くメモ、履歴確定前の孤立除去、SVGの外周配置、一覧・出力設定 |
 | 状態・履歴 | `ui`、`setState()`、`commit()`、`undo()`、`redo()`、`persist()`、`normalize()` | `commit()` が履歴・自動保存・再描画をまとめて行う |
-| 描画 | `buildSvg()`、`layoutSide()`（内部に `place()`、`drawOrgBox()`、`drawTaskBox()`）、`renderDiagram()` | 矢印の合流・分岐は `buildSvg()` の「遷移矢印」のブロック |
+| 描画 | `buildSvg()`、`layoutSide()`（内部に `place()`、`drawOrgBox()`、`drawTaskBox()`）、`renderDiagram()` | 矢印の合流・分岐は `buildSvgLayout()` の「遷移矢印」のブロック。折れ線は `allocateElbowLanes()` と `elbowPath()` で縦区間を分離 |
 | パネル | `renderPanel()`、`panelHome()`、`panelNode()`、`panelTask()`、`panelLink()`、`panelMulti()`、`taskEditor()` | 右側の編集パネル |
 | 編集操作 | `moveIn()`、`addChild()`、`addSibling()`、`deleteNode()`、`removeTasks()`、`copyToRevised()` | |
 | 移す・つなぐ | `startLink()`、`startAddFrom()`、`performLink()`、`performMulti()`、`cleanupLeftovers()`、`selectTask()` | 複数選択（Ctrl／Shift）と統合を含む |
