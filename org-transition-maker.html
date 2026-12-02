@@ -1622,26 +1622,103 @@ function relationIsFocused(f,kind,id,links){
 function addButtonVisible(forced,selected,hovered,linking){
   return forced||(!linking&&(selected||hovered));
 }
+// 強調用の距離はクリック用の透明な線と分離する。座標はSVGの利用者座標系。
+function segmentDistance2(x,y,a,b){
+  const dx=b[0]-a[0],dy=b[1]-a[1],len=dx*dx+dy*dy;
+  const t=len?Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/len)):0;
+  return (x-a[0]-t*dx)**2+(y-a[1]-t*dy)**2;
+}
+// この図で生成するM/L/Cだけを扱う。曲線は誤差0.1px以下を目安に折れ線化する。
+function hoverPathPoints(d){
+  const tokens=d.match(/[MLC]|-?(?:\d*\.\d+|\d+\.?\d*)(?:e[+-]?\d+)?/gi)||[];
+  const points=[];let i=0;
+  const point=()=>[Number(tokens[i++]),Number(tokens[i++])];
+  const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  const cubic=(a,b,c,d,depth)=>{
+    if(depth>=16||Math.max(segmentDistance2(...b,a,d),segmentDistance2(...c,a,d))<=.01){points.push(d);return;}
+    const ab=mid(a,b),bc=mid(b,c),cd=mid(c,d),p=mid(ab,bc),q=mid(bc,cd),m=mid(p,q);
+    cubic(a,ab,p,m,depth+1);cubic(m,q,cd,d,depth+1);
+  };
+  while(i<tokens.length){
+    const op=tokens[i++];
+    if(op==='M'||op==='L')points.push(point());
+    else if(op==='C'&&points.length)cubic(points[points.length-1],point(),point(),point(),0);
+    else return [];
+  }
+  return points;
+}
+function arrowHoverShape(kind,points,links,r=0){
+  if(!points.length||points.some(p=>p.some(v=>!Number.isFinite(v))))return null;
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  return {kind,points,links,r,minX:Math.min(...xs)-r,maxX:Math.max(...xs)+r,minY:Math.min(...ys)-r,maxY:Math.max(...ys)+r};
+}
+function collectArrowHoverShapes(groups){
+  const shapes=[];
+  for(const g of groups){
+    if(g.kind!=='arrow')continue;
+    // 透明なクリック用パスは距離計算に含めない。実際に描いた図形だけを使う。
+    for(const el of g.el.querySelectorAll('path:not(.linkhit):not(.rel-trunk-hit),circle,polygon')){
+      const attr=k=>el.getAttribute(k),kind=el.localName;
+      const points=kind==='path'?hoverPathPoints(attr('d')):kind==='circle'?[[+attr('cx'),+attr('cy')]]:
+        attr('points').trim().split(/\s+/).map(p=>p.split(',').map(Number));
+      const shape=arrowHoverShape(kind,points,g.links,kind==='circle'?+attr('r'):0);
+      if(shape)shapes.push(shape);
+    }
+  }
+  return shapes;
+}
+function arrowShapeDistance2(x,y,s){
+  if(s.kind==='circle')return Math.max(0,Math.hypot(x-s.points[0][0],y-s.points[0][1])-s.r)**2;
+  let d=Infinity,inside=false;
+  const n=s.points.length;
+  for(let i=1;i<n+(s.kind==='polygon'?1:0);i++){
+    const a=s.points[i-1],b=s.points[i%n];
+    d=Math.min(d,segmentDistance2(x,y,a,b));
+    if(s.kind==='polygon'&&(a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+  }
+  return inside?0:d;
+}
+function nearestArrowLinks(shapes,x,y,fallback){
+  // 既存の最大当たり幅16pxの半分を上限とする。最短距離が同じなら後から描いた図形を優先。
+  let best=64,links=fallback;
+  for(const s of shapes){
+    const dx=Math.max(s.minX-x,0,x-s.maxX),dy=Math.max(s.minY-y,0,y-s.maxY);
+    if(dx*dx+dy*dy>best+1e-9)continue;
+    const d=arrowShapeDistance2(x,y,s);
+    if(d<=best+1e-9){best=d;links=s.links;}
+  }
+  return links;
+}
+function arrowHoverLinks(v,arrow,event){
+  const fallback=JSON.parse(arrow.dataset.relLinks);
+  if(!event||!Number.isFinite(event.clientX)||!Number.isFinite(event.clientY))return fallback;
+  const matrix=v.root.getScreenCTM();if(!matrix)return fallback;
+  const m=matrix.inverse(),x=m.a*event.clientX+m.c*event.clientY+m.e,y=m.b*event.clientX+m.d*event.clientY+m.f;
+  return Number.isFinite(x)&&Number.isFinite(y)?nearestArrowLinks(v.arrowShapes,x,y,fallback):fallback;
+}
 // 図のDOMが置き換わるたびに索引・ホバー状態を破棄する。保存や履歴とは独立。
 let diagramInteraction=null;
 function bindDiagramInteraction(el,layout){
   const index=buildConnectionIndex(buildIndex(),layout.interactionLinks||[],layout.anchors);
-  diagramInteraction={index,key:null,groups:[...el.querySelectorAll('[data-rel-kind]')].map(el=>({
+  const groups=[...el.querySelectorAll('[data-rel-kind]')].map(el=>({
     el,kind:el.dataset.relKind,id:el.dataset.relId,links:JSON.parse(el.dataset.relLinks||'[]')
-  })),buttons:[...el.querySelectorAll('[data-add-owner]')]};
+  }));
+  diagramInteraction={index,key:null,root:el,groups,arrowShapes:collectArrowHoverShapes(groups),buttons:[...el.querySelectorAll('[data-add-owner]')]};
 }
-function updateDiagramInteraction(target){
+function updateDiagramInteraction(target,event){
   const v=diagramInteraction;if(!v)return;
   const hit=target?.closest('[data-kind]'),arrow=target?.closest('[data-rel-links]'),button=target?.closest('[data-add-owner]');
   const id=hit?.dataset.id,kind=hit?.dataset.kind;
   const owner=button?.dataset.addOwner||(['task','taskbox'].includes(kind)?v.index.owners.get(id):null);
-  const ids=ui.linkMode?[]:arrow?JSON.parse(arrow.dataset.relLinks):(['task','taskbox','node'].includes(kind)||button)?[...(v.index.byTarget.get(button?owner:id)||[])]:[];
+  const ids=ui.linkMode?[]:arrow?arrowHoverLinks(v,arrow,event):(['task','taskbox','node'].includes(kind)||button)?[...(v.index.byTarget.get(button?owner:id)||[])]:[];
   const key=JSON.stringify([owner,ids,ui.linkMode]);if(key===v.key)return;v.key=key;
   const focus=connectionFocus(v.index,ids);
   for(const g of v.groups)g.el.classList.toggle('rel-dim',!relationIsFocused(focus,g.kind,g.id,g.links));
   for(const b of v.buttons)b.classList.toggle('add-visible',addButtonVisible(b.dataset.addForced==='1',b.dataset.addSelected==='1',b.dataset.addOwner===owner,ui.linkMode));
 }
-$('#diagramHost').addEventListener('pointerover',e=>updateDiagramInteraction(e.target));
+$('#diagramHost').addEventListener('pointerover',e=>updateDiagramInteraction(e.target,e));
+// 同じ透明パスの内部でも最近接の表示線が変わるため、矢印上だけ移動を追う。
+$('#diagramHost').addEventListener('pointermove',e=>{if(!ui.linkMode&&e.target.closest('[data-rel-links]'))updateDiagramInteraction(e.target,e);});
 $('#diagramHost').addEventListener('pointerleave',()=>updateDiagramInteraction(null));
 
 let lastSize = { W: 0, H: 0 }, lastNoteIds=[];
@@ -1839,11 +1916,11 @@ function panelHome(){
         h('li', null, '左（現行）に組織と業務を入力（テキストの取り込みも可）'),
         h('li', null, '［改正後へコピー］で右側に複製'),
         h('li', null, '右側で組織を改正後の形に修正（追加・名称変更・削除）'),
-        h('li', null, '移った業務は、改正後の業務の箱にマウスを合わせるか選択し、［＋ 現行から移す］→ 現行側の業務をクリック'),
+        h('li', null, '移った業務は、改正後の業務一覧の箱にマウスを合わせるか、係名・業務一覧の箱を選択し、［＋ 現行から移す］→ 現行側の業務をクリック'),
         h('li', null, '新しく始まる業務は［＋ 新設業務］で追加'),
         h('li', null, '右上のチェックが「漏れなし」「出所OK」になったら［出力］'))),
     guideSec('edit', '編集のしかた',
-      '編集・プレビューでは業務・詳細・係・矢印にマウスを合わせると直接の移管が強調されます。編集時は係の箱に合わせるか選択すると下端に追加ボタンが出ます。クリックすると、この欄で編集できます。業務の一覧では ', h('span', { class: 'kbd' }, 'Enter'), ' で次の行を追加、Excel等から複数行を貼り付けると一括登録されます。', h('br'),
+      '編集・プレビューでは業務・詳細・係・矢印にマウスを合わせると直接の移管が強調されます。編集時は業務一覧の箱にマウスを合わせるか、係名・業務一覧の箱をクリックして選択すると、業務一覧の下端に追加ボタンが出ます。クリックすると、この欄で編集できます。業務の一覧では ', h('span', { class: 'kbd' }, 'Enter'), ' で次の行を追加、Excel等から複数行を貼り付けると一括登録されます。', h('br'),
       h('b', null, '右クリック'), 'で、その項目に使える操作のメニューが出ます。', h('br'),
       h('span', { class: 'kbd' }, 'Ctrl'), '＋クリックで業務を複数選択、', h('span', { class: 'kbd' }, 'Shift'), '＋クリックで範囲選択（Windowsと同じ）。選んだ業務はまとめて移す・廃止・削除できます。', h('br'),
       h('span', { class: 'kbd' }, 'Ctrl+Z'), ' 元に戻す　', h('span', { class: 'kbd' }, 'Ctrl+S'), ' 保存　', h('span', { class: 'kbd' }, 'Delete'), ' 選択中の項目を削除'),
