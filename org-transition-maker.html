@@ -958,7 +958,8 @@ function buildSvg(mode, options = {}){
   const anchorOf = (type, id) => type !== 'team' ? ctx.anchors.task[id] : ctx.anchors.box[id];
   const items = displayLinks(I).map(l => ({ l, a: anchorOf(l.fromType, l.fromId), b: anchorOf(l.toType, l.toId), col: linkColor(l, I) })).filter(o => o.a && o.b);
   const groupBy = keyFn => { const m = new Map(); items.forEach(o => { const k = keyFn(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }); return m; };
-  const merges = groupBy(o => `${o.l.toId}|${o.col}`), splits = groupBy(o => `${o.l.fromId}|${o.col}`);
+  const styleKey=o=>o.col+'|'+linkScope(o.l,I);
+  const merges = groupBy(o => `${o.l.toId}|${styleKey(o)}`), splits = groupBy(o => `${o.l.fromId}|${styleKey(o)}`);
   const gapX = Math.max(22, G * 0.26);
   const seg = (x1, y1, x2, y2) => {
     if (!curve) return `M${x1},${y1} L${x2},${y2}`;
@@ -982,21 +983,21 @@ function buildSvg(mode, options = {}){
     const sel = ui.selected && ui.selected.kind === 'link' && l.members.includes(ui.selected.id) && editing;
     const sw = sel ? 3.5 : 2;
     const dash=linkScope(l,I)==='outer'?' stroke-dasharray="6 4"':'';
-    const isMerge = merges.get(`${l.toId}|${col}`).length > 1;
-    const isSplit = splits.get(`${l.fromId}|${col}`).length > 1;
+    const isMerge = merges.get(`${l.toId}|${styleKey(o)}`).length > 1;
+    const isSplit = splits.get(`${l.fromId}|${styleKey(o)}`).length > 1;
     const x1 = a.x + 3, y1 = a.y, x2 = b.x - 3, y2 = b.y;
     // 始点
     let sx = x1, sy = y1;
     if (isSplit){
       sx = x1 + gapX; sy = y1;
-      const k = 's' + l.fromId + col;
+      const k = 's' + l.fromId + styleKey(o);
       if (!trunkDone.has(k)){ trunkDone.add(k); arrows.push(`<path d="M${x1},${y1} L${sx},${sy}" fill="none" stroke="${col}" stroke-width="2"${dash}/>`, `<circle cx="${sx}" cy="${sy}" r="3" fill="${col}"/>`); }
     }
     // 終点
     let ex = x2, ey = y2, ang = 0;
     if (isMerge){
       ex = x2 - gapX; ey = y2;
-      const k = 'm' + l.toId + col;
+      const k = 'm' + l.toId + styleKey(o);
       if (!trunkDone.has(k)){ trunkDone.add(k); arrows.push(`<path d="M${ex},${ey} L${x2 - ah},${y2}" fill="none" stroke="${col}" stroke-width="2"${dash}/>`, arrowHead(x2, y2, 0, col), `<circle cx="${ex}" cy="${ey}" r="3" fill="${col}"/>`); }
     }
     let d;
@@ -1021,7 +1022,7 @@ function buildSvg(mode, options = {}){
     const y = anchor.printRefY ?? anchor.y, end = x + sign * 14, col = linkColor(link, I);
     if (type === 'team') bracket(anchor, col);
     else if (outgoing) arrows.push(`<circle cx="${x}" cy="${y}" r="2.8" fill="${col}"/>`);
-    arrows.push(`<path d="M${x},${y} L${end},${y}" fill="none" stroke="${col}" stroke-width="1.5"/>`);
+    arrows.push(`<path d="M${x},${y} L${end},${y}" fill="none" stroke="${col}" stroke-width="1.5"${linkScope(link,I)==='outer'?' stroke-dasharray="6 4"':''}/>`);
     if (!outgoing) arrows.push(arrowHead(x, y, 0, col));
     lines.forEach((line, i) => arrows.push(txt(end + sign * 3, y - 8 + i * PRINT_REF_LINE_H, 14, line,
       { fs: PRINT_REF_FONT, fill: col, anchor: outgoing ? 'start' : 'end' })));
@@ -1034,10 +1035,10 @@ function buildSvg(mode, options = {}){
     legend.push(rectS(lx, ly, totalW - margin * 2, 34, { fill: '#FAFAFA', stroke: '#D0D0D0', rx: 4 }));
     lx += 12; const cy = ly + 17;
     const item = (draw, label) => { const w = draw(lx, cy); legend.push(txt(lx + w + 6, cy - 9, 18, label, { fs: 11.5 })); lx += w + 12 + textW(label, 11.5) + 22; };
-    const lineItem = col => (x0, y0) => { legend.push(`<line x1="${x0}" y1="${y0}" x2="${x0 + 26}" y2="${y0}" stroke="${col}" stroke-width="2"/>`, `<polygon points="${x0 + 32},${y0} ${x0 + 24},${y0 - 4} ${x0 + 24},${y0 + 4}" fill="${col}"/>`); return 32; };
+    const lineItem = col => (x0, y0) => { legend.push(`<line x1="${x0}" y1="${y0}" x2="${x0 + 26}" y2="${y0}" stroke="${col}" stroke-width="2"${col===COL.blue?' stroke-dasharray="6 4"':''}/>`, `<polygon points="${x0 + 32},${y0} ${x0 + 24},${y0 - 4} ${x0 + 24},${y0 + 4}" fill="${col}"/>`); return 32; };
     legend.push(txt(lx, cy - 9, 18, '凡例', { fs: 11.5, bold: true })); lx += 40;
     item(lineItem(COL.red), '赤文字・赤矢印：部内の異動');
-    item(lineItem(COL.blue), '青文字・青矢印：他部への移管');
+    item(lineItem(COL.blue), '青文字・青破線：他部への移管');
     item((x0, y0) => { legend.push(rectS(x0, y0 - 8, 26, 16, { fill: COL.lightBlue, stroke: COL.orange })); return 26; }, '括弧・背景色：係ごとの移管');
     item((x0, y0) => { legend.push(txt(x0, y0 - 9, 18, '業務', { fs: 11.5, fill: COL.gray }), `<line x1="${x0}" y1="${y0}" x2="${x0 + 25}" y2="${y0}" stroke="${COL.gray}" stroke-width="1.2"/>`); return 26; }, '廃止');
     item((x0, y0) => { legend.push(badge(x0, y0 - 7, 'NEW', COL.newBadge)); return 30; }, '新設');
@@ -1182,7 +1183,7 @@ function layoutSide(side, X, dir, ctx){
         if (strike) ctx.shapes.push(`<line x1="${tx}" y1="${(ly + LY.tlh / 2 + 1).toFixed(2)}" x2="${(tx + textW(ln, LY.tfs, false)).toFixed(2)}" y2="${(ly + LY.tlh / 2 + 1).toFixed(2)}" stroke="${COL.gray}" stroke-width="1.2"/>`);
       });
       if (k.status === 'new') ctx.shapes.push(badge(x + w - LY.padX - 30, y + (r.bodyH - 14) / 2, 'NEW', COL.newBadge));
-      if(r.partial)ctx.shapes.push(badge(x+w-LY.padX-(k.status==='new'?62:30),y+(r.bodyH-14)/2,'一部','#6B6B6B'));
+      if(r.partial){const last=r.lines[r.lines.length-1];const bx=Math.min(tx+textW(last,LY.tfs,bold)+4,x+w-LY.padX-(k.status==='new'?62:30));ctx.shapes.push(badge(bx,y+LY.rowPad+(r.lines.length-1)*LY.tlh+2,'一部','#6B6B6B'));}
       ctx.anchors.task[k.id] = { x: inner(3), y: y + r.bodyH / 2 };
       y += r.h;
     });
@@ -1509,14 +1510,14 @@ function panelMulti(){
   const side = xs[0] ? xs[0].side : 'current';
   return [
     h('div', { class: 'p-head' }, `${sideName(side)}｜${xs.length}件を選択中`),
-    h('div', { class: 'hint' }, 'Ctrl＋クリックで追加・解除、Shift＋クリックで範囲選択（同じ係の中）。右クリックでもまとめて操作できます。'),
+    h('div', { class: 'hint' }, 'Ctrl＋クリックで追加・解除、Shift＋クリックで範囲選択（同じ係の業務一覧、または同じ業務の詳細一覧）。右クリックでもまとめて操作できます。'),
     h('div', { class: 'btns' },
       side === 'current' ? btn(`↔ ${xs.length}件を改正後へ移す`, () => startMoveSelected(ui.multi), 'primary') : null,
       side === 'current' ? btn('まとめて廃止', () => bulkStatus(ui.multi, 'abolished')) : btn('まとめて新設', () => bulkStatus(ui.multi, 'new')),
       btn('通常に戻す', () => bulkStatus(ui.multi, 'normal')),
       btn('まとめて削除', () => bulkDelete(ui.multi), 'danger'),
       btn('選択を解除', () => { ui.multi = []; ui.selected = null; renderAll(); })),
-    h('div', { class: 'section-title' }, '選択中の業務'),
+    h('div', { class: 'section-title' }, '選択中の業務・詳細'),
     h('ul', { class: 'linklist' }, xs.map(x => h('li', null, h('span', null, x.task.text || '（未入力）', h('br'), h('span', { style: 'color:#888' }, pathOf(x))),
       h('button', { class: 'icon-btn', title: '選択から外す', onclick: () => { ui.multi = ui.multi.filter(v => v !== x.task.id); validateSelection(); renderAll(); } }, '×'))))
   ];
@@ -1782,12 +1783,14 @@ function copyToRevised(){
 /* ---------- リンク作成モード ---------- */
 function startLink(source){
   if (ui.mode !== 'edit') return;
+  if(!state.meta.settings.showDetails&&(source?.type==='detail'||source?.ids?.some(id=>buildIndex().get(id)?.kind==='detail'))){state.meta.settings.showDetails=true;commit({panel:false});}
   ui.linkMode = true; ui.linkSource = source || null; ui.pendingTarget = null;
   renderDiagram(); renderToolbar();
 }
 /* 改正後側から開始：移行先（係 または 業務）を先に決めておく */
 function startAddFrom(teamId, type = 'team'){
   if (ui.mode !== 'edit') return;
+  if(!state.meta.settings.showDetails&&(type==='detail'||type==='detailParent')){state.meta.settings.showDetails=true;commit({panel:false});}
   ui.linkMode = true; ui.linkSource = null; ui.pendingTarget = { type, id: teamId };
   renderDiagram(); renderToolbar();
 }
@@ -1840,39 +1843,36 @@ function moveRows(ids,toType,toId){
   const I=buildIndex(),t=I.get(toId);
   if(!t||t.side!=='revised')return;
   const selected=new Set(ids);
-  const items=[...selected].map(id=>I.get(id)).filter(x=>isRow(x)&&x.side==='current'&&canMove(x.task)&&!(x.kind==='detail'&&selected.has(x.parentTask.id)));
+  const parents=[...selected].map(id=>I.get(id)).filter(x=>isRow(x)&&x.side==='current'&&canMove(x.task)&&!(x.kind==='detail'&&selected.has(x.parentTask.id)));
+  const items=parents.flatMap(x=>x.kind==='task'&&detailsOf(x.task).length?detailsOf(x.task).filter(canMove).map(v=>I.get(v.id)):[x]);
   if(!items.length){toast('移せる業務・詳細がありません');return;}
-  if(toType==='team'&&items.every(x=>x.kind==='task')&&new Set(items.map(x=>x.team.id)).size===1){
-    const team=items[0].team,all=team.tasks.filter(canMove);
-    if(all.length>=2&&all.every(k=>items.some(x=>x.task.id===k.id))&&confirm('係ごとの移管にしますか？（キャンセルで業務ごとに移す）')){
+  if(toType==='team'&&parents.every(x=>x.kind==='task')&&new Set(parents.map(x=>x.team.id)).size===1){
+    const team=parents[0].team,all=team.tasks.filter(canMove);
+    if(all.length>=2&&all.every(k=>parents.some(x=>x.task.id===k.id))&&confirm('係ごとの移管にしますか？（キャンセルで業務ごとに移す）')){
       performLink({type:'team',id:team.id},'team',toId);return;
     }
   }
   if(toType==='detailParent'&&t.kind!=='task')return;
-  if(toType==='detailParent'&&items.some(x=>x.kind==='task'&&detailsOf(x.task).length)){
-    toast('詳細のある業務は、詳細を選んで移してください');return;
-  }
-  const made=[],moved=[];
+  const made=[],moved=[],destinations=new Map();
   for(const x of items){
     let target=t.task,type=toType;
     if(toType==='team'){
       if(t.kind!=='node'||t.level!==2)continue;
       if(state.links.some(l=>l.fromId===x.task.id&&I.get(l.toId)?.team.id===t.node.id))continue;
       if(x.kind==='detail'){
-        const parent=detailDestination(x,t);target=mkDetail(x.task.text);parent.details.push(target);type='detail';
+        let parent=destinations.get(x.parentTask.id);
+        if(!parent){parent=detailDestination(x,t);destinations.set(x.parentTask.id,parent);}
+        target=mkDetail(x.task.text);parent.details.push(target);type='detail';
       }else{
         target=cloneTask(x.task);t.node.tasks.push(target);type='task';
-        // 親を移すときも詳細の対応を明示し、行単位で追えるようにする。
-        if(detailsOf(target).length){
-          const src=detailsOf(x.task).filter(v=>v.status!=='abolished');
-          src.forEach((v,i)=>addTransition(I.get(v.id),'detail',target.details[i].id));
-          made.push(target.id);moved.push(x.task.id);continue;
-        }
+
       }
-    }else if(toType==='detailParent'||(t.kind==='task'&&detailsOf(t.task).length&&x.kind==='detail')){
+    }else if(toType==='detailParent'||(t.kind==='task'&&detailsOf(t.task).length)){
       if(t.kind!=='task')continue;
       if(state.links.some(l=>l.fromId===x.task.id&&detailsOf(t.task).some(v=>v.id===l.toId)))continue;
-      target=mkDetail(x.task.text);t.task.details.push(target);type='detail';
+      const same=detailsOf(t.task).filter(v=>normText(v.text)===normText(x.task.text)&&v.status!=='new');
+      target=toType!=='detailParent'&&same.length===1?same[0]:mkDetail(x.task.text);
+      if(!t.task.details.includes(target))t.task.details.push(target);type='detail';
     }else{
       if(!isRow(t))continue;
       type=rowType(t);
@@ -2177,7 +2177,8 @@ function parseImport(text){
         hasDetail=/詳細/.test(c[4]||'');return;
       }
     }
-    const detailFormat=hasDetail===null?c.length>=6:hasDetail;
+    if(hasDetail===null&&c.length>=6)hasDetail=true;
+    const detailFormat=hasDetail===true;
     while(c.length<(detailFormat?6:5))c.push('');
     const detail=detailFormat?cleanLine(c[4]):'',status=c[detailFormat?5:4];
     if(c.slice(0,4).every(v=>!v)&&!detail)return;
