@@ -280,12 +280,13 @@
         <label><input type="radio" name="impSide" value="revised">改正後（右）</label>
       </div>
       <div class="caution" id="impRevNote" style="display:none;background:#EFF8FF;border-color:#B2DDFF;color:#175CD3">改正後に取り込むと、現行と<b>同じ業務名</b>のものを自動で対応づけます。同じ係にあれば「継続」、別の係にあれば「移動（矢印）」になります。対応が見つからなかった業務は「引き継ぎ漏れ」「出所不明」として残るので、そこだけ手で処理してください。状態の欄に「新設」と書くと、新設業務として取り込みます。</div>
-      <div>1行に1つの業務を、<b>部,課,係,業務,状態</b> の順で入力してください。区切りは<b>カンマ</b>または<b>タブ</b>です。Excelの表はセルを選択してコピーし、そのまま貼り付けられます。</div>
+      <div>1行に1つの業務または詳細を、<b>部,課,係,業務,詳細,状態</b> の順で入力してください。区切りは<b>カンマ</b>または<b>タブ</b>です。Excelの表はセルを選択してコピーし、そのまま貼り付けられます。</div>
       <pre id="impExample"></pre>
       <ul style="margin:4px 0;padding-left:18px">
         <li>1行目が見出し（「部,課,係,業務…」）の場合は、自動で読み飛ばします。</li>
         <li>課や係がない場合は、その欄を空欄にします（例：<code>総務部,,秘書係,秘書業務</code>）。</li>
         <li>行の<b>先頭側</b>が空欄の場合は、上の行と同じ部署として扱います（Excelのセル結合に対応）。</li>
+        <li>詳細がない業務は詳細欄を空欄にします。詳細欄があり業務欄が空欄なら、同じ係の直前の業務に追加します。従来の5列形式も使えます。</li>
         <li>「状態」は省略できます。「廃止」と書くと、廃止予定の業務として取り込みます。</li>
       </ul>
       <textarea id="impText" placeholder="ここに貼り付け（例：総務部,総務課,総務係,文書の収受・発送）" spellcheck="false"></textarea>
@@ -1491,7 +1492,7 @@ function panelHome(){
       '・引き継ぎ漏れ：現行の業務で、改正後への行き先（コピー・リンク）がなく「廃止」でもないもの', h('br'),
       '・出所不明：改正後の業務で、移行元がなく「新設」でもないもの'),
     guideSec('import', 'テキスト取り込み・AIの活用',
-      '［ファイル］→［テキストで取り込む］から、「部,課,係,業務」形式のテキストやExcelの表を一括で取り込めます。', h('br'),
+      '［ファイル］→［テキストで取り込む］から、「部,課,係,業務,詳細,状態」形式（詳細なしは空欄）のテキストやExcelの表を一括で取り込めます。', h('br'),
       '改正後側にも取り込むと、同じ業務名は自動で「継続」「移動」としてつながり、残った業務だけを手で処理すれば済みます。名前が少し違う業務は、業務をクリックすると「候補」が表示されます。', h('br'),
       '事務分掌規則などをAIで変換するためのプロンプトも、取り込み画面に入っています。'),
     guideSec('about', 'このアプリについて',
@@ -2113,29 +2114,30 @@ function cycleIssue(type){
 /* =========================================================
    テキスト取り込み
    ========================================================= */
-const IMPORT_EXAMPLE = `部,課,係,業務,状態
-総務部,総務課,総務係,文書の収受・発送,
-,,,庁議の運営,
-,,,電話交換業務,廃止
-,,人事係,職員の任用,
-総務部,,秘書係,市長の日程調整,`;
+const IMPORT_EXAMPLE = `部,課,係,業務,詳細,状態
+総務部,総務課,総務係,文書管理,収受・発送,
+,,,,公文書の保存,
+,,,庁議の運営,,
+,,,電話交換業務,,廃止
+,,人事係,職員の任用,,
+総務部,,秘書係,市長の日程調整,,`;
 const AI_PROMPT = `あなたは自治体の組織・業務の整理を手伝うアシスタントです。
 以下の【元資料】（事務分掌規則、組織図、業務一覧など）を読み、組織と業務の一覧をCSV形式に変換してください。
 
 # 出力形式
-- 1行目は見出し「部,課,係,業務,状態」
-- 2行目以降は「1行に1つの業務」を出力する
+- 1行目は見出し「部,課,係,業務,詳細,状態」
+- 2行目以降は1行に1つの業務または詳細。複数の詳細は同じ業務名を毎行書き、詳細欄を変える。詳細がない業務は詳細欄を空欄にする
 - 区切りは半角カンマ。値の中にカンマが含まれる場合は "" で囲む
 - 部・課・係は、すべての行で省略せずに毎行書く
-- 課や係が存在しない組織は、その列を空欄にする（例：総務部,,秘書係,市長の日程調整,）
+- 課や係が存在しない組織は、その列を空欄にする（例：総務部,,秘書係,市長の日程調整,,）
 - 業務がまだ書かれていない係は、業務を空欄にして1行だけ出力する
-- 状態は通常は空欄。元資料で「廃止」「廃止予定」と明記された業務は「廃止」、「新設」「新規」と明記された業務は「新設」と書く
+- 状態は通常は空欄。元資料で「廃止」「廃止予定」と明記された業務・詳細は「廃止」、「新設」「新規」と明記された業務・詳細は「新設」と書く
 - 組織改正の前後で2つの資料がある場合は、それぞれ別のコードブロックで出力する（見出しに「現行」「改正後」と書く）
 
 # 名称と業務名のルール
 - 部・課・係の名称は元資料の表記どおりにする（略称にしない）
 - 業務名は元資料の文言を基本とし、1項目40文字以内に簡潔にする。「〜に関すること」は省略してよい
-- 1つの分掌事項に複数の業務が含まれる場合は、意味のまとまりごとに分けてよい
+- 元資料で1つの業務に複数の細目がある場合は、親の業務名を残し、詳細欄に細目を1つずつ書く。階層がない場合は無理に詳細を作らない
 - 「その他〜に関すること」のような包括的な項目も1行として残す
 - 元資料にない部署や業務を、推測で追加しない
 
@@ -2163,47 +2165,73 @@ function splitLine(line){
   return out.map(v => v.trim());
 }
 function parseImport(text){
-  const lines = text.replace(/\r\n?/g, '\n').split('\n').map(l => l.replace(/^﻿/, ''));
-  const rows = [], warns = [];
-  let prev = ['', '', ''], first = true;
-  lines.forEach((line, idx) => {
-    if (!line.trim() || /^```/.test(line.trim())) return;
-    const c = splitLine(line);
-    if (first){
-      first = false;
-      if (/^(部|部名|本部|局)/.test(c[0] || '') && c.slice(1).some(v => /業務|課|係/.test(v))) return; // 見出し行
+  const lines=text.replace(/\r\n?/g,'\n').split('\n').map(l=>l.replace(/^\uFEFF/,''));
+  const rows=[],warns=[];
+  let prev=['','',''],prevTask='',first=true,hasDetail=null;
+  lines.forEach((line,idx)=>{
+    if(!line.trim()||/^```/.test(line.trim()))return;
+    const c=splitLine(line);
+    if(first){
+      first=false;
+      if(/^(部|部名|本部|局)$/.test(c[0]||'')&&/業務/.test(c[3]||'')){
+        hasDetail=/詳細/.test(c[4]||'');return;
+      }
     }
-    while (c.length < 5) c.push('');
-    if (c.slice(0, 4).every(v => !v)) return;
-    // 先頭側の空欄は上の行を引き継ぐ（セル結合対応）
-    let k = 0; while (k < 3 && !c[k]) k++;
-    for (let j = 0; j < k; j++) c[j] = prev[j];
-    if (!c[0]){ warns.push(`${idx + 1}行目：部名がありません`); return; }
-    prev = [c[0], c[1], c[2]];
-    rows.push({ dept: c[0], sec: c[1], team: c[2], task: c[3] ? cleanLine(c[3]) : '', abolished: /廃止/.test(c[4]), isNew: /新設|新規/.test(c[4]) });
+    const detailFormat=hasDetail===null?c.length>=6:hasDetail;
+    while(c.length<(detailFormat?6:5))c.push('');
+    const detail=detailFormat?cleanLine(c[4]):'',status=c[detailFormat?5:4];
+    if(c.slice(0,4).every(v=>!v)&&!detail)return;
+    let k=0;while(k<3&&!c[k])k++;
+    for(let j=0;j<k;j++)c[j]=prev[j];
+    if(!c[0]){warns.push((idx+1)+'行目：部名がありません');return;}
+    if(c.slice(0,3).some((v,i)=>v!==prev[i]))prevTask='';
+    prev=c.slice(0,3);
+    let task=c[3]?cleanLine(c[3]):'';
+    if(detail&&!task)task=prevTask;
+    if(detail&&!task){warns.push((idx+1)+'行目：詳細の親業務がありません');return;}
+    prevTask=task;
+    rows.push({dept:c[0],sec:c[1],team:c[2],task,detail,abolished:/廃止/.test(status),isNew:/新設|新規/.test(status)});
   });
-  return { rows, warns };
+  return {rows,warns};
 }
-function buildFromRows(rows, base){
-  const list = base;
-  const find = (arr, name, lv) => {
-    let n = arr.find(x => name ? (!x.skip && x.name === name) : (lv > 0 && x.skip));
-    if (!n){ n = mkNode(lv, name); if (lv > 0 && !name) n.skip = true; arr.push(n); }
+function buildFromRows(rows,base){
+  const find=(arr,name,lv)=>{
+    let n=arr.find(x=>name?(!x.skip&&x.name===name):(lv>0&&x.skip));
+    if(!n){n=mkNode(lv,name);if(lv>0&&!name)n.skip=true;arr.push(n);}
     return n;
   };
-  let tasks = 0;
-  rows.forEach(r => {
-    const D = find(list, r.dept, 0);
-    const S = find(D.children, r.sec, 1);
-    const T = find(S.children, r.team, 2);
-    if (r.task){ T.tasks.push(mkTask(r.task, r.isNew ? 'new' : (r.abolished ? 'abolished' : 'normal'))); tasks++; }
+  let tasks=0;
+  const parents=new Map();
+  rows.forEach(r=>{
+    const D=find(base,r.dept,0),S=find(D.children,r.sec,1),T=find(S.children,r.team,2);
+    if(!r.task)return;
+    const key=JSON.stringify([T.id,r.task]),st=r.isNew?'new':r.abolished?'abolished':'normal';
+    if(r.detail){
+      let k=parents.get(key);
+      if(!k){
+        const found=T.tasks.filter(v=>v.text===r.task);
+        if(found.length===1)k=found[0];
+        else{k=mkTask(r.task);T.tasks.push(k);tasks++;}
+        parents.set(key,k);
+      }
+      k.details.push(mkDetail(r.detail,st));
+    }else{
+      const k=mkTask(r.task,st);T.tasks.push(k);parents.set(key,k);tasks++;
+    }
   });
   return tasks;
 }
 function summarize(rows){
-  const d = new Set(), sc = new Set(), t = new Set(); let n = 0;
-  rows.forEach(r => { d.add(r.dept); sc.add(r.dept + '/' + r.sec); t.add(r.dept + '/' + r.sec + '/' + r.team); if (r.task) n++; });
-  return `${lvName(0)} ${d.size}・${lvName(1)} ${sc.size}・${lvName(2)} ${t.size}・業務 ${n}件`;
+  const d=new Set(),sc=new Set(),t=new Set(),parents=new Set();let n=0,details=0;
+  rows.forEach(r=>{
+    d.add(r.dept);sc.add(JSON.stringify([r.dept,r.sec]));t.add(JSON.stringify([r.dept,r.sec,r.team]));
+    if(!r.task)return;
+    const key=JSON.stringify([r.dept,r.sec,r.team,r.task]);
+    if(!r.detail||!parents.has(key))n++;
+    if(r.detail)details++;
+    parents.add(key);
+  });
+  return lvName(0)+' '+d.size+'・'+lvName(1)+' '+sc.size+'・'+lvName(2)+' '+t.size+'・業務 '+n+'件'+(details?'・詳細 '+details+'件':'');
 }
 function impSide(){ return document.querySelector('input[name=impSide]:checked').value; }
 function syncImpSide(){
@@ -2227,7 +2255,7 @@ function updateImportPreview(){
   const txt = $('#impText').value, r = $('#impResult');
   if (!txt.trim()){ r.className = 'result'; r.textContent = 'テキストを貼り付けると、読み取り結果がここに表示されます。'; $('#impRun').disabled = true; return; }
   const { rows, warns } = parseImport(txt);
-  if (!rows.length){ r.className = 'result ng'; r.textContent = '読み取れる行がありません。「部,課,係,業務」の順になっているか確認してください。'; $('#impRun').disabled = true; return; }
+  if (!rows.length){ r.className = 'result ng'; r.textContent = '読み取れる行がありません。「部,課,係,業務,詳細,状態」の順になっているか確認してください。'; $('#impRun').disabled = true; return; }
   r.className = 'result ' + (warns.length ? 'ng' : 'ok');
   r.textContent = `読み取り結果：${summarize(rows)}` + (warns.length ? `　／　⚠ ${warns.slice(0, 3).join('、')}${warns.length > 3 ? ` ほか${warns.length - 3}件` : ''}（この行は取り込みません）` : '');
   $('#impRun').disabled = false;
@@ -2247,23 +2275,31 @@ function autoMatchRevised(){
     if (lv < 2) n.children.forEach(c => markOrg(c, lv + 1));
   };
   state.revised.forEach(d => markOrg(d, 0));
-  // 業務
-  const cur = [];
-  walkTasks('current', (k, t, sc, d) => { if (k.status !== 'abolished') cur.push({ k, t, sc, d, n: normText(k.text) }); });
-  const used = new Set();
-  walkTasks('revised', k => { if (k.originId) used.add(k.originId); });
-  state.links.forEach(l => { if (l.fromType === 'task') used.add(l.fromId); });
-  const linked = new Set(state.links.map(l => l.toId));
-  let cont = 0, moved = 0;
-  walkTasks('revised', (k, t, sc, d) => {
-    if (k.originId || k.status === 'new' || linked.has(k.id)) return;
-    const n = normText(k.text); if (!n) return;
-    const cands = cur.filter(c => c.n === n); if (!cands.length) return;
-    const score = c => (c.d.name === d.name ? 4 : 0) + (nm(c.sc) === nm(sc) ? 2 : 0) + (c.t.name === t.name ? 1 : 0) - (used.has(c.k.id) ? 10 : 0);
-    cands.sort((a, b) => score(b) - score(a));
-    const c = cands[0]; used.add(c.k.id);
-    if (c.d.name === d.name && nm(c.sc) === nm(sc) && c.t.name === t.name){ k.originId = c.k.id; cont++; }
-    else { state.links.push({ id: uid('link'), fromType: 'task', fromId: c.k.id, toType: 'task', toId: k.id, color: '' }); moved++; }
+  // 親業務は同じ場所・同じ名前が一意のときだけコピー元を補う。
+  const I=buildIndex(),samePlace=(a,b)=>['dept','section','team'].every(p=>nm(a[p])===nm(b[p]));
+  const currentParents=[...I.values()].filter(x=>x.kind==='task'&&x.side==='current'&&detailsOf(x.task).length);
+  for(const x of I.values()){
+    if(x.kind!=='task'||x.side!=='revised'||x.task.originId||!detailsOf(x.task).length)continue;
+    const matches=currentParents.filter(a=>samePlace(a,x)&&normText(a.task.text)===normText(x.task.text));
+    if(matches.length===1)x.task.originId=matches[0].task.id;
+  }
+  const cur=[];
+  walkRows('current',(k)=>{if(k.status!=='abolished')cur.push(I.get(k.id));});
+  const used=new Set(),linked=new Set(state.links.map(l=>l.toId));
+  walkRows('revised',k=>{if(k.originId)used.add(k.originId);});
+  state.links.forEach(l=>used.add(l.fromId));
+  let cont=0,moved=0;
+  walkRows('revised',k=>{
+    if(k.originId||k.status==='new'||linked.has(k.id))return;
+    const x=I.get(k.id),n=normText(k.text);if(!n)return;
+    const cands=cur.filter(a=>a.kind===x.kind&&normText(a.task.text)===n);
+    if(!cands.length)return;
+    const score=a=>(nm(a.dept)===nm(x.dept)?4:0)+(nm(a.section)===nm(x.section)?2:0)+(nm(a.team)===nm(x.team)?1:0)+(a.kind==='detail'&&normText(a.parentTask.text)===normText(x.parentTask.text)?8:0)-(used.has(a.task.id)?10:0);
+    cands.sort((a,b)=>score(b)-score(a));
+    if(x.kind==='detail'&&cands.length>1&&score(cands[0])===score(cands[1]))return;
+    const a=cands[0];used.add(a.task.id);
+    if(samePlace(a,x)&&(x.kind!=='detail'||normText(a.parentTask.text)===normText(x.parentTask.text))){k.originId=a.task.id;cont++;}
+    else{state.links.push({id:uid('link'),fromType:rowType(a),fromId:a.task.id,toType:rowType(x),toId:k.id,color:''});moved++;}
   });
   return { cont, moved };
 }
@@ -2279,7 +2315,7 @@ function runImport(){
       if ((state.current.length || hasRev) && !confirm('現行側を取り込んだ内容で置き換えます。' + (hasLinks || hasRev ? '\n改正後側との対応（コピー元・矢印）は外れます。改正後側を作り直す場合は、取り込み後に［改正後へコピー］を実行するか、改正後もテキストで取り込んでください。' : '') + '\n（元に戻す で復元できます）')) return;
       const fresh = []; const n = buildFromRows(rows, fresh);
       state.current = fresh; state.links = [];
-      state.revised.forEach(d => { (function strip(x, lv){ delete x.originId; if (lv < 2) x.children.forEach(c => strip(c, lv + 1)); else x.tasks.forEach(k => delete k.originId); })(d, 0); });
+      state.revised.forEach(d => { (function strip(x, lv){ delete x.originId; if (lv < 2) x.children.forEach(c => strip(c, lv + 1)); else x.tasks.forEach(k => [k,...detailsOf(k)].forEach(v=>delete v.originId)); })(d, 0); });
       ui.selected = null; commit(); toast(`現行を置き換えました（業務 ${n}件）`);
     } else {
       const n = buildFromRows(rows, state.current);
@@ -2340,38 +2376,60 @@ function exportSvg(){
   const { svg } = buildSvg('export');
   download(safeFile(state.meta.title) + '.svg', new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + svg], { type: 'image/svg+xml' }));
 }
+// CSVの行生成を出力処理と分け、表示設定に依存させない。
+function transitionRows(){
+  const I=buildIndex(),H=state.meta.headers;
+  const nm=n=>n&&!n.skip?n.name:'';
+  const empty=['','','','',''];
+  const fields=x=>x?[nm(x.dept),nm(x.section),nm(x.team),isRow(x)?rowParent(x).text:'',x.kind==='detail'?x.task.text:'']:empty;
+  const rows=[['現行_'+H[0],'現行_'+H[1],'現行_'+H[2],'現行_'+H[3],'現行_詳細','区分','改正後_'+H[0],'改正後_'+H[1],'改正後_'+H[2],'改正後_'+H[3],'改正後_詳細','備考']];
+  const seen=new Set(),copies=new Map(),coveredRev=new Set();
+  walkRows('revised',k=>{if(k.originId){if(!copies.has(k.originId))copies.set(k.originId,[]);copies.get(k.originId).push(I.get(k.id));}});
+  const append=(a,b,kind,note='')=>{
+    const key=JSON.stringify([a?.task?.id,b?.task?.id||b?.node?.id,kind,note]);
+    if(seen.has(key))return;seen.add(key);
+    if(b&&isRow(b))coveredRev.add(b.task.id);
+    rows.push([...fields(a),kind,...fields(b),note]);
+  };
+  const kindOf=l=>linkScope(l,I)==='inner'?'部内異動':'他部移管';
+  const targets=(a,b)=>{
+    if(b.kind==='detail')return [b];
+    if(b.kind==='task'){
+      if(!detailsOf(b.task).length)return [b];
+      const matching=detailsOf(b.task).filter(v=>normText(v.text)===normText(a.task.text));
+      return matching.length===1?[I.get(matching[0].id)]:[b];
+    }
+    const matching=b.node.tasks.filter(v=>normText(v.text)===normText(rowParent(a).text));
+    if(matching.length!==1)return [b];
+    return targets(a,I.get(matching[0].id));
+  };
+  const {leaks,orphans}=runChecks(),leak=new Set(leaks),orph=new Set(orphans);
+  walkRows('current',(k,tm,sec,d,parent)=>{
+    const a=I.get(k.id);
+    if(k.status==='abolished'){append(a,null,'廃止');return;}
+    for(const b of copies.get(k.id)||[])append(a,b,'継続');
+    for(const l of state.links.filter(l=>[k.id,parent.id,tm.id].includes(l.fromId))){
+      const b=I.get(l.toId);if(!b)continue;
+      for(const dst of targets(a,b))append(a,dst,kindOf(l),l.fromType==='team'?lvName(2)+'単位で移管':dst.kind==='task'&&detailsOf(dst.task).length?'業務単位（詳細対応未指定）':'');
+    }
+    if(leak.has(k.id))append(a,null,'未配置（引き継ぎ漏れ）','要確認');
+  });
+  walkRows('revised',k=>{
+    const b=I.get(k.id);
+    if(k.status==='new'){append(null,b,'新設');return;}
+    if(orph.has(k.id)){append(null,b,'出所不明','要確認');return;}
+    if(coveredRev.has(k.id))return;
+    // 係・親業務の包括リンクで対応が明示されない詳細も、改正後の1行として残す。
+    const l=state.links.find(l=>l.toId===b.team.id||l.toId===rowParent(b).id);
+    if(l){
+      const a=I.get(l.fromId);append(a,b,kindOf(l),'包括移管（詳細対応未指定）');
+    }
+  });
+  return rows;
+}
 function exportCsv(){
-  const I = buildIndex(), H = state.meta.headers;
-  const nm = n => (n && !n.skip ? n.name : '');
-  const org = x => x ? [nm(x.dept), nm(x.section), nm(x.team)] : ['', '', ''];
-  const rows = [[`現行_${H[0]}`, `現行_${H[1]}`, `現行_${H[2]}`, `現行_${H[3]}`, '区分', `改正後_${H[0]}`, `改正後_${H[1]}`, `改正後_${H[2]}`, `改正後_${H[3]}`, '備考']];
-  const copies = new Map();
-  walkTasks('revised', (k) => { if (k.originId){ if (!copies.has(k.originId)) copies.set(k.originId, []); copies.get(k.originId).push(k); } });
-  const kindOf = l => linkScope(l, I) === 'inner' ? '部内異動' : '他部移管';
-  walkTasks('current', (k, tm) => {
-    const src = I.get(k.id);
-    const base = [...org(src), k.text];
-    if (k.status === 'abolished'){ rows.push([...base, '廃止', '', '', '', '', '']); return; }
-    let n = 0;
-    (copies.get(k.id) || []).forEach(r => { const d = I.get(r.id); rows.push([...base, '継続', ...org(d), r.text, '']); n++; });
-    state.links.filter(l => l.fromType === 'task' && l.fromId === k.id).forEach(l => {
-      const d = I.get(l.toId);
-      rows.push([...base, kindOf(l), ...org(d), d.kind === 'task' ? d.task.text : k.text, d.kind === 'task' ? '' : `${lvName(2)}へ移行`]); n++;
-    });
-    state.links.filter(l => l.fromType === 'team' && l.fromId === tm.id).forEach(l => {
-      const d = I.get(l.toId);
-      rows.push([...base, kindOf(l), ...org(d), d.kind === 'task' ? d.task.text : k.text, `${lvName(2)}単位で移管`]); n++;
-    });
-    if (!n) rows.push([...base, '未配置（引き継ぎ漏れ）', '', '', '', '', '要確認']);
-  });
-  const { orphans } = runChecks(); const orph = new Set(orphans);
-  walkTasks('revised', (k) => {
-    const d = I.get(k.id);
-    if (k.status === 'new') rows.push(['', '', '', '', '新設', ...org(d), k.text, '']);
-    else if (orph.has(k.id)) rows.push(['', '', '', '', '出所不明', ...org(d), k.text, '要確認']);
-  });
-  const csv = rows.map(r => r.map(v => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
-  download(safeFile(state.meta.title) + '_遷移サマリー.csv', new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+  const csv=transitionRows().map(r=>r.map(v=>{const t=String(v??'');return /[",\r\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;}).join(',')).join('\r\n');
+  download(safeFile(state.meta.title)+'_遷移サマリー.csv',new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
 }
 function paginatePrintBands(full, pageH, render){
   const fit=(bands,lastPage)=>render(bands,lastPage).contentH+24<=pageH;
