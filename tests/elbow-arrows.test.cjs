@@ -43,7 +43,9 @@ function scenarios(){
   assert(plan.count===2&&plan.xs[0]===plan.xs[1],'端点接触は分離・離れた区間は再利用');
   const dense=Array.from({length:50},(_,i)=>[i,120-i]);
   const dp=verifyLanes(dense,28,52);
-  assert(dp.count===50&&dp.spacing>0&&dp.spacing<4,'極端な密集でも座標を分け、中央幅を維持');
+  assert(dp.count===50&&dp.extraWidth===172,'極端な密集で必要な追加幅を算出');
+  const expanded=verifyLanes(dense,28,52+dp.extraWidth);
+  assert(expanded.spacing>=4&&expanded.extraWidth===0,'拡張後は最小4pxの間隔');
   assert(elbowPath(0,10,80,10,null)==='M0,10 L80,10','水平線');
   for(const y of [0,20]){
     const p=points(elbowPath(0,10,80,y,40));
@@ -60,7 +62,7 @@ function scenarios(){
       const a=anchor(l.fromType,l.fromId),b=anchor(l.toType,l.toId);
       const split=links.filter(v=>v.fromId===l.fromId).length>1;
       const merge=links.filter(v=>v.toId===l.toId&&style(v)===style(l)).length>1;
-      const x1=a.x+3,y1=a.y,x2=b.x-3,y2=b.y,sx=x1+(split?12:0),ex=x2-(merge?12:10);
+      const x1=a.x+3,y1=a.y,x2=b.x-3,y2=b.y,sx=x1+(split?12:0),ex=x2-(merge?20:10);
       branches.push({l,a,b,split,merge,x1,y1,x2,y2,sx,ex});
     }
     const turn=branches.filter(b=>b.y1!==b.y2);
@@ -83,14 +85,18 @@ function scenarios(){
       }
       const head=x2+','+y2+' '+(x2-10)+','+(y2-5)+' '+(x2-10)+','+(y2+5);
       assert(layout.svg.includes('<polygon points="'+head+'" fill="'+col+'"/>'),'矢じりは右向き '+l.id);
-      if(merge)assert(layout.svg.includes('<circle cx="'+ex+'" cy="'+y2+'" r="3" fill="'+col+'"/>'),'合流点 '+l.id);
+      if(merge){
+        assert(layout.svg.includes('<circle cx="'+ex+'" cy="'+y2+'" r="3" fill="'+col+'"/>'),'合流点 '+l.id);
+        assert(x2-10-(ex+3)>=7,'合流点と矢じりの間隔7px以上 '+l.id);
+        assert(layout.svg.includes('<path d="M'+ex+','+y2+' L'+(x2-10)+','+y2+'" fill="none" stroke="'+col+'" stroke-width="2"'+dash+'/>'),'合流幹 '+l.id);
+      }
       if(split)assert(layout.svg.includes('<circle cx="'+sx+'" cy="'+y1+'" r="3"'),'分岐点 '+l.id);
       for(const [type,v] of [[l.fromType,a],[l.toType,b]])if(type==='team'){
         const x0=v.edge+v.dir*2,x=v.edge+v.dir*9,t=v.top+5,bt=v.bottom-5;
         assert(layout.svg.includes('<path d="M'+x0+','+t+' L'+x+','+t+' L'+x+','+bt+' L'+x0+','+bt+'"'),'係括弧 '+l.id);
       }
     }
-    assert(actual.every((a,i)=>actual.slice(0,i).every(b=>!overlap(a.interval,b.interval)||!close(a.x,b.x))),'描画した縦区間の重複なし');
+    assert(actual.every((a,i)=>actual.slice(0,i).every(b=>!overlap(a.interval,b.interval)||Math.abs(a.x-b.x)>=4-1e-7)),'描画した縦区間の間隔4px以上');
     return {links,actual};
   }
 
@@ -112,7 +118,8 @@ function scenarios(){
     const a=inspect(e,true);inspect(o,false);
     assert(a.actual.length>=12,'密集サンプルの縦区間 '+gap);
     assert(e.svg===buildSvg('edit').svg&&o.svg===buildSvg('export').svg,'安定したSVG '+gap);
-    assert(e.W===buildSvg('edit').W,'中央幅を自動拡張しない '+gap);
+    assert(state.meta.settings.centerGap===gap&&e.centerGap>=gap&&o.centerGap>=gap,'保存設定を変えず必要幅を確保 '+gap);
+    if(gap===420)assert(e.centerGap===gap&&o.centerGap===gap,'十分な幅なら拡張しない');
   }
   state.meta.settings.centerGap=170;
   const selected=state.links.find(l=>l.id==='elbow_link1');
@@ -140,6 +147,73 @@ function scenarios(){
     state.meta.settings.arrowStyle=style;state.meta.settings.printPaper=paper;
     const pages=makePrintPages();
     assert(pages&&pages.every(p=>!p.svg.includes('data-kind=')&&!p.svg.includes('linkhit')),'比較サンプル印刷 '+style+' '+paper);
+  }
+
+  // PR #28レビュー再現：34業務の逆順1対1、中央幅80px。
+  function densityFixture(n,fan=0){
+    const d=defaultState(),c=mkNode(0,'架空密集部'),r=mkNode(0,'架空密集部'),cs=mkNode(1,'課'),rs=mkNode(1,'課'),a=mkNode(2,'旧係'),b=mkNode(2,'新係');
+    r.originId=c.id;rs.originId=cs.id;c.children=[cs];r.children=[rs];cs.children=[a];rs.children=[b];d.current=[c];d.revised=[r];
+    d.meta.settings.arrowStyle='elbow';d.meta.settings.centerGap=80;
+    const k=(team,i,st='normal')=>{const t=mkTask('業務'+i,st);team.tasks.push(t);return t;};
+    const link=(x,y)=>d.links.push({id:uid('link'),fromType:'task',fromId:x.id,toType:'task',toId:y.id,color:''});
+    if(!fan){
+      for(let i=0;i<n;i++){k(a,i);k(b,n-1-i);}
+      a.tasks.forEach((v,i)=>link(v,b.tasks[n-1-i]));
+    }else{
+      for(let i=0;i<fan;i++)k(a,i);
+      for(let i=0;i<fan+2;i++)k(b,i,'new');
+      const dest=Array.from({length:n},(_,i)=>k(b,i+fan+2));
+      a.tasks.forEach(v=>dest.forEach(w=>link(v,w)));
+    }
+    return d;
+  }
+  setState(densityFixture(34));
+  const denseEdit=buildSvg('edit'),denseOut=buildSvg('export');
+  assert(denseEdit.centerGap===156&&denseOut.centerGap===156&&state.meta.settings.centerGap===80,'34本・80pxの再現：必要な156pxへ拡張');
+  for(const v of [denseEdit,denseOut]){
+    assert(v.elbowSpacing>=4&&v.elbowRequiredGap===v.centerGap,'実効レーン間隔4px以上');
+    inspect(v,v===denseEdit);
+  }
+  // 期待経路を組み立てる補助関数とは独立に、出力SVGの実際の線幅・座標を抽出する。
+  const drawn=[...denseOut.svg.matchAll(/<path d="([^"]+)" fill="none" stroke="([^"]+)" stroke-width="([^"]+)"[^>]*\/>/g)]
+    .filter(m=>m[2]===COL.red&&Number(m[3])===2&&/^M[^L]+ L[^L]+ L[^L]+ L[^L]+$/.test(m[1]))
+    .map(m=>({p:points(m[1]),sw:Number(m[3])}));
+  assert(drawn.length===34&&drawn.every((a,i)=>drawn.slice(0,i).every(b=>Math.abs(a.p[1][0]-b.p[1][0])-(a.sw+b.sw)/2>=2-1e-7)),'出力SVGの34本の線の外縁間隔2px以上');
+  const measured=hits(denseEdit.svg).map(m=>points(m[1])).filter(p=>p.length===4);
+  assert(measured.length===34&&measured.every((p,i)=>measured.slice(0,i).every(q=>Math.abs(p[1][0]-q[1][0])>=4-1e-7)),'実際の34本の当たり判定中心間隔');
+  const normalW=denseOut.W;
+  state.meta.settings.arrowStyle='curve';assert(buildSvg('export').W===normalW-76,'曲線に戻すと拡張を解除');
+  state.meta.settings.arrowStyle='elbow';
+  addNote(state.current[0].children[0].children[0].tasks[0].id);
+  state.meta.settings.includeNotes=true;const withNote=buildSvg('export');
+  assert(withNote.noteIds.length===1&&withNote.elbowSpacing>=4&&withNote.W>normalW,'付箋ありでも密集レーンを確保');
+  inspect(withNote,false);
+  state.meta.settings.includeNotes=false;
+  // 34行の高さがA4の最小帯の上限を超える場合は従来どおり中止する。
+  const printLayout=buildSvg('export',{print:true});
+  assert(printLayout.centerGap===170&&printLayout.elbowSpacing>=4,'34本は通常印刷幅で縦区間を分離');
+  state.meta.settings.printPaper='A4';let reason='';
+  assert(makePrintPages(v=>{reason=v;})===null&&reason==='','A4の最小帯高さ超過は従来の中止を維持');
+  state.meta.settings.printPaper='A3';
+  const large=makePrintPages();assert(large&&large.every(p=>p.centerGap===170&&p.elbowSpacing>=4),'34本のA3ページ生成');
+  for(const p of large)inspect(p,false);
+
+  // 40本の合流・分岐と独立した帯を組み合わせ、ページ間の倍率も確認する。
+  const fan40=densityFixture(10,4);
+  const extra=densityFixture(20);
+  extra.current[0].name=extra.revised[0].name='架空別部';
+  fan40.current.push(...extra.current);fan40.revised.push(...extra.revised);fan40.links.push(...extra.links);
+  setState(fan40);
+  for(const paper of ['A4','A3']){
+    state.meta.settings.printPaper=paper;
+    const pages=makePrintPages();assert(pages&&pages.length>1&&pages.every(p=>p.centerGap===202&&p.W===pages[0].W&&p.H===pages[0].H&&p.elbowSpacing>=4),'40本の分岐・合流は全ページを必要幅だけ拡張 '+paper);
+    for(const page of pages)inspect(page,false);
+  }
+  setState(densityFixture(10,5));
+  assert(buildSvg('export').elbowSpacing>=4,'50本の画面・SVGは間隔確保');
+  for(const paper of ['A4','A3']){
+    state.meta.settings.printPaper=paper;let failure='';
+    assert(makePrintPages(reason=>{failure=reason;})===null&&failure==='elbow','上限を超える印刷は中止 '+paper);
   }
 
   // 大きな帯の分割と参照番号は、矢印の形によらず同じ。
