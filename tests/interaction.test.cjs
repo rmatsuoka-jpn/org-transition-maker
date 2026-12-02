@@ -89,6 +89,7 @@ function scenarios(){
   layout=buildSvg('edit');
   const row=node({relKind:'row',relId:'detail_store'}),other=node({relKind:'row',relId:'detail_send'}),arrow=node({relKind:'arrow',relLinks:'["link_1"]'}),note=node({relKind:'note',relId:'detail_receive'}),org=node({relKind:'org',relId:'team_rb'});
   const a=node({addOwner:'team_a',addForced:'0',addSelected:'0'}),b=node({addOwner:'team_rb',addForced:'0',addSelected:'1'});
+  arrow.querySelectorAll=()=>[];
   const root={querySelectorAll(sel){return sel==='[data-rel-kind]'?[row,other,arrow,note,org]:[a,b];}};
   bindDiagramInteraction(root,layout);
   const hit=node({kind:'task',id:'detail_store'}),target=node({}, {'[data-kind]':hit});
@@ -114,6 +115,47 @@ function scenarios(){
   assert(JSON.stringify(state)===snapshot&&JSON.stringify([undoStack,redoStack,lastSnap])===history&&renders===beforeRender&&buildSvg('export').svg===output,'#6 #8 保存・履歴・再描画・出力に影響なし');
   bindDiagramInteraction({querySelectorAll(){return [];}},buildSvg('preview'));
   assert(diagramInteraction.key===null&&diagramInteraction.buttons.length===0,'#6 #8 再描画で索引初期化・プレビュー操作のみ');
+  // PR #30レビュー回帰：透明な当たり判定が重なる線でも、表示線に近い関係を強調する。
+  const shape=(d,id)=>arrowHoverShape('path',hoverPathPoints(d),[id]);
+  const crossing=[shape('M0,0 L100,40','link_1'),shape('M0,40 L100,0','link_2')];
+  assert(eqSet(nearestArrowLinks(crossing,42,16.8,['link_2']),['link_1']),'#6 交差手前・約6px離れた後描画の線より直下の線を優先');
+  assert(eqSet(nearestArrowLinks(crossing,42,23.2,['link_2']),['link_2']),'#6 交差手前のもう一方の線');
+  assert(eqSet(nearestArrowLinks(crossing,50,20,['link_1']),['link_2']),'#6 交点は描画順');
+  assert(eqSet(nearestArrowLinks(crossing,42,18,['link_2']),['link_1']),'#6 線から外れても最近接を優先');
+  const curves=[shape('M0,0 C50,0 50,40 100,40','link_1'),shape('M0,40 C50,40 50,0 100,0','link_2')];
+  assert(eqSet(nearestArrowLinks(curves,45,16,['link_2']),['link_1']),'#6 曲線の交差付近');
+  assert(eqSet(nearestArrowLinks(curves,55,16,['link_1']),['link_2']),'#6 曲線の交差後');
+  assert(eqSet(nearestArrowLinks(curves,50,20,['link_1']),['link_2']),'#6 曲線の交点');
+  const elbows=[shape('M0,0 L40,0 L40,80 L100,80','link_1'),shape('M0,4 L44,4 L44,84 L100,84','link_2')];
+  assert(eqSet(nearestArrowLinks(elbows,40,42,['link_2']),['link_1'])&&eqSet(nearestArrowLinks(elbows,44,42,['link_1']),['link_2']),'#6 密集折れ線4pxの縦区間');
+  assert(eqSet(nearestArrowLinks(elbows,42,42,['link_1']),['link_2']),'#6 等距離は描画順');
+  const shared=arrowHoverShape('path',[[0,0],[12,0]],['link_1','link_2']);
+  const dot=arrowHoverShape('circle',[[12,0]],['link_1','link_2'],3);
+  const head=arrowHoverShape('polygon',[[100,20],[90,15],[90,25]],['link_1','link_2']);
+  assert(eqSet(nearestArrowLinks([shared,dot,head],5,0,['link_2']),['link_1','link_2']),'#6 共通幹の集合');
+  assert(eqSet(nearestArrowLinks([shared,dot,head],12,1,['link_2']),['link_1','link_2']),'#6 分岐点の集合');
+  assert(eqSet(nearestArrowLinks([shared,dot,head],94,20,['link_2']),['link_1','link_2']),'#6 矢じりの集合');
+  assert(eqSet(nearestArrowLinks(crossing,0,100,['link_2']),['link_2']),'#6 遠い図形は候補外');
+  assert(same(hoverPathPoints('M1e-7,-2.5 L10.25,3e+2'),[[1e-7,-2.5],[10.25,300]]),'#6 座標の小数・指数表記');
+  const primitive=(localName,attrs)=>({localName,getAttribute:k=>attrs[k]});
+  arrow.querySelectorAll=sel=>{assert(sel.includes(':not(.linkhit)')&&sel.includes(':not(.rel-trunk-hit)'),'#6 透明パスを距離判定から除外');return [primitive('path',{d:'M0,0 L100,40'})];};
+  const arrow2=node({relKind:'arrow',relLinks:'["link_2"]'});
+  arrow2.querySelectorAll=()=>[primitive('path',{d:'M0,40 L100,0'})];
+  for(const mode of ['edit','preview'])for(const zoom of [.2,1,2]){
+    const svgRoot={querySelectorAll:sel=>sel==='[data-rel-kind]'?[row,other,arrow,arrow2]:[],getScreenCTM:()=>({inverse:()=>({a:1/zoom,b:0,c:0,d:1/zoom,e:-30/zoom,f:-50/zoom})})};
+    bindDiagramInteraction(svgRoot,buildSvg(mode));
+    const sameHit=node({}, {'[data-rel-links]':arrow2});
+    const move=(x,y)=>listeners['#diagramHost:pointermove']({target:sameHit,clientX:x*zoom+30,clientY:y*zoom+50});
+    const before=renders;
+    listeners['#diagramHost:pointerover']({target:sameHit,clientX:42*zoom+30,clientY:16.8*zoom+50});
+    assert(!arrow.classes.has('rel-dim')&&arrow2.classes.has('rel-dim'),'#6 座標変換・交差の強調 '+mode+' '+zoom);
+    move(42,23.2);
+    assert(arrow.classes.has('rel-dim')&&!arrow2.classes.has('rel-dim'),'#6 同じ透明パス内の移動で強調更新 '+mode+' '+zoom);
+    move(42,16.8);
+    assert(!arrow.classes.has('rel-dim')&&arrow2.classes.has('rel-dim')&&renders===before,'#6 移動で再描画なし '+mode+' '+zoom);
+    leave();
+    assert(!arrow.classes.has('rel-dim')&&!arrow2.classes.has('rel-dim'),'#6 交差から図外で解除 '+mode+' '+zoom);
+  }
   // 追加ボタンの既存クリック処理とリンク作成候補。
   setState(blankState());state.revised.push(mkDeptFull('revised'),mkDeptFull('revised'));
   const ct=state.current[0].children[0].children[0],rt=state.revised[0].children[0].children[0],rt2=state.revised[1].children[0].children[0];
