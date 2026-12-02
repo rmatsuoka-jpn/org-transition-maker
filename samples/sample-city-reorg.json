@@ -1,0 +1,2248 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "title": "【サンプル】サンプル市 令和○年度 組織改正に伴う業務遷移図",
+    "headers": [
+      "部名",
+      "課名",
+      "係名",
+      "業務内容"
+    ],
+    "settings": {
+      "centerGap": 170,
+      "arrowStyle": "curve",
+      "showLegend": true,
+      "onlyChanged": false,
+      "hidden": []
+    }
+  },
+  "current": [
+    {
+      "id": "dept_s0042",
+      "name": "総務部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_s0008",
+          "name": "秘書広報課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0003",
+              "name": "秘書係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0001",
+                  "text": "市長の日程調整",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0002",
+                  "text": "式典・表彰",
+                  "status": "normal"
+                }
+              ]
+            },
+            {
+              "id": "team_s0007",
+              "name": "広報係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0004",
+                  "text": "広報紙の発行",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0005",
+                  "text": "ホームページの運営",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0006",
+                  "text": "報道対応",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0017",
+          "name": "総務課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0013",
+              "name": "総務係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0009",
+                  "text": "文書の収受・発送",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0010",
+                  "text": "庁議の運営",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0011",
+                  "text": "公印の管理",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0012",
+                  "text": "電話交換業務",
+                  "status": "abolished"
+                }
+              ]
+            },
+            {
+              "id": "team_s0016",
+              "name": "統計係",
+              "status": "normal",
+              "prevName": "",
+              "note": "企画財務部へ移管",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0014",
+                  "text": "統計調査の実施",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0015",
+                  "text": "統計書の作成",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0025",
+          "name": "人事課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0020",
+              "name": "人事係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0018",
+                  "text": "職員の任用",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0019",
+                  "text": "人事評価",
+                  "status": "normal"
+                }
+              ]
+            },
+            {
+              "id": "team_s0024",
+              "name": "給与厚生係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0021",
+                  "text": "給与・手当",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0022",
+                  "text": "福利厚生",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0023",
+                  "text": "職員研修",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0032",
+          "name": "法制契約課",
+          "status": "normal",
+          "prevName": "",
+          "note": "法制課・契約課に分割",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0028",
+              "name": "法制係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0026",
+                  "text": "例規の審査",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0027",
+                  "text": "訴訟事務",
+                  "status": "normal"
+                }
+              ]
+            },
+            {
+              "id": "team_s0031",
+              "name": "契約係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0029",
+                  "text": "入札・契約事務",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0030",
+                  "text": "物品の調達",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0036",
+          "name": "管財課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0035",
+              "name": "管財係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0033",
+                  "text": "公有財産の管理",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0034",
+                  "text": "庁舎の維持管理",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0041",
+          "name": "防災危機管理課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0040",
+              "name": "防災係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0037",
+                  "text": "地域防災計画の策定",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0038",
+                  "text": "防災訓練",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0039",
+                  "text": "避難所の運営",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_s0072",
+      "name": "企画財務部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_s0046",
+          "name": "企画調整課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0045",
+              "name": "企画係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0043",
+                  "text": "総合計画の策定",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0044",
+                  "text": "行政改革の推進",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0051",
+          "name": "財政課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0050",
+              "name": "財政係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0047",
+                  "text": "予算編成",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0048",
+                  "text": "決算",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0049",
+                  "text": "市債の管理",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0057",
+          "name": "情報政策課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0056",
+              "name": "情報政策係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0052",
+                  "text": "基幹システムの管理",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0053",
+                  "text": "庁内ネットワークの運用",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0054",
+                  "text": "情報セキュリティ対策",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0055",
+                  "text": "行政手続のオンライン化",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0061",
+          "name": "納税課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0060",
+              "name": "納税係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0058",
+                  "text": "市税の収納",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0059",
+                  "text": "滞納整理",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0065",
+          "name": "市民税課",
+          "status": "normal",
+          "prevName": "",
+          "note": "課税課に統合",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0064",
+              "name": "市民税係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0062",
+                  "text": "個人住民税の賦課",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0063",
+                  "text": "法人市民税の賦課",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0071",
+          "name": "資産税課",
+          "status": "normal",
+          "prevName": "",
+          "note": "課税課に統合",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0067",
+              "name": "土地係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0066",
+                  "text": "土地の評価",
+                  "status": "normal"
+                }
+              ]
+            },
+            {
+              "id": "team_s0070",
+              "name": "家屋係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0068",
+                  "text": "家屋の評価",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0069",
+                  "text": "償却資産の課税",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_s0082",
+      "name": "都市計画部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_s0076",
+          "name": "都市計画課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0075",
+              "name": "計画係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0073",
+                  "text": "都市計画の決定",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0074",
+                  "text": "用途地域の管理",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0081",
+          "name": "交通政策課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0080",
+              "name": "交通政策係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0077",
+                  "text": "公共交通の計画",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0078",
+                  "text": "バス路線の調整",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0079",
+                  "text": "LRT導入の検討",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_s0107",
+      "name": "市民文化部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_s0087",
+          "name": "市民生活安全課",
+          "status": "normal",
+          "prevName": "",
+          "note": "総務部へ移管",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0086",
+              "name": "生活安全係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0083",
+                  "text": "防犯の推進",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0084",
+                  "text": "交通安全の推進",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0085",
+                  "text": "消費生活相談",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0091",
+          "name": "まちづくり協働推進課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0090",
+              "name": "協働推進係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0088",
+                  "text": "自治会の支援",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0089",
+                  "text": "市民活動の支援",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0098",
+          "name": "市民課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0094",
+              "name": "住民記録係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0092",
+                  "text": "住民票の発行",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0093",
+                  "text": "戸籍の届出",
+                  "status": "normal"
+                }
+              ]
+            },
+            {
+              "id": "team_s0097",
+              "name": "窓口サービス係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0095",
+                  "text": "マイナンバーカードの交付",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0096",
+                  "text": "証明書のコンビニ交付",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0102",
+          "name": "文化振興課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0101",
+              "name": "文化振興係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0099",
+                  "text": "文化事業の企画",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0100",
+                  "text": "文化施設の管理",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0106",
+          "name": "歴史資料室",
+          "status": "abolished",
+          "prevName": "",
+          "note": "文化振興課に統合",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0105",
+              "name": "資料係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0103",
+                  "text": "歴史資料の収集",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0104",
+                  "text": "資料の展示",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_s0116",
+      "name": "環境部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_s0111",
+          "name": "環境政策課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0110",
+              "name": "環境政策係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0108",
+                  "text": "環境基本計画の推進",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0109",
+                  "text": "地球温暖化対策",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0115",
+          "name": "クリーン推進課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0114",
+              "name": "収集係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0112",
+                  "text": "ごみの収集",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0113",
+                  "text": "粗大ごみの受付",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_s0135",
+      "name": "福祉部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_s0120",
+          "name": "福祉政策課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0119",
+              "name": "福祉政策係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0117",
+                  "text": "地域福祉計画の推進",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0118",
+                  "text": "民生委員の支援",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0124",
+          "name": "障がい福祉課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0123",
+              "name": "障がい支援係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0121",
+                  "text": "障害者手帳の交付",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0122",
+                  "text": "障害福祉サービスの支給",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0129",
+          "name": "子育て支援課",
+          "status": "normal",
+          "prevName": "",
+          "note": "こどもみらい部へ移管",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0128",
+              "name": "子育て支援係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0125",
+                  "text": "児童手当",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0126",
+                  "text": "保育所の入所",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0127",
+                  "text": "子育て相談",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0134",
+          "name": "高齢者福祉課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0133",
+              "name": "高齢者支援係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0130",
+                  "text": "介護予防の推進",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0131",
+                  "text": "高齢者の見守り",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0132",
+                  "text": "敬老事業",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "revised": [
+    {
+      "id": "dept_s0179",
+      "name": "総務部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "originId": "dept_s0042",
+      "children": [
+        {
+          "id": "sec_s0143",
+          "name": "秘書広報課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0008",
+          "children": [
+            {
+              "id": "team_s0138",
+              "name": "秘書係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0003",
+              "tasks": [
+                {
+                  "id": "task_s0136",
+                  "text": "市長の日程調整",
+                  "status": "normal",
+                  "originId": "task_s0001"
+                },
+                {
+                  "id": "task_s0137",
+                  "text": "式典・表彰",
+                  "status": "normal",
+                  "originId": "task_s0002"
+                }
+              ]
+            },
+            {
+              "id": "team_s0142",
+              "name": "広報係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0007",
+              "tasks": [
+                {
+                  "id": "task_s0139",
+                  "text": "広報紙の発行",
+                  "status": "normal",
+                  "originId": "task_s0004"
+                },
+                {
+                  "id": "task_s0140",
+                  "text": "ホームページの運営",
+                  "status": "normal",
+                  "originId": "task_s0005"
+                },
+                {
+                  "id": "task_s0141",
+                  "text": "報道対応",
+                  "status": "normal",
+                  "originId": "task_s0006"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0148",
+          "name": "総務課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0017",
+          "children": [
+            {
+              "id": "team_s0147",
+              "name": "総務係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0013",
+              "tasks": [
+                {
+                  "id": "task_s0144",
+                  "text": "文書の収受・発送",
+                  "status": "normal",
+                  "originId": "task_s0009"
+                },
+                {
+                  "id": "task_s0145",
+                  "text": "庁議の運営",
+                  "status": "normal",
+                  "originId": "task_s0010"
+                },
+                {
+                  "id": "task_s0146",
+                  "text": "公印の管理",
+                  "status": "normal",
+                  "originId": "task_s0011"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0156",
+          "name": "人事課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0025",
+          "children": [
+            {
+              "id": "team_s0152",
+              "name": "人事係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0020",
+              "tasks": [
+                {
+                  "id": "task_s0149",
+                  "text": "職員の任用",
+                  "status": "normal",
+                  "originId": "task_s0018"
+                },
+                {
+                  "id": "task_s0150",
+                  "text": "人事評価",
+                  "status": "normal",
+                  "originId": "task_s0019"
+                },
+                {
+                  "id": "task_s0151",
+                  "text": "職員研修",
+                  "status": "normal"
+                }
+              ]
+            },
+            {
+              "id": "team_s0155",
+              "name": "給与厚生係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0024",
+              "tasks": [
+                {
+                  "id": "task_s0153",
+                  "text": "給与・手当",
+                  "status": "normal",
+                  "originId": "task_s0021"
+                },
+                {
+                  "id": "task_s0154",
+                  "text": "福利厚生",
+                  "status": "normal",
+                  "originId": "task_s0022"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0160",
+          "name": "法制課",
+          "status": "renamed",
+          "prevName": "法制契約課",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0032",
+          "children": [
+            {
+              "id": "team_s0159",
+              "name": "法制係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0028",
+              "tasks": [
+                {
+                  "id": "task_s0157",
+                  "text": "例規の審査",
+                  "status": "normal",
+                  "originId": "task_s0026"
+                },
+                {
+                  "id": "task_s0158",
+                  "text": "訴訟事務",
+                  "status": "normal",
+                  "originId": "task_s0027"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0164",
+          "name": "契約課",
+          "status": "new",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0163",
+              "name": "契約係",
+              "status": "new",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0161",
+                  "text": "入札・契約事務",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0162",
+                  "text": "物品の調達",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0168",
+          "name": "管財課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0036",
+          "children": [
+            {
+              "id": "team_s0167",
+              "name": "管財係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0035",
+              "tasks": [
+                {
+                  "id": "task_s0165",
+                  "text": "公有財産の管理",
+                  "status": "normal",
+                  "originId": "task_s0033"
+                },
+                {
+                  "id": "task_s0166",
+                  "text": "庁舎の維持管理",
+                  "status": "normal",
+                  "originId": "task_s0034"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0173",
+          "name": "防災危機管理課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0041",
+          "children": [
+            {
+              "id": "team_s0172",
+              "name": "防災係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0040",
+              "tasks": [
+                {
+                  "id": "task_s0169",
+                  "text": "地域防災計画の策定",
+                  "status": "normal",
+                  "originId": "task_s0037"
+                },
+                {
+                  "id": "task_s0170",
+                  "text": "防災訓練",
+                  "status": "normal",
+                  "originId": "task_s0038"
+                },
+                {
+                  "id": "task_s0171",
+                  "text": "避難所の運営",
+                  "status": "normal",
+                  "originId": "task_s0039"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0178",
+          "name": "市民生活安全課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0087",
+          "children": [
+            {
+              "id": "team_s0177",
+              "name": "生活安全係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0174",
+                  "text": "防犯の推進",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0175",
+                  "text": "交通安全の推進",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0176",
+                  "text": "消費生活相談",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_s0212",
+      "name": "企画財務部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "originId": "dept_s0072",
+      "children": [
+        {
+          "id": "sec_s0186",
+          "name": "企画調整課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0046",
+          "children": [
+            {
+              "id": "team_s0182",
+              "name": "企画係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0045",
+              "tasks": [
+                {
+                  "id": "task_s0180",
+                  "text": "総合計画の策定",
+                  "status": "normal",
+                  "originId": "task_s0043"
+                },
+                {
+                  "id": "task_s0181",
+                  "text": "行政改革の推進",
+                  "status": "normal",
+                  "originId": "task_s0044"
+                }
+              ]
+            },
+            {
+              "id": "team_s0185",
+              "name": "統計係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0183",
+                  "text": "統計調査の実施",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0184",
+                  "text": "統計書の作成",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0191",
+          "name": "財政課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0051",
+          "children": [
+            {
+              "id": "team_s0190",
+              "name": "財政係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0050",
+              "tasks": [
+                {
+                  "id": "task_s0187",
+                  "text": "予算編成",
+                  "status": "normal",
+                  "originId": "task_s0047"
+                },
+                {
+                  "id": "task_s0188",
+                  "text": "決算",
+                  "status": "normal",
+                  "originId": "task_s0048"
+                },
+                {
+                  "id": "task_s0189",
+                  "text": "市債の管理",
+                  "status": "normal",
+                  "originId": "task_s0049"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0196",
+          "name": "情報政策課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0057",
+          "children": [
+            {
+              "id": "team_s0195",
+              "name": "情報政策係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0056",
+              "tasks": [
+                {
+                  "id": "task_s0192",
+                  "text": "基幹システムの管理",
+                  "status": "normal",
+                  "originId": "task_s0052"
+                },
+                {
+                  "id": "task_s0193",
+                  "text": "庁内ネットワークの運用",
+                  "status": "normal",
+                  "originId": "task_s0053"
+                },
+                {
+                  "id": "task_s0194",
+                  "text": "情報セキュリティ対策",
+                  "status": "normal",
+                  "originId": "task_s0054"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0200",
+          "name": "DX推進室",
+          "status": "new",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0199",
+              "name": "DX推進係",
+              "status": "new",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0197",
+                  "text": "行政手続のオンライン化",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0198",
+                  "text": "AI・データ活用の推進",
+                  "status": "new"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0204",
+          "name": "納税課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0061",
+          "children": [
+            {
+              "id": "team_s0203",
+              "name": "納税係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0060",
+              "tasks": [
+                {
+                  "id": "task_s0201",
+                  "text": "市税の収納",
+                  "status": "normal",
+                  "originId": "task_s0058"
+                },
+                {
+                  "id": "task_s0202",
+                  "text": "滞納整理",
+                  "status": "normal",
+                  "originId": "task_s0059"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0211",
+          "name": "課税課",
+          "status": "new",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0207",
+              "name": "市民税係",
+              "status": "new",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0205",
+                  "text": "個人住民税の賦課",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0206",
+                  "text": "法人市民税の賦課",
+                  "status": "normal"
+                }
+              ]
+            },
+            {
+              "id": "team_s0210",
+              "name": "資産税係",
+              "status": "new",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0208",
+                  "text": "土地・家屋の評価",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0209",
+                  "text": "償却資産の課税",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_s0222",
+      "name": "都市みらい部",
+      "status": "renamed",
+      "prevName": "都市計画部",
+      "note": "",
+      "skip": false,
+      "originId": "dept_s0082",
+      "children": [
+        {
+          "id": "sec_s0216",
+          "name": "都市計画課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0076",
+          "children": [
+            {
+              "id": "team_s0215",
+              "name": "計画係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0075",
+              "tasks": [
+                {
+                  "id": "task_s0213",
+                  "text": "都市計画の決定",
+                  "status": "normal",
+                  "originId": "task_s0073"
+                },
+                {
+                  "id": "task_s0214",
+                  "text": "用途地域の管理",
+                  "status": "normal",
+                  "originId": "task_s0074"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0221",
+          "name": "交通・LRT推進室",
+          "status": "renamed",
+          "prevName": "交通政策課",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0081",
+          "children": [
+            {
+              "id": "team_s0220",
+              "name": "交通政策係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0080",
+              "tasks": [
+                {
+                  "id": "task_s0217",
+                  "text": "公共交通の計画",
+                  "status": "normal",
+                  "originId": "task_s0077"
+                },
+                {
+                  "id": "task_s0218",
+                  "text": "バス路線の調整",
+                  "status": "normal",
+                  "originId": "task_s0078"
+                },
+                {
+                  "id": "task_s0219",
+                  "text": "LRT導入の推進",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_s0239",
+      "name": "市民文化部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "originId": "dept_s0107",
+      "children": [
+        {
+          "id": "sec_s0226",
+          "name": "まちづくり協働推進課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0091",
+          "children": [
+            {
+              "id": "team_s0225",
+              "name": "協働推進係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0090",
+              "tasks": [
+                {
+                  "id": "task_s0223",
+                  "text": "自治会の支援",
+                  "status": "normal",
+                  "originId": "task_s0088"
+                },
+                {
+                  "id": "task_s0224",
+                  "text": "市民活動の支援",
+                  "status": "normal",
+                  "originId": "task_s0089"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0233",
+          "name": "市民課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0098",
+          "children": [
+            {
+              "id": "team_s0229",
+              "name": "住民記録係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0094",
+              "tasks": [
+                {
+                  "id": "task_s0227",
+                  "text": "住民票の発行",
+                  "status": "normal",
+                  "originId": "task_s0092"
+                },
+                {
+                  "id": "task_s0228",
+                  "text": "戸籍の届出",
+                  "status": "normal",
+                  "originId": "task_s0093"
+                }
+              ]
+            },
+            {
+              "id": "team_s0232",
+              "name": "窓口サービス係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0097",
+              "tasks": [
+                {
+                  "id": "task_s0230",
+                  "text": "マイナンバーカードの交付",
+                  "status": "normal",
+                  "originId": "task_s0095"
+                },
+                {
+                  "id": "task_s0231",
+                  "text": "証明書のコンビニ交付",
+                  "status": "normal",
+                  "originId": "task_s0096"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0238",
+          "name": "文化振興課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0102",
+          "children": [
+            {
+              "id": "team_s0237",
+              "name": "文化振興係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0101",
+              "tasks": [
+                {
+                  "id": "task_s0234",
+                  "text": "文化事業の企画",
+                  "status": "normal",
+                  "originId": "task_s0099"
+                },
+                {
+                  "id": "task_s0235",
+                  "text": "文化施設の管理",
+                  "status": "normal",
+                  "originId": "task_s0100"
+                },
+                {
+                  "id": "task_s0236",
+                  "text": "歴史資料の収集・展示",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_s0248",
+      "name": "環境部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "originId": "dept_s0116",
+      "children": [
+        {
+          "id": "sec_s0243",
+          "name": "環境政策課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0111",
+          "children": [
+            {
+              "id": "team_s0242",
+              "name": "環境政策係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0110",
+              "tasks": [
+                {
+                  "id": "task_s0240",
+                  "text": "環境基本計画の推進",
+                  "status": "normal",
+                  "originId": "task_s0108"
+                },
+                {
+                  "id": "task_s0241",
+                  "text": "地球温暖化対策",
+                  "status": "normal",
+                  "originId": "task_s0109"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0247",
+          "name": "クリーン推進課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0115",
+          "children": [
+            {
+              "id": "team_s0246",
+              "name": "収集係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0114",
+              "tasks": [
+                {
+                  "id": "task_s0244",
+                  "text": "ごみの収集",
+                  "status": "normal",
+                  "originId": "task_s0112"
+                },
+                {
+                  "id": "task_s0245",
+                  "text": "粗大ごみの受付",
+                  "status": "normal",
+                  "originId": "task_s0113"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_s0262",
+      "name": "福祉部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "originId": "dept_s0135",
+      "children": [
+        {
+          "id": "sec_s0252",
+          "name": "福祉政策課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0120",
+          "children": [
+            {
+              "id": "team_s0251",
+              "name": "福祉政策係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0119",
+              "tasks": [
+                {
+                  "id": "task_s0249",
+                  "text": "地域福祉計画の推進",
+                  "status": "normal",
+                  "originId": "task_s0117"
+                },
+                {
+                  "id": "task_s0250",
+                  "text": "民生委員の支援",
+                  "status": "normal",
+                  "originId": "task_s0118"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0256",
+          "name": "障がい福祉課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0124",
+          "children": [
+            {
+              "id": "team_s0255",
+              "name": "障がい支援係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0123",
+              "tasks": [
+                {
+                  "id": "task_s0253",
+                  "text": "障害者手帳の交付",
+                  "status": "normal",
+                  "originId": "task_s0121"
+                },
+                {
+                  "id": "task_s0254",
+                  "text": "障害福祉サービスの支給",
+                  "status": "normal",
+                  "originId": "task_s0122"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0261",
+          "name": "高齢者支援課",
+          "status": "renamed",
+          "prevName": "高齢者福祉課",
+          "note": "",
+          "skip": false,
+          "originId": "sec_s0134",
+          "children": [
+            {
+              "id": "team_s0260",
+              "name": "高齢者支援係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "originId": "team_s0133",
+              "tasks": [
+                {
+                  "id": "task_s0257",
+                  "text": "介護予防の推進",
+                  "status": "normal",
+                  "originId": "task_s0130"
+                },
+                {
+                  "id": "task_s0258",
+                  "text": "高齢者の見守り",
+                  "status": "normal",
+                  "originId": "task_s0131"
+                },
+                {
+                  "id": "task_s0259",
+                  "text": "敬老事業",
+                  "status": "normal",
+                  "originId": "task_s0132"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dept_s0271",
+      "name": "こどもみらい部",
+      "status": "new",
+      "prevName": "",
+      "note": "",
+      "skip": false,
+      "children": [
+        {
+          "id": "sec_s0266",
+          "name": "こども政策課",
+          "status": "new",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0265",
+              "name": "子育て支援係",
+              "status": "new",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0263",
+                  "text": "児童手当",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0264",
+                  "text": "保育所の入所",
+                  "status": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec_s0270",
+          "name": "こども相談課",
+          "status": "new",
+          "prevName": "",
+          "note": "",
+          "skip": false,
+          "children": [
+            {
+              "id": "team_s0269",
+              "name": "相談係",
+              "status": "new",
+              "prevName": "",
+              "note": "",
+              "skip": false,
+              "tasks": [
+                {
+                  "id": "task_s0267",
+                  "text": "こどもの総合相談",
+                  "status": "normal"
+                },
+                {
+                  "id": "task_s0268",
+                  "text": "ヤングケアラーの支援",
+                  "status": "new"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": "link_s0272",
+      "fromType": "task",
+      "fromId": "task_s0023",
+      "toType": "task",
+      "toId": "task_s0151",
+      "color": ""
+    },
+    {
+      "id": "link_s0273",
+      "fromType": "task",
+      "fromId": "task_s0029",
+      "toType": "task",
+      "toId": "task_s0161",
+      "color": ""
+    },
+    {
+      "id": "link_s0274",
+      "fromType": "task",
+      "fromId": "task_s0030",
+      "toType": "task",
+      "toId": "task_s0162",
+      "color": ""
+    },
+    {
+      "id": "link_s0275",
+      "fromType": "team",
+      "fromId": "team_s0086",
+      "toType": "team",
+      "toId": "team_s0177",
+      "color": ""
+    },
+    {
+      "id": "link_s0276",
+      "fromType": "team",
+      "fromId": "team_s0016",
+      "toType": "team",
+      "toId": "team_s0185",
+      "color": ""
+    },
+    {
+      "id": "link_s0277",
+      "fromType": "task",
+      "fromId": "task_s0055",
+      "toType": "task",
+      "toId": "task_s0197",
+      "color": ""
+    },
+    {
+      "id": "link_s0278",
+      "fromType": "task",
+      "fromId": "task_s0062",
+      "toType": "task",
+      "toId": "task_s0205",
+      "color": ""
+    },
+    {
+      "id": "link_s0279",
+      "fromType": "task",
+      "fromId": "task_s0063",
+      "toType": "task",
+      "toId": "task_s0206",
+      "color": ""
+    },
+    {
+      "id": "link_s0280",
+      "fromType": "task",
+      "fromId": "task_s0066",
+      "toType": "task",
+      "toId": "task_s0208",
+      "color": ""
+    },
+    {
+      "id": "link_s0281",
+      "fromType": "task",
+      "fromId": "task_s0068",
+      "toType": "task",
+      "toId": "task_s0208",
+      "color": ""
+    },
+    {
+      "id": "link_s0282",
+      "fromType": "task",
+      "fromId": "task_s0069",
+      "toType": "task",
+      "toId": "task_s0209",
+      "color": ""
+    },
+    {
+      "id": "link_s0283",
+      "fromType": "task",
+      "fromId": "task_s0079",
+      "toType": "task",
+      "toId": "task_s0219",
+      "color": ""
+    },
+    {
+      "id": "link_s0284",
+      "fromType": "task",
+      "fromId": "task_s0103",
+      "toType": "task",
+      "toId": "task_s0236",
+      "color": ""
+    },
+    {
+      "id": "link_s0285",
+      "fromType": "task",
+      "fromId": "task_s0104",
+      "toType": "task",
+      "toId": "task_s0236",
+      "color": ""
+    },
+    {
+      "id": "link_s0286",
+      "fromType": "task",
+      "fromId": "task_s0125",
+      "toType": "task",
+      "toId": "task_s0263",
+      "color": ""
+    },
+    {
+      "id": "link_s0287",
+      "fromType": "task",
+      "fromId": "task_s0126",
+      "toType": "task",
+      "toId": "task_s0264",
+      "color": ""
+    },
+    {
+      "id": "link_s0288",
+      "fromType": "task",
+      "fromId": "task_s0127",
+      "toType": "task",
+      "toId": "task_s0267",
+      "color": ""
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+# AGENTS.md — 開発を担当するAI・人向けの説明書
+
+このリポジトリで作業を始める前に、必ずこのファイルを読んでください。
+Codex、Claude Code など、どのツールから作業する場合も共通のルールです。
+
+## このプロジェクトについて
+
+組織改正・統廃合に伴う「現行 → 改正後」の業務移行を、1枚の遷移図にまとめるブラウザアプリです。
+主な利用者は自治体職員で、LGWANなどインターネットに接続できない端末で使われます。
+
+- アプリ本体：`org-transition-maker.html`（HTML・CSS・JavaScriptを1ファイルに格納）
+- 利用者向けの説明：`README.md`
+- デザインの基本ルール：`docs/DESIGN_GUIDE.md`
+- 確認用のチェックリスト：`docs/TESTING.md`
+- リリースの手順：`docs/RELEASE.md`
+- イシューの運用ルール：`docs/ISSUE_RULES.md`
+
+## 最重要ルール：閉域環境で動くこと・外部ライブラリに依存しないこと
+
+このアプリは、LGWANなど**インターネットに接続できない閉域環境**で使われます。次のルールは、どの改修でも例外なく守ってください。
+
+- **外部ライブラリに依存しない。** CDNからの読み込み、npmパッケージ、外部のJavaScript・CSSライブラリを使わない。必要な処理は、HTMLファイルの中に自分で書く。
+- **外部に通信しない。** 外部のAPI、アクセス解析、Webフォント（Google Fonts等）、外部URLの画像・アイコンを使わない。`fetch` や `XMLHttpRequest` で外部に接続しない。
+- **ネットワークを切断した状態で、すべての機能が動く。** 確認は `docs/TESTING.md` のE1で行う。
+- HTML冒頭のContent Security Policy（`default-src 'none'`、`connect-src 'none'` など）を緩めない。これは、外部通信をブラウザ側でも禁止するための安全装置である。
+- 外部ライブラリを使わないと実現が難しい機能（ZIPの作成など）は、自前で実装するか、機能の範囲を見直す。迷った場合は、実装の前にイシューで相談する。
+
+## 必ず守る前提
+
+1. **単一のHTMLファイルを維持する。** ファイルを分割しない。ビルド工程（npm、バンドラ等）を持ち込まない。
+2. **閉域環境で動くこと**（上の「最重要ルール」）。フォントは端末にインストール済みのものを使う。
+3. **図は純粋なSVGで描画する。** `buildSvg(mode)` の `mode === 'edit'` のときだけ編集用の表示（ボタン・選択枠・警告枠）を出し、**出力（PNG／SVG／画像コピー／印刷）には含めない。**
+4. **以前に保存したJSONを読み込めるようにする。** データ形式を変えるときは `SCHEMA_VERSION` を1つ上げ、`normalize()` で古い形式を新しい形式に変換する。
+5. **実在の組織データをコミットしない。** サンプルは `samples/` の架空データだけを使う。
+6. **見た目は `docs/DESIGN_GUIDE.md` に従う。** 色・文字の大きさ・余白を、その場の判断で増やさない。
+7. 画面の文言・コメント・ドキュメントは日本語で書く。
+
+## コードの地図（`org-transition-maker.html` の `<script>` 内）
+
+| 区分 | 主な関数・定数 | 内容 |
+|---|---|---|
+| 定数 | `APP_VERSION`、`SCHEMA_VERSION`、`COL`（色）、`LY`（寸法）、`ADD_H`、`FONT` | 版番号、データ形式の版、デザインの値 |
+| データモデル | `mkNode()`、`mkTask()`、`defaultState()`、`sampleState()`、`buildIndex()`、`walkTasks()`、`pathOf()` | 部・課・係（`children`）、業務（`tasks`）。`originId` は「現行のどれをコピーしたか」 |
+| リンクの判定 | `linkScope()`（部内／他部）、`linkColor()`、`deriveDecor()` | ハイライトは保存せず、リンクから毎回計算する |
+| チェック | `runChecks()`（引き継ぎ漏れ／出所不明）、`changedDepts()`、`visibleDepts()` | |
+| 状態・履歴 | `ui`、`setState()`、`commit()`、`undo()`、`redo()`、`persist()`、`normalize()` | `commit()` が履歴・自動保存・再描画をまとめて行う |
+| 描画 | `buildSvg()`、`layoutSide()`（内部に `place()`、`drawOrgBox()`、`drawTaskBox()`）、`renderDiagram()` | 矢印の合流・分岐は `buildSvg()` の「遷移矢印」のブロック |
+| パネル | `renderPanel()`、`panelHome()`、`panelNode()`、`panelTask()`、`panelLink()`、`panelMulti()`、`taskEditor()` | 右側の編集パネル |
+| 編集操作 | `moveIn()`、`addChild()`、`addSibling()`、`deleteNode()`、`removeTasks()`、`copyToRevised()` | |
+| 移す・つなぐ | `startLink()`、`startAddFrom()`、`performLink()`、`performMulti()`、`cleanupLeftovers()`、`selectTask()` | 複数選択（Ctrl／Shift）と統合を含む |
+| 右クリック | `openCtx()`、`ctxForTask()`、`ctxForNode()`、`ctxForLink()`、`ctxForMulti()` | |
+| 取り込み | `parseImport()`、`buildFromRows()`、`autoMatchRevised()`、`normText()`、`AI_PROMPT` | テキスト・Excelの取り込みと自動の対応づけ |
+| 出力 | `toPngBlob()`、`exportPng()`、`copyPng()`、`exportSvg()`、`exportCsv()`、`doPrint()`、`saveJson()` | |
+
+## 作業の進め方
+
+1. **1つのイシューにつき、1つのブランチ・1つのプルリクエスト**で対応する。
+   - ブランチ名：`feat/番号-短い説明`（不具合は `fix/`、文書は `docs/`）
+   - 例：`feat/20-row-alignment`
+2. 作業の前に、イシューの「完了の条件」と「実装のヒント」を読む。
+3. 実装したら、`docs/TESTING.md` のチェックリストで確認する（`samples/sample-city-reorg.json` を使う）。
+4. 操作が変わる場合は、アプリ内の操作ガイド（`panelHome()` の `guideSec`）と `README.md` も更新する。
+5. プルリクエストの本文に、変更内容・確認した項目・`Closes #番号` を書く。
+6. **`main` に直接コミットしない。マージはリポジトリの管理者（R.Matsu）が判断する。**
+
+## 実装の順番（2026-12-02 決定）
+
+図の組み立てと保存データの形式に関わる改修が続くため、**並行して進めず、次の順に1件ずつ**行う。
+
+1. #20 左右の対応する組織を同じ行に揃える（部・課・係で単位を切り替え、印刷のページ分け）
+2. #22 業務に「詳細」を持たせ、詳細ごとに移す（詳細を隠すと親の業務にまとめ、「一部」を表示）
+3. #21 付箋（メモ）を貼る（出力に含めるかは全部／なしの2択）
+4. #23 矢印の形に「折れ線」を追加する（曲線／折れ線／直線）
+5. その後、#19（ロードマップ）の第1段階から順に進める
+
+各回で、保存データの形式が変わる場合は `SCHEMA_VERSION` を上げ、`normalize()` で古いデータを変換する。
