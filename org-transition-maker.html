@@ -1152,7 +1152,7 @@ function buildSvgLayout(mode, options = {}){
   // 異なる区分の共通幹は中立色。各枝の色・線種は個別に維持する。
   const trunkStyle=group=>new Set(group.map(styleKey)).size===1
     ? {col:group[0].col,dash:linkScope(group[0].l,I)==='outer'?' stroke-dasharray="6 4"':''}
-    : {col:COL.gray,dash:''};
+    : {col:COL.gray,dash:group.every(o=>linkScope(o.l,I)==='outer')?' stroke-dasharray="6 4"':''};
   // 折れ線の分岐幹は12px、合流幹は20px（半径3pxの丸と10pxの矢じりの間に7px）。
   const splitGap=elbow?ELBOW_SPLIT_GAP:Math.max(22,G*0.26);
   const mergeGap=elbow?ELBOW_MERGE_GAP:splitGap;
@@ -1267,7 +1267,7 @@ function buildSvgLayout(mode, options = {}){
     const parts=[];
     const item=(key,draw,label)=>{
       if(!used.has(key))return;
-      const w=32, width=w+12+textW(label,11)+16;
+      const w=key==='renamed'?56:32, width=w+12+textW(label,11)+16;
       if(lx+width>totalW-margin-12){lx=margin+12;cy+=24;}
       draw(lx,cy);parts.push(txt(lx+w+6,cy-9,18,label,{fs:11}));lx+=width;
     };
@@ -2932,7 +2932,9 @@ function transitionRows(){
     if(a&&isRow(a)&&b?.kind==='node'&&kind!=='継続'){target[3]=rowParent(a).text;target[4]=a.kind==='detail'?a.task.text:'';}
     rows.push([...fields(a),kind,...target,note]);
   };
-  const kindOf=l=>linkScope(l,I)==='inner'?'部内異動':'他部移管';
+  const incoming=new Map();
+  for(const l of state.links){if(l.fromType==='team'||l.toType==='team')continue;if(!incoming.has(l.toId))incoming.set(l.toId,new Set());incoming.get(l.toId).add(l.fromId);}
+  const kindOf=l=>incoming.get(l.toId)?.size>1?'統合':linkScope(l,I)==='inner'?'部内異動':'他部移管';
   const targets=(a,b)=>{
     if(b.kind==='detail')return [b];
     if(b.kind==='task'){
@@ -3071,9 +3073,14 @@ function makePrintPagesAtGap(centerGap){
   } while (grew);
 
   // 上位組織の箱はページごとに再描画されるが、同じ付箋は最初のページにだけ出す。
+  const used=new Set(), probeRemaining=new Set(full.noteIds);
+  pages.forEach(bands=>{
+    const p=buildSvg('export',{print:true,centerGap,bands,lastPage:false,printRefRows,printRefs,noteSides:full.noteSides,noteWidths:full.noteWidths,noteIds:[...probeRemaining]});
+    p.legendUsed.forEach(key=>used.add(key));p.noteIds.forEach(id=>probeRemaining.delete(id));
+  });
   const remaining=new Set(full.noteIds);
   return pages.map((bands,i)=>{
-    const p=buildSvg('export',{print:true,centerGap,bands,lastPage:i===pages.length-1,pageNo:i+1,pageCount:pages.length,pageH,printRefRows,printRefs,legendUsed:full.legendUsed,noteSides:full.noteSides,noteWidths:full.noteWidths,noteIds:[...remaining]});
+    const p=buildSvg('export',{print:true,centerGap,bands,lastPage:i===pages.length-1,pageNo:i+1,pageCount:pages.length,pageH,printRefRows,printRefs,legendUsed:used,noteSides:full.noteSides,noteWidths:full.noteWidths,noteIds:[...remaining]});
     p.noteIds.forEach(id=>remaining.delete(id));return p;
   });
 }
