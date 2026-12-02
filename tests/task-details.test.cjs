@@ -113,6 +113,65 @@ buildFromRows(parsed.rows,it.current);
 buildFromRows(parseImport('部,課,係,業務,詳細,状態\nA部,資料課,管理係,文書管理,受付,\n,,,照会対応,,\nB部,移管課,新係,文書管理,保存,\n,,,,電子署名,新設').rows,it.revised);
 setState(it);const matched=autoMatchRevised();
 assert(matched.cont===2&&matched.moved===1&&clean(),'詳細の自動対応・新設廃止判定');
+// PR #26 レビューの回帰テスト
+{
+  const m=make(),c=m.add('current','A部','課','元係'),a=m.add('revised','A部','課','元係'),b=m.add('revised','B部','課','先係');
+  const p=mkTask('文書管理');p.details=[mkDetail('受付')];c.tasks.push(p);a.tasks.push(cloneTask(p,true));
+  const q=mkTask('文書管理');const fresh=mkDetail('受付','new');q.details=[fresh];b.tasks.push(q);
+  setState(m.d);performLink({type:'team',id:c.id},'team',b.id);
+  assert(clean()&&fresh.status==='new'&&q.details.length===2&&q.details[1].status==='normal','係移管：同名新設を保持して通常詳細を追加');
+  assert(!a.tasks.length&&state.links.length===1,'係移管：成功した詳細のコピーだけ削除');
+  assert(transitionRows().some(r=>r[4]==='受付'&&r[5]==='他部移管'&&r[10]==='受付')&&transitionRows().filter(r=>r[5]==='新設').length===1,'係移管：CSVが新設と移管を区別');
+  undo();assert(clean()&&buildIndex().get(a.id).node.tasks.length===1,'係移管のUndoで元のコピー復元');
+}
+{
+  const m=make(),c=m.add('current','A部','課','元係'),a=m.add('revised','A部','課','元係'),b=m.add('revised','B部','課','先係');
+  const p=mkTask('文書管理');p.details=[mkDetail('受付')];c.tasks.push(p);a.tasks.push(cloneTask(p,true));
+  const q=mkTask('文書管理');q.details=[mkDetail('受付'),mkDetail('受付')];b.tasks.push(q);
+  setState(m.d);const before=JSON.stringify(state);let msg='';const oldToast=toast;toast=s=>msg=s;
+  performLink({type:'team',id:c.id},'team',b.id);toast=oldToast;
+  assert(JSON.stringify(state)===before&&msg.includes('個別'),'曖昧な係移管：保存データと元のコピーを変更せず中止');
+}
+{
+  const m=make(),c=m.add('current','A部','課','元係'),a=m.add('revised','A部','課','元係'),b=m.add('revised','B部','課','先係'),bc=m.add('current','B部','課','先係');
+  const p=mkTask('文書管理');p.details=[mkDetail('受付'),mkDetail('保存')];c.tasks.push(p);a.tasks.push(cloneTask(p,true));
+  const plain=mkTask('文書管理');bc.tasks.push(plain);const cp=cloneTask(plain,true);b.tasks.push(cp);
+  setState(m.d);performLink({type:'detail',id:p.details[0].id},'team',b.id);
+  assert(clean()&&b.tasks.length===2&&!cp.details.length&&cp.originId===plain.id,'同名の単独業務とその継続関係を維持');
+  performLink({type:'detail',id:p.details[1].id},'team',b.id);
+  assert(clean()&&b.tasks.length===2&&b.tasks[1].details.length===2,'詳細用の親を再利用し重複作成しない');
+  assert(transitionRows().some(r=>r[3]==='文書管理'&&!r[4]&&r[5]==='継続'),'既存の単独業務のCSV継続行を維持');
+}
+{
+  const m=make(),c=m.add('current','A部','課','元係'),a=m.add('revised','A部','課','元係'),b=m.add('revised','B部','課','先係');
+  const p=mkTask('文書管理');p.details=[mkDetail('受付')];c.tasks.push(p);
+  const cp=cloneTask(p,true);cp.details.push(mkDetail('独自詳細','new'));a.tasks.push(cp);
+  const q=mkTask('文書管理');b.tasks.push(q);
+  setState(m.d);const before=JSON.stringify(state);performLink({type:'team',id:c.id},'team',b.id);
+  assert(JSON.stringify(state)===before,'係移管：単独業務を暗黙に親へ変えない');
+  performLink({type:'detail',id:p.details[0].id},'team',b.id);
+  const chk=runChecks();
+  assert(!chk.leaks.length&&chk.orphans.length===1&&chk.orphans[0]===q.id&&a.tasks.length===1&&cp.details.length===1&&cp.details[0].text==='独自詳細','移動元コピーの独自詳細と既存の未対応警告を保持');
+}
+{
+  const head='部,課,係,業務,詳細,状態\n',parentRow='総務部,総務課,総務係,文書管理,,',detailRows=['総務部,総務課,総務係,文書管理,受付,','総務部,総務課,総務係,文書管理,発送,'];
+  for(const list of [[parentRow,...detailRows],[...detailRows,parentRow],[detailRows[0],parentRow,detailRows[1]]]){
+    const parsed=parseImport(head+list.join('\n')),s=defaultState();
+    const count=buildFromRows(parsed.rows,s.current),tasks=s.current[0].children[0].children[0].tasks;
+    assert(count===1&&tasks.length===1&&tasks[0].details.length===2&&!parsed.warns.length&&summarize(parsed.rows).includes('業務 1件'),'CSVの親行順序とプレビューの一致');
+  }
+}
+{
+  setState(normalize(fixture));state.meta.settings.showDetails=false;
+  for(const style of ['curve','straight']){
+    state.meta.settings.arrowStyle=style;
+    const built=buildSvg('export'),a=built.anchors.task.task_split,x=a.x+3,y=a.y;
+    const trunk=built.svg.match(new RegExp('<path d="M'+x+','+y+' L([0-9.]+),'+y+'" fill="none" stroke="'+COL.gray+'" stroke-width="2"/>'));
+    assert(trunk&&built.svg.includes('<circle cx="'+trunk[1]+'" cy="'+y+'" r="3" fill="'+COL.gray+'"/>'),'混在分岐の共通幹と分岐点 '+style);
+    const branches=built.svg.match(new RegExp('<path d="M'+trunk[1]+','+y+'[^"]*"[^>]*>','g'))||[];
+    assert(branches.some(s=>s.includes('stroke="'+COL.red+'"')&&!s.includes('stroke-dasharray'))&&branches.some(s=>s.includes('stroke="'+COL.blue+'"')&&s.includes('stroke-dasharray="6 4"')),'混在分岐の各枝の色と線種 '+style);
+  }
+}
 const many=make(),source=mkTask('共通移管');source.details=[mkDetail('移管元')];
 const targets=[];
 for(let n=0;n<8;n++){

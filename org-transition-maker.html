@@ -993,7 +993,11 @@ function buildSvg(mode, options = {}){
   const items = displayLinks(I).map(l => ({ l, a: anchorOf(l.fromType, l.fromId), b: anchorOf(l.toType, l.toId), col: linkColor(l, I) })).filter(o => o.a && o.b);
   const groupBy = keyFn => { const m = new Map(); items.forEach(o => { const k = keyFn(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }); return m; };
   const styleKey=o=>o.col+'|'+linkScope(o.l,I);
-  const merges = groupBy(o => `${o.l.toId}|${styleKey(o)}`), splits = groupBy(o => `${o.l.fromId}|${styleKey(o)}`);
+  const merges = groupBy(o => `${o.l.toId}|${styleKey(o)}`), splits = groupBy(o => o.l.fromId);
+  // 異なる区分の共通幹は中立色。各枝の色・線種は個別に維持する。
+  const trunkStyle=group=>new Set(group.map(styleKey)).size===1
+    ? {col:group[0].col,dash:linkScope(group[0].l,I)==='outer'?' stroke-dasharray="6 4"':''}
+    : {col:COL.gray,dash:''};
   const gapX = Math.max(22, G * 0.26);
   const seg = (x1, y1, x2, y2) => {
     if (!curve) return `M${x1},${y1} L${x2},${y2}`;
@@ -1018,14 +1022,15 @@ function buildSvg(mode, options = {}){
     const sw = sel ? 3.5 : 2;
     const dash=linkScope(l,I)==='outer'?' stroke-dasharray="6 4"':'';
     const isMerge = merges.get(`${l.toId}|${styleKey(o)}`).length > 1;
-    const isSplit = splits.get(`${l.fromId}|${styleKey(o)}`).length > 1;
+    const splitGroup=splits.get(l.fromId),isSplit=splitGroup.length>1;
     const x1 = a.x + 3, y1 = a.y, x2 = b.x - 3, y2 = b.y;
     // 始点
     let sx = x1, sy = y1;
     if (isSplit){
       sx = x1 + gapX; sy = y1;
-      const k = 's' + l.fromId + styleKey(o);
-      if (!trunkDone.has(k)){ trunkDone.add(k); arrows.push(`<path d="M${x1},${y1} L${sx},${sy}" fill="none" stroke="${col}" stroke-width="2"${dash}/>`, `<circle cx="${sx}" cy="${sy}" r="3" fill="${col}"/>`); }
+      const k = 's' + l.fromId;
+      const trunk=trunkStyle(splitGroup);
+      if (!trunkDone.has(k)){ trunkDone.add(k); arrows.push(`<path d="M${x1},${y1} L${sx},${sy}" fill="none" stroke="${trunk.col}" stroke-width="2"${trunk.dash}/>`, `<circle cx="${sx}" cy="${sy}" r="3" fill="${trunk.col}"/>`); }
     }
     // 終点
     let ex = x2, ey = y2, ang = 0;
@@ -1042,7 +1047,10 @@ function buildSvg(mode, options = {}){
       arrows.push(arrowHead(x2, y2, ang, col));
     }
     arrows.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw}"${dash}/>`);
-    if (l.fromType !== 'team') arrows.push(`<circle cx="${x1}" cy="${y1}" r="2.8" fill="${col}"/>`);
+    if (l.fromType !== 'team'){
+      const k='start'+l.fromId;
+      if(!trunkDone.has(k)){trunkDone.add(k);arrows.push(`<circle cx="${x1}" cy="${y1}" r="2.8" fill="${trunkStyle(splitGroup).col}"/>`);}
+    }
     else bracket(a, col);
     if (l.toType === 'team') bracket(b, col);
     if (editing) arrows.push(`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="16" data-kind="link" data-id="${esc(l.id)}"/>`);
@@ -1854,7 +1862,10 @@ function cleanupLeftovers(srcTaskIds, keepIds){
   for(const id of srcTaskIds){const x=I.get(id);if(x?.kind==='task')detailsOf(x.task).forEach(v=>src.add(v.id));}
   for(const id of keepIds){const x=I.get(id);if(x?.kind==='task')detailsOf(x.task).forEach(v=>keep.add(v.id));}
   const left=[];
-  walkAllRows('revised',k=>{if(k.originId&&src.has(k.originId)&&!keep.has(k.id))left.push(k);});
+  walkAllRows('revised',k=>{
+    // 独立した詳細や明示的な移管リンクを持つ既存行を巻き込まない。
+    if(k.originId&&src.has(k.originId)&&!keep.has(k.id)&&!detailsOf(k).length&&!linksOf(k.id).length)left.push(k);
+  });
   const top=left.filter(k=>{const x=I.get(k.id);return x.kind!=='detail'||!left.includes(x.parentTask);});
   if(!top.length)return;
   const names=top.slice(0,6).map(k=>'・'+k.text+'（'+pathOf(I.get(k.id))+'）').join('\n');
@@ -1871,9 +1882,10 @@ function addTransition(src,toType,toId){
   state.links.push({id:uid('link'),fromType:rowType(src),fromId:src.task.id,toType,toId,color:''});
   return true;
 }
-// 係へ移す詳細は、移行先に同名の親業務が1件あればそこへ、なければ親を作る。
+// 係へ移す詳細は、詳細を持つ同名の通常業務が一意なら再利用し、それ以外は親を作る。
 function detailDestination(s,t){
-  const matches=t.node.tasks.filter(k=>normText(k.text)===normText(s.parentTask.text));
+  const matches=t.node.tasks.filter(k=>normText(k.text)===normText(s.parentTask.text)&&detailsOf(k).length&&k.status!=='new');
+  // 詳細なし業務は独立した事務。暗黙に親へ変換しない。
   if(matches.length===1)return matches[0];
   const k=mkTask(s.parentTask.text);t.node.tasks.push(k);return k;
 }
@@ -1941,15 +1953,43 @@ function performLink(src,toType,toId){
   }
   if(t.level!==2)return;
   if(state.links.some(l=>l.fromId===src.id&&l.toId===toId)){toast('同じリンクがすでにあります');return;}
-  state.links.push({id:uid('link'),fromType:'team',fromId:src.id,toType:'team',toId,color:''});
+  // 包括リンクは名前で一意に対応できる場合だけ作る。計画段階では保存データを変更しない。
+  const plan=[],moved=[],keep=[];
+  const ambiguous=()=>toast('同名の業務・詳細の対応が曖昧です。係ごとの移管は行わず、業務・詳細を個別につないでください',5000);
   for(const k of s.node.tasks.filter(canMove)){
-    const existing=t.node.tasks.find(v=>normText(v.text)===normText(k.text));
-    if(!existing)t.node.tasks.push(cloneTask(k));
-    else for(const v of detailsOf(k).filter(v=>v.status!=='abolished')){
-      if(!detailsOf(existing).some(d=>normText(d.text)===normText(v.text)))existing.details.push(mkDetail(v.text));
+    const name=normText(k.text),matches=[...t.node.tasks,...plan.filter(p=>p.insert).map(p=>p.target)].filter(v=>normText(v.text)===name);
+    const existing=matches[0],details=detailsOf(k);
+    if(details.length){
+      if(s.node.tasks.filter(v=>normText(v.text)===name).length!==1||matches.length>1||
+        (existing&&(!detailsOf(existing).length||existing.status==='new')))return ambiguous();
+      const live=details.filter(v=>v.status!=='abolished');
+      if(new Set(live.map(v=>normText(v.text))).size!==live.length)return ambiguous();
+      const target=existing||mkTask(k.text),add=[];
+      for(const v of live){
+        // 新設は独立した事務として維持し、同名でも通常の移管先を別に作る。
+        const found=detailsOf(target).filter(d=>d.status!=='new'&&normText(d.text)===normText(v.text));
+        if(found.length>1)return ambiguous();
+        const dst=found[0]||mkDetail(v.text);
+        if(!found.length)add.push(dst);
+        moved.push(v.id);keep.push(dst.id);
+      }
+      plan.push({target,insert:!existing,add});
+    }else{
+      // 単独業務を詳細の親に置き換えない。
+      if(matches.some(v=>detailsOf(v).length))return ambiguous();
+      const target=existing||cloneTask(k);
+      plan.push({target,insert:!existing,add:[]});
+      moved.push(k.id);keep.push(target.id);
     }
   }
-  cleanupLeftovers(s.node.tasks.map(k=>k.id),t.node.tasks.map(k=>k.id));
+  for(const {target,insert,add} of plan){
+    if(insert)t.node.tasks.push(target);
+    target.details.push(...add);
+  }
+  state.links.push({id:uid('link'),fromType:'team',fromId:src.id,toType:'team',toId,color:''});
+  // 同じ係にある継続・新設詳細なども、削除確認の対象から除外する。
+  const destIds=t.node.tasks.flatMap(k=>[k.id,...detailsOf(k).map(v=>v.id)]);
+  cleanupLeftovers(moved,[...keep,...destIds]);
   commit();toast('係ごと移管しました');
 }
 function performMulti(ids,toType,toId){return moveRows(ids,toType,toId);}
@@ -2244,6 +2284,7 @@ function parseImport(text){
   });
   return {rows,warns};
 }
+const importParentKey=r=>JSON.stringify([r.dept,r.sec,r.team,r.task]);
 function buildFromRows(rows,base){
   const find=(arr,name,lv)=>{
     let n=arr.find(x=>name?(!x.skip&&x.name===name):(lv>0&&x.skip));
@@ -2251,33 +2292,34 @@ function buildFromRows(rows,base){
     return n;
   };
   let tasks=0;
-  const parents=new Map();
+  const parents=new Map(),withDetails=new Set(rows.filter(r=>r.detail).map(importParentKey));
   rows.forEach(r=>{
     const D=find(base,r.dept,0),S=find(D.children,r.sec,1),T=find(S.children,r.team,2);
     if(!r.task)return;
-    const key=JSON.stringify([T.id,r.task]),st=r.isNew?'new':r.abolished?'abolished':'normal';
-    if(r.detail){
+    const key=importParentKey(r),st=r.isNew?'new':r.abolished?'abolished':'normal';
+    if(withDetails.has(key)){
       let k=parents.get(key);
       if(!k){
-        const found=T.tasks.filter(v=>v.text===r.task);
+        const found=T.tasks.filter(v=>v.text===r.task&&detailsOf(v).length);
         if(found.length===1)k=found[0];
         else{k=mkTask(r.task);T.tasks.push(k);tasks++;}
         parents.set(key,k);
       }
-      k.details.push(mkDetail(r.detail,st));
+      if(r.detail)k.details.push(mkDetail(r.detail,st));
+      else k.status=st;
     }else{
-      const k=mkTask(r.task,st);T.tasks.push(k);parents.set(key,k);tasks++;
+      T.tasks.push(mkTask(r.task,st));tasks++;
     }
   });
   return tasks;
 }
 function summarize(rows){
-  const d=new Set(),sc=new Set(),t=new Set(),parents=new Set();let n=0,details=0;
+  const d=new Set(),sc=new Set(),t=new Set(),parents=new Set(),withDetails=new Set(rows.filter(r=>r.detail).map(importParentKey));let n=0,details=0;
   rows.forEach(r=>{
     d.add(r.dept);sc.add(JSON.stringify([r.dept,r.sec]));t.add(JSON.stringify([r.dept,r.sec,r.team]));
     if(!r.task)return;
-    const key=JSON.stringify([r.dept,r.sec,r.team,r.task]);
-    if(!r.detail||!parents.has(key))n++;
+    const key=importParentKey(r);
+    if(!withDetails.has(key)||!parents.has(key))n++;
     if(r.detail)details++;
     parents.add(key);
   });
