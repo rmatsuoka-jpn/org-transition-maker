@@ -1,0 +1,165 @@
+// #6・#8 重点関数テスト（DOM・文字幅・イベントを模擬。実ブラウザ確認とは別）
+const fs=require('node:fs');
+const path=require('node:path');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+function scenarios(){
+  let renders=0;
+  renderDiagram=()=>{renders++;};renderToolbar=()=>{};renderPanel=()=>{};toast=()=>{};
+  const report=[],assert=(cond,msg)=>{if(!cond)throw Error(msg);report.push(msg);};
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const eqSet=(a,b)=>same([...a||[]].sort(),[...b].sort());
+  const cleanSvg=s=>!/(data-rel-|data-add-|data-kind=|data-id=|linkhit|context-add|rel-shared|rel-dim|add-visible)/.test(s);
+  const groups=s=>[...s.matchAll(/<g class="context-add([^"]*)" data-add-owner="([^"]+)" data-add-forced="([^"]+)" data-add-selected="([^"]+)">([\s\S]*?)<\/g>/g)].map(m=>({visible:m[1].includes('add-visible'),id:m[2],forced:m[3]==='1',selected:m[4]==='1',content:m[5]}));
+  const rects=s=>[...s.matchAll(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"[^>]*data-kind="([^"]+)" data-id="([^"]+)"[^>]*>/g)].map(m=>({x:+m[1],y:+m[2],w:+m[3],h:+m[4],kind:m[5],id:m[6],tag:m[0]}));
+  const paths=s=>[...s.matchAll(/<path d="([^"]+)" fill="none" stroke="([^"]+)" stroke-width="([^"]+)"[^>]*\/>/g)].map(m=>m[0]);
+  const compare=(e,p,o,label)=>{
+    assert(same(e.anchors,p.anchors)&&same(e.anchors,o.anchors),'#8 箱・行・端点座標 '+label);
+    assert(same(e.bandBounds,p.bandBounds)&&same(e.bandBounds,o.bandBounds),'#8 帯座標 '+label);
+    assert(same(e.notePositions,p.notePositions)&&same(e.notePositions,o.notePositions),'#8 付箋座標 '+label);
+    assert(e.W===p.W&&p.W===o.W&&e.centerGap===o.centerGap,'#8 横幅・折れ線幅 '+label);
+    assert(same(paths(e.svg),paths(o.svg))&&same(paths(p.svg),paths(o.svg)),'#8 矢印の形・色・線種 '+label);
+    assert(!groups(e.svg).some(b=>b.visible)&&groups(e.svg).length===Object.keys(e.anchors.box).length,'#8 初期状態の追加ボタン '+label);
+    assert(!p.svg.includes('context-add')&&!p.svg.includes('addDept')&&p.svg.includes('data-rel-kind')&&cleanSvg(o.svg),'#6 #8 プレビューと出力の分離 '+label);
+    const rr=rects(e.svg),I=buildIndex();
+    for(const b of groups(e.svg)){
+      const team=e.anchors.box[b.id],buttons=rects(b.content);
+      const rows=rr.filter(v=>v.kind==='task'&&I.get(v.id)?.team.id===b.id);
+      assert(buttons.length>0&&buttons.every(v=>v.y>=Math.max(...rows.map(v=>v.y+v.h),team.top)&&v.y+v.h<=team.bottom+8&&v.x>=Math.min(team.edge,team.edge-team.dir*LY.colW[3])&&v.x+v.w<=Math.max(team.edge,team.edge-team.dir*LY.colW[3])),'#8 業務行・中央領域を覆わない '+b.id);
+      const other=rr.filter(v=>v.kind==='taskbox'&&v.id!==b.id&&!v.tag.includes('hitpad'));
+      assert(buttons.every(v=>other.every(a=>v.x+v.w<=a.x||a.x+a.w<=v.x||v.y+v.h<=a.y||a.y+a.h<=v.y)),'#8 隣の箱を覆わない '+b.id);
+    }
+  };
+  for(const [name,data] of Object.entries(fixtures)){
+    for(const style of ['curve','elbow','straight'])for(const level of [0,1,2])for(const show of [true,false]){
+      setState(normalize(data));Object.assign(state.meta.settings,{arrowStyle:style,alignLevel:level,showDetails:show,includeNotes:true});
+      const e=buildSvg('edit'),p=buildSvg('preview'),o=buildSvg('export');
+      compare(e,p,o,name+' '+style+' '+level+' '+show);
+      const index=buildConnectionIndex(buildIndex(),e.interactionLinks,e.anchors);
+      assert(e.interactionLinks.every(l=>index.byLink.has(l.id)),'#6 表示端点の索引 '+name+' '+style+' '+level+' '+show);
+    }
+  }
+  setState(normalize(fixtures.detail));
+  function focus(layout,id){const index=buildConnectionIndex(buildIndex(),layout.interactionLinks,layout.anchors);return connectionFocus(index,index.byTarget.get(id));}
+  for(const style of ['curve','elbow','straight']){
+    state.meta.settings.arrowStyle=style;
+    state.links[0].color='#2E7D32';
+    const e=buildSvg('edit'),p=buildSvg('preview');
+    for(const layout of [e,p]){
+      let f=focus(layout,'detail_store');
+      assert(eqSet(f.links,['link_1'])&&eqSet(f.rows,['detail_store','detail_rstore','task_doc','task_rbdoc']),'#6 個別詳細・親行、連鎖なし '+style);
+      assert(f.orgs.has('team_a')&&f.orgs.has('team_rb')&&f.orgs.has('dept_a')&&!f.rows.has('detail_send'),'#6 所属組織・他詳細 '+style);
+      assert(eqSet(focus(layout,'detail_rstore').links,['link_1']),'#6 改正後詳細 '+style);
+      assert(eqSet(focus(layout,'task_doc').links,['link_1','link_2']),'#6 親業務 '+style);
+      assert(eqSet(focus(layout,'detail_rmerged').links,['link_5','link_6']),'#6 合流先 '+style);
+      assert(eqSet(focus(layout,'detail_contact').links,['link_7','link_8']),'#6 分岐元 '+style);
+      assert(eqSet(focus(layout,'team_a').links,state.links.map(v=>v.id)),'#6 係の業務・詳細 '+style);
+      assert(!focus(layout,'task_plain').links.size&&!focus(layout,'detail_receive').links.size,'#6 継続・リンクなし '+style);
+      assert(relationIsFocused(f,'arrow',null,['link_1'])&&!relationIsFocused(f,'arrow',null,['link_2'])&&relationIsFocused(f,'note','task_doc',[]),'#6 矢印・付箋の強調判定 '+style);
+      const shared=[...layout.svg.matchAll(/<g class="rel-shared" data-rel-kind="arrow" data-rel-links="([^"]+)">/g)].map(m=>JSON.parse(m[1].replaceAll('&quot;','"')));
+      assert(shared.some(a=>eqSet(a,['link_5','link_6']))&&shared.some(a=>eqSet(a,['link_7','link_8'])),'#6 共通幹・分岐点の関係 '+style);
+      const i=buildConnectionIndex(buildIndex(),layout.interactionLinks,layout.anchors);
+      f=connectionFocus(i,['link_5']);
+      assert(relationIsFocused(f,'arrow',null,['link_5','link_6'])&&!relationIsFocused(f,'arrow',null,['link_6'])&&!f.rows.has('detail_catalog'),'#6 個別枝と共通幹 '+style);
+      assert(eqSet(connectionFocus(i,['link_7','link_8']).rows,['detail_contact','task_split','detail_rcontact1','task_rsplit1','detail_rcontact2','task_rsplit2']),'#6 共通幹の両端 '+style);
+      assert(layout.svg.includes('stroke="#2E7D32"'),'#6 手動色を維持 '+style);
+    }
+  }
+  state.meta.settings.showDetails=false;
+  let layout=buildSvg('preview');
+  assert(layout.interactionLinks.length===5&&layout.interactionLinks.find(l=>l.id==='link_1').members.length===2,'#6 集約した表示リンク');
+  assert(eqSet(focus(layout,'task_doc').links,['link_1'])&&eqSet(focus(layout,'task_rbdoc').rows,['task_doc','task_rbdoc']),'#6 非表示時は親端点だけ');
+  state.meta.settings.hidden=['dept_rb'];layout=buildSvg('preview');
+  assert(!focus(layout,'task_doc').links.size&&!layout.interactionLinks.some(l=>l.toId==='task_rbdoc'),'#6 隠れた端点を復活させない');
+  state.meta.settings.hidden=[];state.meta.settings.collapseUnchanged=true;state.meta.settings.omitUnchangedTasks=true;state.meta.settings.onlyChanged=true;
+  layout=buildSvg('preview');
+  assert(!layout.anchors.task.task_keep&&!focus(layout,'task_keep').links.size,'#6 折りたたみ・省略');
+  setState(normalize(fixtures.elbow));
+  layout=buildSvg('edit');
+  assert(eqSet(focus(layout,'elbow_cw').links,['elbow_team'])&&eqSet(focus(layout,'elbow_cwt').rows,['elbow_cwt','elbow_rwt']),'#6 包括リンクは両係の業務を維持');
+  assert(eqSet(focus(layout,'elbow_r1').links,['elbow_link1']),'#6 密集した1対1の相手');
+  const bracket=layout.svg.match(/<g class="rel-shared" data-rel-kind="arrow" data-rel-links="\[&quot;elbow_team&quot;\]">(<path[^>]+>)/);
+  assert(!!bracket,'#6 係括弧の関係');
+  // クラス・イベント委譲の模擬。ブラウザの当たり判定そのものは別途確認する。
+  const node=(dataset={},ancestors={})=>{
+    const classes=new Set();let changes=0;
+    const o={dataset,classes,get changes(){return changes;},classList:{toggle(c,on){changes++;if(on)classes.add(c);else classes.delete(c);}},closest(sel){return ancestors[sel]||null;}};
+    return o;
+  };
+  setState(normalize(fixtures.sticky));ui.mode='edit';state.meta.settings.includeNotes=true;
+  layout=buildSvg('edit');
+  const row=node({relKind:'row',relId:'detail_store'}),other=node({relKind:'row',relId:'detail_send'}),arrow=node({relKind:'arrow',relLinks:'["link_1"]'}),note=node({relKind:'note',relId:'detail_receive'}),org=node({relKind:'org',relId:'team_rb'});
+  const a=node({addOwner:'team_a',addForced:'0',addSelected:'0'}),b=node({addOwner:'team_rb',addForced:'0',addSelected:'1'});
+  const root={querySelectorAll(sel){return sel==='[data-rel-kind]'?[row,other,arrow,note,org]:[a,b];}};
+  bindDiagramInteraction(root,layout);
+  const hit=node({kind:'task',id:'detail_store'}),target=node({}, {'[data-kind]':hit});
+  const over=t=>listeners['#diagramHost:pointerover']({target:t});
+  const leave=()=>listeners['#diagramHost:pointerleave']({});
+  const snapshot=JSON.stringify(state),history=JSON.stringify([undoStack,redoStack,lastSnap]),beforeRender=renders,output=buildSvg('export').svg;
+  over(target);
+  assert(!row.classes.has('rel-dim')&&other.classes.has('rel-dim')&&!arrow.classes.has('rel-dim')&&note.classes.has('rel-dim')&&!org.classes.has('rel-dim'),'#6 DOMクラスの付け外し');
+  assert(a.classes.has('add-visible')&&b.classes.has('add-visible'),'#8 ホバーと別の選択箱の追加ボタン');
+  const changes=other.changes;over(node({}, {'[data-kind]':hit}));
+  assert(other.changes===changes,'#6 同じ行内の移動でクラス再更新なし');
+  over(node({}, {'[data-kind]':node({kind:'addTask',id:'team_a'}),'[data-add-owner]':a}));
+  assert(a.classes.has('add-visible')&&b.classes.has('add-visible'),'#8 ボタンへ移動しても表示維持');
+  over(node({}, {'[data-rel-links]':arrow}));
+  assert(!a.classes.has('add-visible')&&b.classes.has('add-visible')&&other.classes.has('rel-dim'),'#6 #8 矢印操作とボタンの独立');
+  over(node());
+  assert(!other.classes.has('rel-dim')&&!a.classes.has('add-visible')&&b.classes.has('add-visible'),'#6 #8 空白で解除・選択は維持');
+  over(target);leave();
+  assert(!other.classes.has('rel-dim')&&!a.classes.has('add-visible'),'#6 #8 図外で解除');
+  over(target);ui.linkMode=true;over(target);
+  assert(!other.classes.has('rel-dim')&&!a.classes.has('add-visible')&&!b.classes.has('add-visible'),'#6 #8 リンク作成を優先');
+  ui.linkMode=false;over(target);
+  assert(JSON.stringify(state)===snapshot&&JSON.stringify([undoStack,redoStack,lastSnap])===history&&renders===beforeRender&&buildSvg('export').svg===output,'#6 #8 保存・履歴・再描画・出力に影響なし');
+  bindDiagramInteraction({querySelectorAll(){return [];}},buildSvg('preview'));
+  assert(diagramInteraction.key===null&&diagramInteraction.buttons.length===0,'#6 #8 再描画で索引初期化・プレビュー操作のみ');
+  // 追加ボタンの既存クリック処理とリンク作成候補。
+  setState(blankState());state.revised.push(mkDeptFull('revised'),mkDeptFull('revised'));
+  const ct=state.current[0].children[0].children[0],rt=state.revised[0].children[0].children[0],rt2=state.revised[1].children[0].children[0];
+  ui.mode='edit';ui.selected={kind:'node',id:ct.id};layout=buildSvg('edit');
+  assert(groups(layout.svg).filter(b=>b.visible).map(b=>b.id).join()===ct.id,'#8 選択箱だけ初期表示');
+  assert(same(layout.anchors,buildSvg('export').anchors),'#8 空の係も同じ座標');
+  const click=(kind,id,opts={})=>listeners['#canvasWrap:click']({target:node({}, {'[data-kind]':node({kind,id})}),...opts});
+  const len=ct.tasks.length;click('addTask',ct.id);
+  assert(ct.tasks.length===len+1&&ct.tasks.at(-1).status==='normal'&&ui.selected.id===ct.id,'#8 現行の追加');
+  click('addNew',rt.id);
+  assert(rt.tasks.length===1&&rt.tasks[0].status==='new','#8 改正後の新設');
+  click('addFrom',rt.id);
+  assert(ui.linkMode&&ui.pendingTarget.id===rt.id,'#8 現行から移すを開始');
+  click('task',ct.tasks[0].id);
+  assert(!ui.linkMode&&state.links.some(l=>l.fromId===ct.tasks[0].id),'#8 現行から移す操作を完了');
+  startLink({type:'task',id:ct.tasks[1].id});layout=buildSvg('edit');
+  assert(eqSet(groups(layout.svg).filter(b=>b.forced&&b.visible).map(b=>b.id),[rt.id,rt2.id])&&layout.svg.includes('↓ この係へ移す'),'#8 移管先すべて表示');
+  assert(same(layout.anchors,buildSvg('export').anchors),'#8 リンク作成中も座標不変');
+  click('moveHere',rt2.id);
+  assert(state.links.some(l=>l.fromId===ct.tasks[1].id)&&rt2.tasks.length===1,'#8 移すボタンのクリック');
+  exitLinkMode();click('task',ct.tasks[0].id);click('task',ct.tasks[1].id,{ctrlKey:true});
+  assert(ui.multi.length===2,'#6 #8 Ctrl複数選択を維持');
+  let menu;openCtx=(x,y,title,items)=>{menu=items;};
+  listeners['#canvasWrap:contextmenu']({target:node({}, {'[data-kind]':node({kind:'link',id:state.links[0].id})}),preventDefault(){}});
+  assert(menu?.some(v=>v?.label==='リンクを解除'),'#6 #8 枝の右クリックを維持');
+  startLink({type:'task',id:ct.tasks[0].id});undo();
+  assert(!ui.linkMode&&!ui.linkSource,'#6 #8 Undoで一時状態解除');
+  redo();startAddFrom(rt.id);setState(blankState());
+  assert(!ui.linkMode&&!ui.pendingTarget&&!ui.selected,'#6 #8 新規・JSON読み込みで一時状態解除');
+  for(const paper of ['A4','A3']){
+    setState(normalize(fixtures.sticky));state.meta.settings.includeNotes=true;state.meta.settings.printPaper=paper;
+    const pages=makePrintPages();assert(pages?.length&&pages.every(p=>cleanSvg(p.svg)),'#6 #8 印刷SVGに一時属性なし '+paper);
+  }
+  return report;
+}
+function execute(html,fixtures){
+  const listeners={};
+  const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(t){const fs=Number(this.font.match(/[\d.]+(?=px)/)?.[0]||12.5);return {width:[...String(t)].reduce((w,c)=>w+fs*(c.charCodeAt(0)>255?1:0.6),0)};}};}};
+  const doc={querySelector(sel){if(sel==='#diagramHost'||sel==='#canvasWrap')return {...stub,addEventListener(name,fn){listeners[sel+':'+name]=fn;}};return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(){},body:stub};
+  const cache=new Map(),storage={getItem(k){return cache.get(k)??null;},setItem(k,v){cache.set(k,v);},removeItem(k){cache.delete(k);}};
+  const script=html.split('<script>')[1].split('</script>')[0];new Function(script);
+  const code=script.split('/* ---------- 起動 ---------- */')[0];
+  const run=new Function('document','location','localStorage','window','confirm','fixtures','listeners','CSS',code+'\nreturn ('+scenarios.toString()+')();');
+  return run(doc,{pathname:'/test'},storage,{addEventListener(){}},()=>true,fixtures,listeners,{escape:s=>String(s)});
+}
+const fixtures=Object.fromEntries(Object.entries({city:'city-reorg',detail:'task-details',sticky:'sticky-notes',elbow:'elbow-arrows'}).map(([k,v])=>[k,JSON.parse(read('samples/sample-'+v+'.json'))]));
+const results=execute(read('org-transition-maker.html'),fixtures);
+for(const result of results)console.log('OK '+result);
+console.log(results.length+'項目成功');
