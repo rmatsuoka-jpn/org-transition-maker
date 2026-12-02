@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: イシューの運用ルール
+    url: https://github.com/rmatsuoka-jpn/org-transition-maker/blob/main/docs/ISSUE_RULES.md
+    about: タイトルの付け方、ラベル、対応の流れはこちら
