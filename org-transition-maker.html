@@ -90,6 +90,8 @@
   #diagram text{pointer-events:none;user-select:none}
   #diagram *:not([data-kind]){pointer-events:none}
   #diagram [data-kind]{cursor:pointer}
+  #diagram rect[data-kind=note]:hover{stroke:#2F6FEB;stroke-width:2}
+  .note-list-item{max-width:100%;overflow:hidden;text-overflow:ellipsis}
   body.linking #diagram [data-kind]{cursor:crosshair}
   #diagram .hitrow:hover{fill:rgba(47,111,235,.10)}
   #diagram rect[data-kind=node]:not(.hitpad):hover,#diagram rect[data-kind=taskbox]:not(.hitpad):hover,
@@ -668,24 +670,24 @@ let undoStack = [], redoStack = [], lastSnap = '';
 let dirty = false;
 const ui = { mode: 'edit', selected: null, multi: [], anchor: null, linkMode: false, linkSource: null, pendingTarget: null, zoom: 1, focusTask: null, cursor: { leak: -1, orphan: -1 }, autosave: true };
 
-function cleanNoteText(v){return typeof v==='string'?v.replace(/\r\n?/g,'\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,''):'';}
+function cleanNoteText(v){return typeof v==='string'?v.replace(/\r\n?/g,'\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu,''):'';}
 function pruneNotes(s=state){const I=buildIndex(s);s.notes=(s.notes||[]).filter(n=>I.has(n.targetId));}
 function addNote(targetId){
   if(!buildIndex().has(targetId))return;
   const note={id:uid('note'),targetId,text:'',color:'yellow'};
   state.notes.push(note);ui.selected={kind:'note',id:note.id};ui.multi=[];ui.anchor=null;ui.focusField='text';setPanelOpen(true);commit();return note;
 }
-function updateNote(id,patch){
+function updateNote(id,patch,opts={}){
   const n=state.notes.find(v=>v.id===id);if(!n)return;
   if(typeof patch.text==='string')n.text=cleanNoteText(patch.text);
   if(Object.hasOwn(NOTE_COLORS,patch.color))n.color=patch.color;
-  commit();
+  commit(opts);
 }
 function deleteNote(id){
   state.notes=state.notes.filter(n=>n.id!==id);if(ui.selected?.kind==='note'&&ui.selected.id===id)ui.selected=null;commit();
 }
 function noteLabel(info){
-  return sideName(info.side)+' / '+pathOf(info)+(isRow(info)?' / '+(info.task.text||'（未入力）'):'');
+  return sideName(info.side)+' / '+pathOf(info)+(isRow(info)?' / '+(info.task.text||'（未入力）'):info.node.skip?' / '+info.node.name+'（線のみ）':'');
 }
 function setState(s, { resetHistory = true } = {}){
   state = s; pruneNotes(); ui.selected = null; ui.multi = []; ui.linkSource = null;
@@ -700,7 +702,7 @@ function commit(opts = {}){
     undoStack.push(lastSnap); if (undoStack.length > 50) undoStack.shift();
     redoStack = []; lastSnap = now; dirty = true; persist();
   }
-  renderDiagram(); renderToolbar();
+  if(opts.diagram!==false)renderDiagram(); renderToolbar();
   if (opts.panel !== false) renderPanel();
 }
 function undo(){
@@ -954,9 +956,9 @@ function printReferences(linkPages){
   return groups;
 }
 
-function layoutNotes(ctx,I,enabled,options,totalW,margin){
+function layoutNotes(ctx,I,enabled,options,totalW,margin,bandBounds){
   const noteW=options.print?112:176, gap=16, pad=8, fs=11, lh=16;
-  const result={sides:[],ids:[],leaders:[],boxes:[],bottom:0,left:0,right:0,positions:{}};
+  const result={sides:[],ids:[],leaders:[],boxes:[],bottom:0,left:0,right:0,positions:Object.create(null)};
   if(!enabled)return result;
   const allowed=options.noteIds?new Set(options.noteIds):null;
   const groups={current:[],revised:[]};
@@ -965,7 +967,7 @@ function layoutNotes(ctx,I,enabled,options,totalW,margin){
     const info=I.get(n.targetId);if(!info)continue;
     const projected=info.kind==='detail'&&!state.meta.settings.showDetails;
     const a=ctx.noteAnchors[projected?info.parentTask.id:n.targetId];if(!a)continue;
-    const content=(projected?'詳細：'+info.task.text+'\n':'')+(n.text||'（メモ未入力）');
+    const content=cleanNoteText((projected?'詳細：'+info.task.text+'\n':'')+(n.text||'（メモ未入力）'));
     // 禁則処理で1文字分はみ出す場合も、内側の余白で吸収する。
     const lines=wrap(content,fs,noteW-pad*2-fs,false);
     groups[info.side].push({n,a,lines});
@@ -983,8 +985,13 @@ function layoutNotes(ctx,I,enabled,options,totalW,margin){
       const height=lines.length*lh+pad*2, y=Math.max(nextY,a.y-8);
       const edge=left?x+noteW:x, bend=left?margin-gap/2:totalW-margin+gap/2;
       const endY=y+Math.min(height/2,16);
-      result.leaders.push(`<polyline points="${a.x},${a.y} ${bend},${a.y} ${bend},${endY} ${edge},${endY}" fill="none" stroke="${color.stroke}" stroke-width="1.2" stroke-dasharray="3 3"/>`);
-      result.boxes.push(`<g${dataAttr(ctx.editing?{kind:'note',id:n.id}:null)}>`,rectS(x,y,noteW,height,{fill:color.fill,stroke:color.stroke,sw:1}),...lines.map((line,i)=>txt(x+pad,y+pad+i*lh,lh,line,{fs,fill:color.text})), '</g>');
+      // 内側の箱・業務は、列間と帯の上余白を通って外周へ接続する。箱や文字を横切らない。
+      const band=bandBounds.find(b=>a.y>=b.top&&a.y<b.bottom);
+      const lane=a.x+(left?-8:8), routeY=band?band.top+4:a.y;
+      const outermost=left?a.x===margin:a.x===totalW-margin;
+      const points=outermost?`${a.x},${a.y} ${bend},${a.y}`:`${a.x},${a.y} ${lane},${a.y} ${lane},${routeY} ${bend},${routeY}`;
+      result.leaders.push(`<polyline points="${points} ${bend},${endY} ${edge},${endY}" fill="none" stroke="${color.stroke}" stroke-width="1.2" stroke-dasharray="3 3"/>`);
+      result.boxes.push('<g>',rectS(x,y,noteW,height,{fill:color.fill,stroke:color.stroke,sw:1,data:ctx.editing?{kind:'note',id:n.id}:null}),...lines.map((line,i)=>txt(x+pad,y+pad+i*lh,lh,line,{fs,fill:color.text})), '</g>');
       if(ctx.editing&&ui.selected?.kind==='note'&&ui.selected.id===n.id)result.boxes.push(rectS(x-2,y-2,noteW+4,height+4,{fill:'none',stroke:COL.sel,sw:2}));
       result.ids.push(n.id);result.positions[n.id]={x,y,height,targetX:a.x,targetY:a.y};result.bottom=Math.max(result.bottom,y+height);nextY=y+height+8;
     }
@@ -1136,7 +1143,7 @@ function buildSvg(mode, options = {}){
   }
 
 
-  const notes=layoutNotes(ctx,I,editing||state.meta.settings.includeNotes,options,totalW,margin);
+  const notes=layoutNotes(ctx,I,editing||state.meta.settings.includeNotes,options,totalW,margin,bandBounds);
   bottom=Math.max(bottom,notes.bottom+8);
   // 凡例
   const legend = [];
@@ -1556,18 +1563,21 @@ function revealNote(id){
   const el=document.querySelector(`#diagram [data-id="${CSS.escape(id)}"]`);
   if(el)el.scrollIntoView({block:'center',inline:'center',behavior:'smooth'});
 }
+function noteListLabel(n){return (NOTE_COLORS[n.color]||NOTE_COLORS.yellow).label+'：'+(n.text.replace(/\s+/g,' ').slice(0,24)||'（未入力）');}
 function panelNotes(){
   const I=buildIndex();
   return h('details',{class:'g',open:ui.selected?.kind==='note'||undefined},
     h('summary',null,`付箋の一覧（${state.notes.length}件）`),
     h('div',{class:'gbody'},state.notes.length?state.notes.map(n=>{
       const x=I.get(n.targetId);if(!x)return null;
-      return h('div',{class:'field'},btn((NOTE_COLORS[n.color]||NOTE_COLORS.yellow).label+'：'+(n.text.replace(/\s+/g,' ').slice(0,24)||'（未入力）'),()=>revealNote(n.id)),h('div',null,noteLabel(x)));
+      return h('div',{class:'field'},h('button',{class:'btn small note-list-item','data-note-list-id':n.id,onclick:()=>revealNote(n.id)},noteListLabel(n)),h('div',null,noteLabel(x)));
     }):'対象を右クリックして付箋を追加できます。'));
 }
 function panelNote(n){
   const info=buildIndex().get(n.targetId);
-  const ta=h('textarea',{rows:5,value:n.text,'data-field':'text',onchange:e=>updateNote(n.id,{text:e.target.value})});
+  const ta=h('textarea',{rows:5,value:n.text,'data-field':'text',
+    oninput:e=>{n.text=cleanNoteText(e.target.value);renderDiagram();},
+    onchange:e=>{updateNote(n.id,{text:e.target.value},{panel:false,diagram:false});const b=document.querySelector(`[data-note-list-id="${CSS.escape(n.id)}"]`);if(b)b.textContent=noteListLabel(n);}});
   const color=h('select',{onchange:e=>updateNote(n.id,{color:e.target.value})},Object.entries(NOTE_COLORS).map(([v,c])=>h('option',{value:v,selected:v===n.color},c.label)));
   return [h('div',{class:'p-head'},'付箋（メモ）'),h('div',null,noteLabel(info)),field('文字',ta),field('色',color),btn('対象へ移動',()=>{const x=buildIndex().get(n.targetId);if(x){if(!lastNoteIds.includes(n.id))revealNote(n.id);selectAndReveal(isRow(x)?'task':'node',n.targetId);}}),btn('付箋を削除',()=>deleteNote(n.id),'danger')];
 }
@@ -1575,12 +1585,12 @@ function renderPanel(){
   if (ui.selected && !ui.panelOpen) setPanelOpen(true);
   const p = $('#panel'); p.innerHTML = '';
   p.append(h('button', { class: 'btn ghost icon pclose', title: 'パネルを閉じる', onclick: () => { ui.selected = null; setPanelOpen(false); renderDiagram(); } }, '✕'));
-  p.append(panelNotes());
   const s = ui.selected;
   if(s?.kind==='note'){
     const n=state.notes.find(v=>v.id===s.id);
-    if(n){p.append(...panelNote(n));if(ui.focusField){p.querySelector('[data-field="text"]')?.focus();ui.focusField=null;}return;}
+    if(n){p.append(...panelNote(n),panelNotes());if(ui.focusField){p.querySelector('[data-field="text"]')?.focus();ui.focusField=null;}return;}
   }
+  p.append(panelNotes());
   if (!s){ p.append(...panelHome().filter(Boolean)); return; }
   if (s.kind === 'header'){ p.append(...panelHeader()); return; }
   if (s.kind === 'multi'){ p.append(...panelMulti().filter(Boolean)); return; }
@@ -2255,7 +2265,7 @@ $('#canvasWrap').addEventListener('contextmenu', e => {
   e.preventDefault();
   if (ui.linkMode) exitLinkMode();
   const I = buildIndex();
-  if(kind==='note'){revealNote(id);openCtx(e.clientX,e.clientY,'付箋（メモ）',[{label:'編集',fn:()=>revealNote(id)}, {label:'削除',danger:true,fn:()=>deleteNote(id)}]);return;}
+  if(kind==='note'){ui.selected={kind:'note',id};ui.multi=[];renderAll();openCtx(e.clientX,e.clientY,'付箋（メモ）',[{label:'編集',fn:()=>revealNote(id)}, {label:'削除',danger:true,fn:()=>deleteNote(id)}]);return;}
   if (kind === 'link'){
     const l = state.links.find(v => v.id === id); if (!l) return;
     ui.selected = { kind: 'link', id }; ui.multi = []; renderAll();
