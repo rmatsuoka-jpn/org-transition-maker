@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "title": "【サンプル】サンプル市 令和○年度 組織改正に伴う業務遷移図",
     "headers": [
@@ -18,7 +18,8 @@
       "collapseUnchanged": false,
       "omitUnchangedTasks": false,
       "showDetails": true,
-      "printPaper": "A4"
+      "printPaper": "A4",
+      "includeNotes": false
     }
   },
   "current": [
@@ -2394,5 +2395,6 @@
       "toId": "task_s0267",
       "color": ""
     }
-  ]
+  ],
+  "notes": []
 }
