@@ -671,20 +671,26 @@ function makeBands(level, I, vis){
     state[side].forEach(d => walk(d,0,[],null));
   }
   function find(id){ let p=root.get(id); while(p!==root.get(p))p=root.get(p); while(root.get(id)!==p){const q=root.get(id);root.set(id,p);id=q;}return p; }
-  function join(a,b){if(a && b && a.side==='current' && b.side==='revised')root.set(find(b.n.id),find(a.n.id));}
+  const edges=[];
+  function join(a,b,priority){
+    if(a && b && a.side==='current' && b.side==='revised'){
+      root.set(find(b.n.id),find(a.n.id));
+      edges.push({a:a.n.id,b:b.n.id,priority});
+    }
+  }
   const exact = new Set();
   // 1. コピー元の組織、2. 業務・係の移管リンク、3. 同名（曖昧な場合は結ばない）。
   for(const u of units.revised){
     const a=byId.get(u.n.originId);
-    if(a && a.side==='current' && a.lv===u.lv){join(a,u);exact.add(u.n.id);}
+    if(a && a.side==='current' && a.lv===u.lv){join(a,u,0);exact.add(u.n.id);}
   }
   // 下位組織のコピー元も上位の対応を補う（課・係の丸ごとの移動など）。
   for(const [id,x] of I){
     if(x.side!=='revised'||x.kind!=='node'||!x.node.originId)continue;
     const a=owner.get(x.node.originId),b=owner.get(id);
-    if(a&&b&&a.lv===b.lv)join(a,b);
+    if(a&&b&&a.lv===b.lv)join(a,b,2);
   }
-  for(const l of state.links)join(owner.get(l.fromId),owner.get(l.toId));
+  for(const l of state.links)join(owner.get(l.fromId),owner.get(l.toId),3);
   const sameOrg=(a,b)=>!!a&&!!b&&(b.originId===a.id||(!a.skip&&!b.skip&&a.name.trim()===b.name.trim())||(a.skip&&b.skip));
   for(const b of units.revised){
     if(exact.has(b.n.id)||b.n.status==='new')continue;
@@ -694,7 +700,7 @@ function makeBands(level, I, vis){
     if(local.length)candidates=local;
     // 無名・階層省略の組織は親まで一致する場合だけ対応させる。
     if((!name||b.n.skip)&&!local.length)continue;
-    if(candidates.length===1)join(candidates[0],b);
+    if(candidates.length===1)join(candidates[0],b,1);
   }
   const groups=new Map();
   for(const side of ['current','revised'])for(const u of units[side]){
@@ -715,8 +721,30 @@ function makeBands(level, I, vis){
   const allowed={current:new Set(vis.current.map(d=>d.id)),revised:new Set(vis.revised.map(d=>d.id))};
   return bands.map(b=>{
     const current=b.current.filter(u=>allowed.current.has(dept(u).id)),revised=b.revised.filter(u=>allowed.revised.has(dept(u).id));
-    return {current,revised,filtered:{current:current.length<b.current.length,revised:revised.length<b.revised.length}};
+    const ids=new Set([...current,...revised].map(u=>u.n.id));
+    return {current,revised,edges:edges.filter(e=>ids.has(e.a)&&ids.has(e.b)),filtered:{current:current.length<b.current.length,revised:revised.length<b.revised.length}};
   }).filter(b=>b.current.length||b.revised.length);
+}
+
+function bandRows(b){
+  // 直接のコピー元・同名を優先し、移管リンクは残った組織の対応に使う。
+  // 現行側の順序を基準とし、各組の高さは左右の大きい方で共有する。
+  const left=new Map(b.current.map(u=>[u.n.id,u])),right=new Map(b.revised.map(u=>[u.n.id,u]));
+  const rows=b.current.map(u=>({current:u,revised:null})),rowOf=new Map(rows.map(r=>[r.current.n.id,r]));
+  const used=new Set(),edges=(b.edges||[]).filter(e=>left.has(e.a)&&right.has(e.b)).sort((a,b)=>a.priority-b.priority||left.get(a.a).order-left.get(b.a).order||right.get(a.b).order-right.get(b.b).order);
+  for(const e of edges){
+    const row=rowOf.get(e.a);
+    if(!row.revised&&!used.has(e.b)){row.revised=right.get(e.b);used.add(e.b);}
+  }
+  const extra=new Map();
+  for(const u of b.revised){
+    if(used.has(u.n.id))continue;
+    const match=edges.find(e=>e.b===u.n.id);
+    const anchor=match?match.a:null;
+    if(!extra.has(anchor))extra.set(anchor,[]);
+    extra.get(anchor).push({current:null,revised:u});
+  }
+  return [...rows.flatMap(r=>[r,...(extra.get(r.current.n.id)||[])]),...(extra.get(null)||[])];
 }
 
 function unchangedTaskIds(I,chk){
@@ -772,23 +800,35 @@ function buildSvg(mode, options = {}){
   const vis = { current: visibleDepts('current', changed), revised: visibleDepts('revised', changed) };
   const ctx = { vis, lines: [], shapes: [], overlay: [], anchors: { task: {}, box: {} }, decor, editing,
     leak: new Set(chk.leaks), orphan: new Set(chk.orphans), unchanged: unchangedTaskIds(I,chk) };
-  const W = LY.colW, g = LY.colGap, G = state.meta.settings.centerGap;
-  const XL = []; let x = LY.margin; for (let c = 0; c < 4; c++){ XL[c] = x; x += W[c] + g; }
+  // 印刷時は列幅・列間を詰め、業務名12.5pxの物理的な文字サイズを確保する。
+  // A4横約7.5pt、A3横約10.8pt（8mm余白）。
+  const W=options.print?[92,104,104,204]:LY.colW, g=options.print?20:LY.colGap;
+  const G=options.print?170:state.meta.settings.centerGap, margin=options.print?16:LY.margin;
+  ctx.colW=W;
+  const XL = []; let x = margin; for (let c = 0; c < 4; c++){ XL[c] = x; x += W[c] + g; }
   const leftEnd = XL[3] + W[3];
   const XR = []; XR[3] = leftEnd + G; XR[2] = XR[3] + W[3] + g; XR[1] = XR[2] + W[2] + g; XR[0] = XR[1] + W[1] + g;
-  const totalW = XR[0] + W[0] + LY.margin;
+  const totalW = XR[0] + W[0] + margin;
 
-const bands = options.bands || makeBands(state.meta.settings.alignLevel,I,vis);
+  const bands = options.bands || makeBands(state.meta.settings.alignLevel,I,vis);
   const L=layoutSide('current',XL,1,ctx),R=layoutSide('revised',XR,-1,ctx);
   const backgrounds=[],bandBounds=[];
   let y=LY.top;
   bands.forEach((b,i)=>{
-    const collapsed=state.meta.settings.collapseUnchanged&&unchangedBand(b,ctx.unchanged);
-    const h=Math.max(L.measureBand(b.current,collapsed),R.measureBand(b.revised,collapsed),36)+24;
-    backgrounds.push(rectS(LY.margin,y,totalW-LY.margin*2,h,{fill:i%2?'#FFFFFF':'#F7F7F7',stroke:'none'}));
-    backgrounds.push(`<line x1="${LY.margin}" y1="${y}" x2="${totalW-LY.margin}" y2="${y}" stroke="#E6E6E6" stroke-width="1"/>`);
-    L.placeBand(b.current,y+12,collapsed,b.filtered.current);
-    R.placeBand(b.revised,y+12,collapsed,b.filtered.revised);
+    const collapsed=!b.noCollapse&&state.meta.settings.collapseUnchanged&&unchangedBand(b,ctx.unchanged);
+    L.measureBand(b.current,collapsed);R.measureBand(b.revised,collapsed);
+    const rows=bandRows(b), placed={current:[],revised:[]};
+    let offset=0;
+    for(const row of rows){
+      if(row.current)placed.current.push({u:row.current,y:y+12+offset});
+      if(row.revised)placed.revised.push({u:row.revised,y:y+12+offset});
+      offset+=Math.max(row.current?L.unitHeight(row.current,collapsed):0,row.revised?R.unitHeight(row.revised,collapsed):0,36)+16;
+    }
+    const h=Math.max(36,offset-16)+24;
+    backgrounds.push(rectS(margin,y,totalW-margin*2,h,{fill:i%2?'#FFFFFF':'#F7F7F7',stroke:'none'}));
+    backgrounds.push(`<line x1="${margin}" y1="${y}" x2="${totalW-margin}" y2="${y}" stroke="#E6E6E6" stroke-width="1"/>`);
+    L.placeBand(placed.current,y+12,collapsed,b.filtered.current,b.continuation);
+    R.placeBand(placed.revised,y+12,collapsed,b.filtered.revised,b.continuation);
     bandBounds.push({top:y,bottom:y+h,band:b});y+=h;
   });
   const bL=L.finish(y),bR=R.finish(y);
@@ -870,11 +910,37 @@ const bands = options.bands || makeBands(state.meta.settings.alignLevel,I,vis);
     if (editing) arrows.push(`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="16" data-kind="link" data-id="${esc(l.id)}"/>`);
   });
 
+  // ページをまたぐリンクは両端に同じ参照番号を表示し、移管を消さない。
+  if(options.linkPages){
+    const groups=new Map();
+    state.links.forEach((l,i)=>{
+      const a=anchorOf(l.fromType,l.fromId),b=anchorOf(l.toType,l.toId);
+      if(!!a===!!b)return;
+      const other=options.linkPages.get(a?l.toId:l.fromId);
+      if(!other||other===options.pageNo)return;
+      const id=a?l.fromId:l.toId,col=linkColor(l,I),key=(a?'a':'b')+id;
+      if(!groups.has(key))groups.set(key,{a,b,refs:[],col,type:a?l.fromType:l.toType});
+      groups.get(key).refs.push({i:i+1,page:other});
+    });
+    groups.forEach(({a,b,refs,col,type})=>{
+      const anchor=a||b,sign=a?1:-1,x=anchor.x+sign*3,y=anchor.y;
+      const label=refs.map(r=>r.page+'頁#'+r.i).join(' ');
+      const short=refs.length>1?refs.map(r=>'#'+r.i).join(','):label;
+      const end=x+sign*14;
+      if(type==='team')bracket(anchor,col);
+      else if(a)arrows.push(`<circle cx="${x}" cy="${y}" r="2.8" fill="${col}"/>`);
+      arrows.push(`<path d="M${x},${y} L${end},${y}" fill="none" stroke="${col}" stroke-width="1.5"/>`);
+      if(!a)arrows.push(arrowHead(x,y,0,col));
+      const lines=wrap(short,10.5,Math.max(28,G/2-28),false);
+      lines.forEach((ln,j)=>arrows.push(txt(end+sign*3,y-8+j*12,14,ln,{fs:10.5,fill:col,anchor:a?'start':'end'})));
+    });
+  }
+
   // 凡例
   const legend = [];
   if (state.meta.settings.showLegend && options.lastPage !== false){
-    let lx = LY.margin, ly = bottom + 14;
-    legend.push(rectS(lx, ly, totalW - LY.margin * 2, 34, { fill: '#FAFAFA', stroke: '#D0D0D0', rx: 4 }));
+    let lx = margin, ly = bottom + 14;
+    legend.push(rectS(lx, ly, totalW - margin * 2, 34, { fill: '#FAFAFA', stroke: '#D0D0D0', rx: 4 }));
     lx += 12; const cy = ly + 17;
     const item = (draw, label) => { const w = draw(lx, cy); legend.push(txt(lx + w + 6, cy - 9, 18, label, { fs: 11.5 })); lx += w + 12 + textW(label, 11.5) + 22; };
     const lineItem = col => (x0, y0) => { legend.push(`<line x1="${x0}" y1="${y0}" x2="${x0 + 26}" y2="${y0}" stroke="${col}" stroke-width="2"/>`, `<polygon points="${x0 + 32},${y0} ${x0 + 24},${y0 - 4} ${x0 + 24},${y0 + 4}" fill="${col}"/>`); return 32; };
@@ -889,7 +955,7 @@ const bands = options.bands || makeBands(state.meta.settings.alignLevel,I,vis);
   const omitC = state.current.length - vis.current.length, omitR = state.revised.length - vis.revised.length;
   if ((omitC || omitR) && options.lastPage !== false){
     const parts = []; if (omitC) parts.push(`現行 ${omitC}${lvName(0)}`); if (omitR) parts.push(`改正後 ${omitR}${lvName(0)}`);
-    legend.push(txt(LY.margin, bottom + 6, 18, `※ 表示を絞り込んでいます（${parts.join('・')}を省略）`, { fs: 11.5, fill: '#666' }));
+    legend.push(txt(margin, bottom + 6, 18, `※ 表示を絞り込んでいます（${parts.join('・')}を省略）`, { fs: 11.5, fill: '#666' }));
     bottom += 24;
   }
 const contentH=Math.ceil(bottom+20);
@@ -901,7 +967,7 @@ const contentH=Math.ceil(bottom+20);
   out.push(`<rect x="0" y="0" width="${totalW}" height="${totalH}" fill="#FFFFFF"/>`);
   out.push(...head, ...backgrounds, ...ctx.lines, ...ctx.shapes, ...arrows, ...ctx.overlay, ...legend);
   out.push('</svg>');
-  return { svg: out.join(''), W: totalW, H: totalH, contentH, bands, bandBounds };
+  return { svg: out.join(''), W: totalW, H: totalH, contentH, bands, bandBounds, anchors:ctx.anchors };
 }
 function rot(cx, cy, dx, dy, a){ const c = Math.cos(a), s = Math.sin(a); return [+(cx + dx * c - dy * s).toFixed(2), +(cy + dx * s + dy * c).toFixed(2)]; }
 function dataAttr(data){ return data ? Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('') : ''; }
@@ -921,7 +987,7 @@ function badge(x, y, label, col){
 }
 
 function layoutSide(side, X, dir, ctx){
-  const W = LY.colW, M = new Map(), editing = ctx.editing;
+  const W = ctx.colW, M = new Map(), editing = ctx.editing;
   const sel = (kind, id) => editing && ui.selected && ui.selected.kind === kind && ui.selected.id === id;
   const isSrc = (type, id) => {
     if (!editing || !ui.linkSource) return false;
@@ -1100,15 +1166,14 @@ function layoutSide(side, X, dir, ctx){
     }else drawOrgBox(n,lv,me,top);
     const a={lv,anchor,children:[]};ancestors.set(n.id,a);return a;
   };
-  const placeBand=(units,top,collapsed,filtered)=>{
+  const placeBand=(units,top,collapsed,filtered,continuation)=>{
     const xs=dir>0?X[0]:X[3],wAll=dir>0?X[3]+W[3]-X[0]:X[0]+W[0]-X[3];
     if(!units.length){
-      const msg=filtered?'（表示対象外）':side==='current'?'（新設のため現行なし）':'（廃止）';
+      const msg=filtered?'（表示対象外）':continuation?'（別の帯・ページに対応組織）':side==='current'?'（新設のため現行なし）':'（廃止）';
       ctx.shapes.push(rectS(xs,top,wAll,36,{fill:'#FFFFFF',stroke:'#8C8C8C',sw:1,dash:'3 3'}),txt(xs+wAll/2,top,36,msg,{fs:13,fill:'#6B6B6B',anchor:'middle'}));
       return;
     }
-    let y=top;
-    for(const u of units){
+    for(const {u,y} of units){
       let parent=null;
       u.parents.forEach((n,lv)=>{
         const a=ancestor(n,lv,y);
@@ -1126,11 +1191,11 @@ function layoutSide(side, X, dir, ctx){
         }
         ctx.shapes.push(rectS(x,y,w,36,{fill:'#FFFFFF',stroke:'#8C8C8C',sw:1,dash:'3 3',tip:label,data:editing?{kind:'node',id:u.n.id}:null}),txt(x+8,y,36,name+suffix,{fs:13,fill:'#6B6B6B'}));
         if(parent)parent.children.push(y+18);
-        y+=unitHeight(u,true)+16;continue;
+        continue;
       }
       const a=place(u.n,u.lv,y);
       if(parent)parent.children.push(a);
-      y+=unitHeight(u,false)+16;
+
     }
   };
   const finish=top=>{
@@ -1154,7 +1219,7 @@ function layoutSide(side, X, dir, ctx){
     }
     return y;
   };
-  return {measureBand,placeBand,finish};
+  return {measureBand,unitHeight,placeBand,finish};
 }
 
 /* =========================================================
@@ -1318,7 +1383,7 @@ function panelHome(){
     guideSec('alignment', '左右の行揃え・印刷',
       '［表示］の「揃える単位」で部・課・係を切り替えます。分割・統合・移管は同じ帯にまとまります。', h('br'),
       '「変化のない帯をたたむ」「変化のない業務を省く」で図を短くできます。隠れた業務を編集する場合は設定をオフにしてください。', h('br'),
-      '［出力］でA4横／A3横を選んで印刷・PDF保存します。帯が用紙に収まらないときは、揃える単位や省略設定を変更してください。'),
+      '［出力］でA4横／A3横を選んで印刷・PDF保存します。大きな帯だけ下位組織の境目で分け、ページをまたぐ矢印は同じ参照番号を付けます。最小単位でも収まらない場合は省略設定を変更してください。'),
     guideSec('check', 'チェックの意味',
       '・引き継ぎ漏れ：現行の業務で、改正後への行き先（コピー・リンク）がなく「廃止」でもないもの', h('br'),
       '・出所不明：改正後の業務で、移行元がなく「新設」でもないもの'),
@@ -2169,38 +2234,66 @@ function exportCsv(){
   download(safeFile(state.meta.title) + '_遷移サマリー.csv', new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
 }
 function makePrintPages(){
-  const full=buildSvg('export');
-  const paper=state.meta.settings.printPaper;
-  // 8mm余白、さらに2mmの高さの余裕を設ける。横幅に合わせた倍率を全ページで維持。
+  const full=buildSvg('export',{print:true}),paper=state.meta.settings.printPaper;
   const pageH=Math.floor(full.W*(paper==='A3'?279/404:192/281));
-  const fit=(bands,lastPage)=>buildSvg('export',{bands,lastPage}).contentH+24<=pageH;
-  const pages=[];
-  let part=[];
-  for(const band of full.bands){
-    if(!fit([...part,band],false)){
-      if(!part.length)return null;
-      pages.push(part);part=[];
-      if(!fit([band],false))return null;
+  const render=(bands,lastPage)=>buildSvg('export',{print:true,bands,lastPage});
+  const fit=(bands,lastPage)=>render(bands,lastPage).contentH+24<=pageH;
+  const I=buildIndex(),changed=state.meta.settings.onlyChanged?changedDepts():new Set();
+  const vis={current:visibleDepts('current',changed),revised:visibleDepts('revised',changed)};
+  const lower=new Map();
+  const subset=(b,current,revised,continuation)=>{
+    const ids=new Set([...current,...revised].map(u=>u.n.id));
+    return {current,revised,edges:(b.edges||[]).filter(e=>ids.has(e.a)&&ids.has(e.b)),filtered:b.filtered,continuation,noCollapse:true};
+  };
+  const refine=(band,lv)=>{
+    if(fit([band],false))return [band];
+    // 収まらない帯だけ下位の組織単位に展開する。通常の帯は分断しない。
+    if(lv<2){
+      const next=lv+1;
+      if(!lower.has(next))lower.set(next,makeBands(next,I,vis));
+      const contains=(u,units)=>units.some(p=>u.n.id===p.n.id||u.parents.some(n=>n.id===p.n.id));
+      const pieces=lower.get(next).map(b=>subset(b,b.current.filter(u=>contains(u,band.current)),b.revised.filter(u=>contains(u,band.revised)),false)).filter(b=>b.current.length||b.revised.length);
+      if(pieces.length){
+        const all=[];
+        for(const b of pieces){const p=refine(b,next);if(!p)return null;all.push(...p);}
+        return all;
+      }
     }
+    // 係単位でも連結成分が大きければ、直接対応する組を境目に分割する。
+    const rows=bandRows(band);
+    if(rows.length>1){
+      const pieces=rows.map(r=>subset(band,r.current?[r.current]:[],r.revised?[r.revised]:[],!!band.current.length&&!!band.revised.length));
+      if(pieces.every(b=>fit([b],false)))return pieces;
+    }
+    // 単独の組織でも高さを超える場合は、文字を縮めず中止する。
+    return null;
+  };
+  const printable=[];
+  for(const b of full.bands){
+    const parts=refine(b,state.meta.settings.alignLevel);if(!parts)return null;
+    printable.push(...parts);
+  }
+  const pages=[];let part=[];
+  for(const band of printable){
+    if(!fit([...part,band],false)){if(!part.length)return null;pages.push(part);part=[];}
     part.push(band);
   }
   if(!fit(part,true)){
-    // 凡例も載せられるよう、できる限り最後の帯を最終ページへ移す。
-    const last=part.pop();
-    if(part.length)pages.push(part);
+    const last=part.pop();if(part.length)pages.push(part);
     part=last?[last]:[];
-    if(!fit(part,true)){
-      if(part.length)pages.push(part);
-      part=[];
-      if(!fit(part,true))return null;
-    }
+    if(!fit(part,true)){if(part.length)pages.push(part);part=[];if(!fit(part,true))return null;}
   }
   pages.push(part);
-  return pages.map((bands,i)=>buildSvg('export',{bands,lastPage:i===pages.length-1,pageNo:i+1,pageCount:pages.length,pageH}));
+  const linkPages=new Map();
+  pages.forEach((bands,i)=>{
+    const a=render(bands,i===pages.length-1).anchors;
+    for(const id of [...Object.keys(a.task),...Object.keys(a.box)])linkPages.set(id,i+1);
+  });
+  return pages.map((bands,i)=>buildSvg('export',{print:true,bands,lastPage:i===pages.length-1,pageNo:i+1,pageCount:pages.length,pageH,linkPages}));
 }
 function doPrint(){
   const pages=makePrintPages();
-  if(!pages){alert('用紙1枚に収まらない帯があります。文字を縮めず印刷するため、揃える単位を変更するか、変化のない業務を省く設定をオンにしてください。');return;}
+  if(!pages){alert('最小の組織単位でも用紙1枚に収まりません。変化のない業務を省く設定をオンにするなど、表示内容を減らしてください。');return;}
   const pa=$('#printArea');
   pa.classList.toggle('a3',state.meta.settings.printPaper==='A3');
   pa.innerHTML=pages.map(p=>`<div class="printPage">${p.svg}</div>`).join('');
