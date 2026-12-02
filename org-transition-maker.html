@@ -232,6 +232,7 @@
     <div class="menu-wrap">
       <button class="btn ghost" data-menu="mView"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>表示<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="menu" id="mView">
+        <div class="mrow"><span>変更件数を表示</span><label class="switch"><input type="checkbox" id="chkCounts"><span></span></label></div>
         <div class="mrow"><span>凡例を表示</span><label class="switch"><input type="checkbox" id="chkLegend"><span></span></label></div>
         <div class="mlabel">矢印の形</div>
         <div class="mrow"><div class="seg" id="segArrow"><button data-v="curve">曲線</button><button data-v="elbow">折れ線</button><button data-v="straight">直線</button></div></div>
@@ -335,7 +336,7 @@
    ========================================================= */
 
 const APP_VERSION = '0.1.0'; // リリースのたびに更新する（docs/RELEASE.md）
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 const NOTE_COLORS = Object.freeze({yellow:{label:'黄',fill:'#FFF3B0',stroke:'#E8CF5A',text:'#4A3F00'},blue:{label:'青',fill:'#E3F0FF',stroke:'#9CC3F0',text:'#0B3A6B'},pink:{label:'ピンク',fill:'#FDE4EC',stroke:'#F0A8BF',text:'#6B1534'}});
 const FONT = 'Meiryo, "Yu Gothic", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif';
 const COL = {
@@ -462,7 +463,7 @@ function defaultState(){
     meta: {
       title: '令和○年度 組織改正に伴う業務遷移図',
       headers: ['部名', '課名', '係名', '業務内容'],
-      settings: { centerGap: 170, arrowStyle: 'curve', showLegend: true, onlyChanged: false, hidden: [], alignLevel: 1, collapseUnchanged: false, omitUnchangedTasks: false, showDetails: true, printPaper: 'A4', includeNotes: false }
+      settings: { centerGap: 170, arrowStyle: 'curve', showLegend: true, showCounts: true, onlyChanged: false, hidden: [], alignLevel: 1, collapseUnchanged: false, omitUnchangedTasks: false, showDetails: true, printPaper: 'A4', includeNotes: false }
     },
     current: [], revised: [], links: [], notes: []
   };
@@ -751,6 +752,7 @@ function normalize(obj){
     if (typeof st.includeNotes === 'boolean') s.meta.settings.includeNotes = st.includeNotes;
     if (typeof st.showDetails === 'boolean') s.meta.settings.showDetails = st.showDetails;
     if (typeof st.showLegend === 'boolean') s.meta.settings.showLegend = st.showLegend;
+    if (typeof st.showCounts === 'boolean') s.meta.settings.showCounts = st.showCounts;
     if (typeof st.onlyChanged === 'boolean') s.meta.settings.onlyChanged = st.onlyChanged;
     if ([0,1,2].includes(st.alignLevel)) s.meta.settings.alignLevel = st.alignLevel;
     if (typeof st.collapseUnchanged === 'boolean') s.meta.settings.collapseUnchanged = st.collapseUnchanged;
@@ -1084,7 +1086,7 @@ function buildSvgLayout(mode, options = {}){
   const I = buildIndex(), decor = deriveDecor(I), chk = runChecks();
   const changed = state.meta.settings.onlyChanged ? changedDepts() : new Set();
   const vis = { current: visibleDepts('current', changed), revised: visibleDepts('revised', changed) };
-  const ctx = { vis, lines: [], shapes: [], overlay: [], anchors: { task: {}, box: {} }, noteAnchors:Object.create(null), decor, editing, interactive,
+  const ctx = { legendUsed: new Set(), vis, lines: [], shapes: [], overlay: [], anchors: { task: {}, box: {} }, noteAnchors:Object.create(null), decor, editing, interactive,
     leak: new Set(chk.leaks), orphan: new Set(chk.orphans), unchanged: unchangedTaskIds(I,chk), partial:partialTaskIds(I) };
   // 印刷時は列幅・列間を詰め、業務名12.5pxの物理的な文字サイズを確保する。
   // A4横約7.5pt、A3横約10.8pt（8mm余白）。
@@ -1184,10 +1186,11 @@ function buildSvgLayout(mode, options = {}){
     arrows.push('<g'+(shared?' class="rel-shared"':'')+dataAttr(data)+'>',hit,...parts,'</g>');
   };
   const bracketDone = new Set();
-  const bracket = (b, col) => {
-    const key = `${b.edge}|${b.top}|${col}`; if (bracketDone.has(key)) return; bracketDone.add(key);
+  const bracket = (b, col, scope) => {
+    ctx.legendUsed.add('team-'+scope);
+    const key = `${b.edge}|${b.top}|${col}|${scope}`; if (bracketDone.has(key)) return; bracketDone.add(key);
     const x0 = b.edge + b.dir * 2, x1 = b.edge + b.dir * 9, t = b.top + 5, btm = b.bottom - 5;
-    arrowPart(items.filter(o=>o.col===col&&((o.l.fromType==='team'&&o.a===b)||(o.l.toType==='team'&&o.b===b))),true,`<path d="M${x0},${t} L${x1},${t} L${x1},${btm} L${x0},${btm}" fill="none" stroke="${col}" stroke-width="2.2"/>`);
+    arrowPart(items.filter(o=>o.col===col&&linkScope(o.l,I)===scope&&((o.l.fromType==='team'&&o.a===b)||(o.l.toType==='team'&&o.b===b))),true,`<path d="M${x0},${t} L${x1},${t} L${x1},${btm} L${x0},${btm}" fill="none" stroke="${col}" stroke-width="2.2"${scope==='outer'?' stroke-dasharray="6 4"':''}/>`);
   };
   const trunkDone = new Set();
   items.forEach((o,i) => {
@@ -1195,8 +1198,11 @@ function buildSvgLayout(mode, options = {}){
     const sel = ui.selected && ui.selected.kind === 'link' && l.members.includes(ui.selected.id) && editing;
     const sw = sel ? 3.5 : 2;
     const dash=linkScope(l,I)==='outer'?' stroke-dasharray="6 4"':'';
+    ctx.legendUsed.add(linkScope(l,I));
     const isMerge = isMerged(o);
+    if(isMerge)ctx.legendUsed.add('merge');
     const splitGroup=splits.get(l.fromId),isSplit=splitGroup.length>1;
+    if(isSplit)ctx.legendUsed.add('split');
     const x1 = a.x + 3, y1 = a.y, x2 = b.x - 3, y2 = b.y;
     // 始点
     let sx = x1, sy = y1;
@@ -1225,8 +1231,8 @@ function buildSvgLayout(mode, options = {}){
       const k='start'+l.fromId;
       if(!trunkDone.has(k)){trunkDone.add(k);arrowPart(splitGroup,true,`<circle cx="${x1}" cy="${y1}" r="2.8" fill="${trunkStyle(splitGroup).col}"/>`);}
     }
-    else bracket(a, col);
-    if (l.toType === 'team') bracket(b, col);
+    else bracket(a, col, linkScope(l,I));
+    if (l.toType === 'team') bracket(b, col, linkScope(l,I));
     // 密集した折れ線では隣の縦レーンを当たり判定で覆わない（交点では従来どおり描画順を優先）。
     const hitWidth=elbow&&sy!==ey?Math.min(16,lanes.spacing):16;
     if (interactive) arrowPart([o],false,`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="${hitWidth}" data-kind="link" data-id="${esc(l.id)}"/>`);
@@ -1239,7 +1245,8 @@ function buildSvgLayout(mode, options = {}){
     let offset=0;
     for(const {link,lines} of styles.values()){
       const y=startY+offset*PRINT_REF_LINE_H,col=linkColor(link,I),dash=linkScope(link,I)==='outer'?' stroke-dasharray="6 4"':'';
-      if(type==='team')bracket(anchor,col);
+      ctx.legendUsed.add(linkScope(link,I));
+      if(type==='team')bracket(anchor,col,linkScope(link,I));
       else if(outgoing)arrows.push(`<circle cx="${x}" cy="${startY}" r="2.8" fill="${col}"/>`);
       arrows.push(`<path d="M${x},${startY} L${end},${y}" fill="none" stroke="${col}" stroke-width="1.5"${dash}/>`);
       if(!outgoing)arrows.push(arrowHead(x,startY,Math.atan2(startY-y,x-end),col));
@@ -1251,26 +1258,45 @@ function buildSvgLayout(mode, options = {}){
 
   const notes=layoutNotes(ctx,I,editing||state.meta.settings.includeNotes,options,totalW,margin,bandBounds,g,widths);
   bottom=Math.max(bottom,notes.bottom+8);
-  // 凡例
-  const legend = [];
-  if (state.meta.settings.showLegend && options.lastPage !== false){
-    let lx = margin, ly = bottom + 14;
-    legend.push(rectS(lx, ly, totalW - margin * 2, 34, { fill: '#FAFAFA', stroke: '#D0D0D0', rx: 4 }));
-    lx += 12; const cy = ly + 17;
-    const item = (draw, label) => { const w = draw(lx, cy); legend.push(txt(lx + w + 6, cy - 9, 18, label, { fs: 11.5 })); lx += w + 12 + textW(label, 11.5) + 22; };
-    const lineItem = col => (x0, y0) => { legend.push(`<line x1="${x0}" y1="${y0}" x2="${x0 + 26}" y2="${y0}" stroke="${col}" stroke-width="2"${col===COL.blue?' stroke-dasharray="6 4"':''}/>`, `<polygon points="${x0 + 32},${y0} ${x0 + 24},${y0 - 4} ${x0 + 24},${y0 + 4}" fill="${col}"/>`); return 32; };
-    legend.push(txt(lx, cy - 9, 18, '凡例', { fs: 11.5, bold: true })); lx += 40;
-    item(lineItem(COL.red), '赤文字・赤矢印：部内の異動');
-    item(lineItem(COL.blue), '青文字・青破線：他部への移管');
-    item((x0, y0) => { legend.push(rectS(x0, y0 - 8, 26, 16, { fill: COL.lightBlue, stroke: COL.orange })); return 26; }, '括弧・背景色：係ごとの移管');
-    item((x0, y0) => { legend.push(txt(x0, y0 - 9, 18, '業務', { fs: 11.5, fill: COL.gray }), `<line x1="${x0}" y1="${y0}" x2="${x0 + 25}" y2="${y0}" stroke="${COL.gray}" stroke-width="1.2"/>`); return 26; }, '廃止');
-    item((x0, y0) => { legend.push(badge(x0, y0 - 7, 'NEW', COL.newBadge)); return 30; }, '新設');
-    bottom = ly + 34;
+  // 実際に描いた表現のみを凡例に出す。印刷の最終ページは全体の集合を使う。
+  if(notes.ids.length)ctx.legendUsed.add('note');
+  const used=options.legendUsed||ctx.legendUsed;
+  const legend=[];
+  if(state.meta.settings.showLegend && options.lastPage!==false && used.size){
+    let lx=margin+12, ly=bottom+14, cy=ly+17;
+    const parts=[];
+    const item=(key,draw,label)=>{
+      if(!used.has(key))return;
+      const w=32, width=w+12+textW(label,11)+16;
+      if(lx+width>totalW-margin-12){lx=margin+12;cy+=24;}
+      draw(lx,cy);parts.push(txt(lx+w+6,cy-9,18,label,{fs:11}));lx+=width;
+    };
+    const line=(col,dash=false,team=false)=>(x,y)=>{
+      parts.push(`<path d="M${x},${y} H${x+26}${team?' M'+x+','+(y-7)+' h5 v14 h-5':''}" fill="none" stroke="${col}" stroke-width="2"${dash?' stroke-dasharray="6 4"':''}/>`);
+      parts.push(`<polygon points="${x+32},${y} ${x+24},${y-4} ${x+24},${y+4}" fill="${col}"/>`);
+    };
+    const mark=(label,col)=>(x,y)=>parts.push(badge(x,y-7,label,col));
+    const junction=split=>(x,y)=>parts.push(`<path d="M${x},${y} H${x+16} M${x+16},${y} L${x+32},${y-7} M${x+16},${y} L${x+32},${y+7}" transform="${split?'':'translate('+(2*x+32)+' 0) scale(-1 1)'}" fill="none" stroke="${COL.gray}" stroke-width="2"/><circle cx="${x+16}" cy="${y}" r="3" fill="${COL.gray}"/>`);
+    parts.push(txt(lx,cy-9,18,'凡例',{fs:11,bold:true}));lx+=40;
+    item('inner',line(COL.red),'実線：部内異動');
+    item('outer',line(COL.blue,true),'破線：他部移管');
+    item('team-inner',line(COL.red,false,true),'括弧：部内の係移管');
+    item('team-outer',line(COL.blue,true,true),'括弧：他部の係移管');
+    item('merge',junction(false),'統合（合流）');
+    item('split',junction(true),'分割（分岐）');
+    item('abolished',(x,y)=>parts.push(txt(x,y-9,18,'業務',{fs:11,fill:COL.gray}),`<line x1="${x}" y1="${y}" x2="${x+25}" y2="${y}" stroke="${COL.gray}"/>`),'廃止');
+    item('new',mark('NEW',COL.newBadge),'新設');
+    item('renamed',mark('名称変更',COL.renamed),'名称変更');
+    item('partial',mark('一部','#6B6B6B'),'一部移管');
+    item('note',(x,y)=>parts.push(rectS(x,y-8,24,16,{fill:NOTE_COLORS.yellow.fill,stroke:NOTE_COLORS.yellow.stroke,sw:1})),'付箋（メモ）');
+    const h=cy-ly+17;
+    legend.push(rectS(margin,ly,totalW-margin*2,h,{fill:'#FAFAFA',stroke:'#D0D0D0'}),...parts);
+    bottom=ly+h;
   }
-  if(notes.ids.length&&state.meta.settings.showLegend){
-    const c=NOTE_COLORS.yellow, y=bottom+8;
-    legend.push(rectS(margin,y,24,16,{fill:c.fill,stroke:c.stroke,sw:1}),txt(margin+32,y,16,'付箋（メモ）',{fs:11,fill:'#6B6B6B'}));
-    bottom=y+16;
+  if(state.meta.settings.showCounts && options.lastPage!==false){
+    const counts=transitionCounts();
+    legend.push(txt(margin,bottom+8,18,'変更件数（全体・CSV行単位）：'+Object.entries(counts).map(([k,v])=>k+' '+v+'件').join(' ／ '),{fs:11}));
+    bottom+=28;
   }
   const omitC = state.current.length - vis.current.length, omitR = state.revised.length - vis.revised.length;
   if ((omitC || omitR) && options.lastPage !== false){
@@ -1288,7 +1314,7 @@ const contentH=Math.ceil(bottom+20);
   out.push(`<rect x="${-notes.left}" y="0" width="${svgW}" height="${totalH}" fill="#FFFFFF"/>`);
   out.push(...head, ...backgrounds, ...notes.leaders, ...ctx.lines, ...ctx.shapes, ...arrows, ...ctx.overlay, ...notes.boxes, ...legend);
   out.push('</svg>');
-  return { svg: out.join(''), W: svgW, H: totalH, contentH, bands, bandBounds, anchors:ctx.anchors, noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:G+lanes.extraWidth, ...(interactive?{interactionLinks:items.map(o=>o.l)}:{}) };
+  return { svg: out.join(''), W: svgW, H: totalH, contentH, bands, bandBounds, anchors:ctx.anchors, legendUsed:ctx.legendUsed,noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:G+lanes.extraWidth, ...(interactive?{interactionLinks:items.map(o=>o.l)}:{}) };
 }
 function rot(cx, cy, dx, dy, a){ const c = Math.cos(a), s = Math.sin(a); return [+(cx + dx * c - dy * s).toFixed(2), +(cy + dx * s + dy * c).toFixed(2)]; }
 function wrapRelation(parts,start,interactive,kind,id){
@@ -1366,6 +1392,7 @@ function layoutSide(side, X, dir, ctx){
 
   const drawOrgBox = (n, lv, me, bt) => {
     const start=ctx.shapes.length;
+    if(['new','abolished','renamed'].includes(n.status))ctx.legendUsed.add(n.status);
     const x = X[lv], w = W[lv];
     ctx.noteAnchors[n.id]={x:outer(lv),y:bt+me.boxH/2,col:lv};
     let fill = '#fff', tc = '#000';
@@ -1403,6 +1430,8 @@ function layoutSide(side, X, dir, ctx){
     tm.rows.forEach(r => {
       const start=ctx.shapes.length;
       const k = r.k;
+      if(['new','abolished'].includes(k.status))ctx.legendUsed.add(k.status);
+      if(r.partial)ctx.legendUsed.add('partial');
       let fill = '#000', bold = false, strike = false;
       if (boxCol){ fill = boxCol; bold = true; }
       const tc = ctx.decor.taskColor.get(k.id); if (tc){ fill = tc; bold = true; }
@@ -1741,6 +1770,7 @@ function renderAll(){ renderDiagram(); renderToolbar(); renderPanel(); }
 function renderToolbar(){
   const ti = $('#titleInput'); if (document.activeElement !== ti) ti.value = state.meta.title;
   $('#chkLegend').checked = state.meta.settings.showLegend;
+  $('#chkCounts').checked = state.meta.settings.showCounts;
   $('#chkOnlyChanged').checked = !!state.meta.settings.onlyChanged;
   $('#alignLevel').value = String(state.meta.settings.alignLevel);
   $('#chkCollapse').checked = state.meta.settings.collapseUnchanged;
@@ -1934,7 +1964,7 @@ function panelHome(){
       '・業務の行どうし：その業務だけが移る（文字に色が付く）', h('br'),
       '・係の箱どうし：係の業務が丸ごと移る（移行先の背景に色が付く）', h('br'),
       '・複数の業務 → 改正後の1つの業務：統合（すべてがその業務につながる）', h('br'),
-      '色は自動で、同じ部の中なら赤、他の部なら青になります。矢印をクリックすると色の変更・解除ができます。', h('br'),
+      '色は自動で部内は赤、他部は青です。部内は実線、他部は破線で、手動の色変更でも線種は変わりません。［表示］で変更件数（全体のCSV行単位）と凡例を切り替えられます。', h('br'),
       '［表示］の「矢印の形」で曲線（既定）／折れ線／直線を切り替えられます。折れ線は縦区間を4px以上離し、必要な場合だけ中央の幅を自動で広げます。印刷では文字サイズを保つため拡張を制限し、収まらない場合は表示する部を絞るか矢印の形を変えてください。'),
     guideSec('alignment', '左右の行揃え・印刷',
       '［表示］の「揃える単位」で部・課・係を切り替えます。分割・統合・移管は同じ帯にまとまります。', h('br'),
@@ -2939,6 +2969,11 @@ function transitionRows(){
   });
   return rows;
 }
+function transitionCounts(){
+  const counts={'継続':0,'部内異動':0,'他部移管':0,'統合':0,'新設':0,'廃止':0};
+  for(const row of transitionRows().slice(1))if(Object.hasOwn(counts,row[5]))counts[row[5]]++;
+  return counts;
+}
 function exportCsv(){
   const csv=transitionRows().map(r=>r.map(v=>{const t=String(v??'');return /[",\r\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;}).join(',')).join('\r\n');
   download(safeFile(state.meta.title)+'_遷移サマリー.csv',new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
@@ -3011,7 +3046,7 @@ function makePrintPagesAtGap(centerGap){
   const full = buildSvg('export', { print: true,centerGap }), paper = state.meta.settings.printPaper;
   const pageH = Math.floor(full.W * (paper === 'A3' ? 279 / 404 : 192 / 281));
   const printRefRows = new Map();
-  const noteOptions={centerGap,noteIds:full.noteIds,noteSides:full.noteSides,noteWidths:full.noteWidths};
+  const noteOptions={legendUsed:full.legendUsed,centerGap,noteIds:full.noteIds,noteSides:full.noteSides,noteWidths:full.noteWidths};
   const render = (bands, lastPage) => buildSvg('export', { print: true, bands, lastPage, printRefRows,...noteOptions });
   let pages, printRefs, grew;
   do {
@@ -3038,7 +3073,7 @@ function makePrintPagesAtGap(centerGap){
   // 上位組織の箱はページごとに再描画されるが、同じ付箋は最初のページにだけ出す。
   const remaining=new Set(full.noteIds);
   return pages.map((bands,i)=>{
-    const p=buildSvg('export',{print:true,centerGap,bands,lastPage:i===pages.length-1,pageNo:i+1,pageCount:pages.length,pageH,printRefRows,printRefs,noteSides:full.noteSides,noteWidths:full.noteWidths,noteIds:[...remaining]});
+    const p=buildSvg('export',{print:true,centerGap,bands,lastPage:i===pages.length-1,pageNo:i+1,pageCount:pages.length,pageH,printRefRows,printRefs,legendUsed:full.legendUsed,noteSides:full.noteSides,noteWidths:full.noteWidths,noteIds:[...remaining]});
     p.noteIds.forEach(id=>remaining.delete(id));return p;
   });
 }
@@ -3113,6 +3148,7 @@ $('#chkDetails').onchange = e => { state.meta.settings.showDetails = e.target.ch
 $('#chkOmitTasks').onchange = e => { state.meta.settings.omitUnchangedTasks = e.target.checked; commit({panel:false}); };
 $('#chkIncludeNotes').onchange=e=>{state.meta.settings.includeNotes=e.target.checked;commit();};
 $('#printPaper').onchange = e => { state.meta.settings.printPaper = e.target.value; commit({panel:false}); };
+$('#chkCounts').onchange = e => { state.meta.settings.showCounts = e.target.checked; commit({ panel: false }); };
 $('#chkLegend').onchange = e => { state.meta.settings.showLegend = e.target.checked; commit({ panel: false }); };
 $('#chkOnlyChanged').onchange = e => { state.meta.settings.onlyChanged = e.target.checked; commit({ panel: false }); toast(e.target.checked ? '変更のない部を省略して表示しています（出力にも反映されます）' : 'すべての部を表示しています'); };
 $('#rngGap').oninput = e => { state.meta.settings.centerGap = +e.target.value; renderDiagram(); };
