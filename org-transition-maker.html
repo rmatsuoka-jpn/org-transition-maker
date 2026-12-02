@@ -924,14 +924,25 @@ function buildSvg(mode, options = {}){
     });
     groups.forEach(({a,b,refs,col,type})=>{
       const anchor=a||b,sign=a?1:-1,x=anchor.x+sign*3,y=anchor.y;
-      const label=refs.map(r=>r.page+'頁#'+r.i).join(' ');
-      const short=refs.length>1?refs.map(r=>'#'+r.i).join(','):label;
+      // 参照番号の途中で改行すると対応を追えなくなるため、番号単位で折り返す。
+      const maxW=Math.max(28,G/2-28),tokens=refs.map(r=>'#'+r.i);
+      const single=refs[0].page+'頁#'+refs[0].i;
+      const lines=[];
+      if(refs.length===1&&textW(single,10.5,false)<=maxW)lines.push(single);
+      else{
+        let line='';
+        for(const token of tokens){
+          const next=line?line+','+token:token;
+          if(line&&textW(next,10.5,false)>maxW){lines.push(line);line=token;}
+          else line=next;
+        }
+        if(line)lines.push(line);
+      }
       const end=x+sign*14;
       if(type==='team')bracket(anchor,col);
       else if(a)arrows.push(`<circle cx="${x}" cy="${y}" r="2.8" fill="${col}"/>`);
       arrows.push(`<path d="M${x},${y} L${end},${y}" fill="none" stroke="${col}" stroke-width="1.5"/>`);
       if(!a)arrows.push(arrowHead(x,y,0,col));
-      const lines=wrap(short,10.5,Math.max(28,G/2-28),false);
       lines.forEach((ln,j)=>arrows.push(txt(end+sign*3,y-8+j*12,14,ln,{fs:10.5,fill:col,anchor:a?'start':'end'})));
     });
   }
