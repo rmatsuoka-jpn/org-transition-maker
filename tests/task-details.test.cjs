@@ -39,7 +39,7 @@ assert(rows.filter(r=>r[4]==='連絡').length===2,'CSV分割は移行先ごと�
 assert(rows.some(r=>r[4]==='旧帳票'&&r[5]==='廃止')&&rows.some(r=>r[10]==='電子署名'&&r[5]==='新設'),'CSV詳細の廃止・新設');
 assert(rows.some(r=>r[3]==='照会対応'&&!r[4]&&r[5]==='継続'),'詳細なし業務の継続');
 const loaded=normalize(JSON.parse(JSON.stringify(state)));
-assert(loaded.schemaVersion===3&&!loaded.meta.settings.showDetails&&loaded.links.length===8,'JSON詳細・リンク・設定を復元');
+assert(loaded.schemaVersion===4&&!loaded.meta.settings.showDetails&&loaded.links.length===8,'JSON詳細・リンク・設定を復元');
 const ch=changedDepts();
 assert(!ch.has('dept_d')&&!ch.has('dept_rd')&&ch.has('dept_a')&&ch.has('dept_rb'),'部の変更判定');
 const unchanged=unchangedTaskIds(I,runChecks());
