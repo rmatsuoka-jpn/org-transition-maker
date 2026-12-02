@@ -235,6 +235,7 @@
         <div class="mrow"><label for="alignLevel">揃える単位</label><select id="alignLevel"><option value="0">部ごと</option><option value="1">課ごと</option><option value="2">係ごと</option></select></div>
         <div class="mrow"><span>変化のない帯をたたむ</span><label class="switch"><input type="checkbox" id="chkCollapse"><span></span></label></div>
         <div class="mrow"><span>変化のない業務を省く</span><label class="switch"><input type="checkbox" id="chkOmitTasks"><span></span></label></div>
+        <div class="mrow"><span>詳細を表示する</span><label class="switch"><input type="checkbox" id="chkDetails"><span></span></label></div>
         <div class="mlabel">表示する部（出力にも反映）</div>
         <div id="deptList" style="max-height:220px;overflow:auto;padding:0 6px"></div>
         <hr>
@@ -324,7 +325,7 @@
    ========================================================= */
 
 const APP_VERSION = '0.1.0'; // リリースのたびに更新する（docs/RELEASE.md）
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 const FONT = 'Meiryo, "Yu Gothic", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif';
 const COL = {
   orange:'#ED7D31', red:'#C00000', blue:'#1F4E9E', lightRed:'#FCE4E4', lightBlue:'#DDEBF7',
@@ -405,7 +406,21 @@ function mkNode(level, name, status = 'normal'){
   if (level < 2) n.children = []; else n.tasks = [];
   return n;
 }
-function mkTask(text, status = 'normal'){ return { id: uid('task'), text, status }; }
+function mkTask(text, status = 'normal'){ return { id: uid('task'), text, status, details: [] }; }
+function mkDetail(text, status = 'normal'){ return { id: uid('detail'), text, status }; }
+const detailsOf = k => k.details || [];
+const isRow = x => x && (x.kind === 'task' || x.kind === 'detail');
+const rowType = x => x.kind === 'detail' ? 'detail' : 'task';
+const rowParent = x => x.kind === 'detail' ? x.parentTask : x.task;
+const leavesOf = k => detailsOf(k).length ? detailsOf(k) : [k];
+function cloneTask(k, copied = false){
+  const n = mkTask(k.text);
+  if(copied)n.originId=k.id;
+  n.details=detailsOf(k).filter(d=>d.status!=='abolished').map(d=>{
+    const v=mkDetail(d.text);if(copied)v.originId=d.id;return v;
+  });
+  return n;
+}
 function mkDeptFull(side){
   const st = side === 'revised' ? 'new' : 'normal';
   const d = mkNode(0, '新しい' + lvName(0), st);
@@ -419,7 +434,7 @@ function defaultState(){
     meta: {
       title: '令和○年度 組織改正に伴う業務遷移図',
       headers: ['部名', '課名', '係名', '業務内容'],
-      settings: { centerGap: 170, arrowStyle: 'curve', showLegend: true, onlyChanged: false, hidden: [], alignLevel: 1, collapseUnchanged: false, omitUnchangedTasks: false, printPaper: 'A4' }
+      settings: { centerGap: 170, arrowStyle: 'curve', showLegend: true, onlyChanged: false, hidden: [], alignLevel: 1, collapseUnchanged: false, omitUnchangedTasks: false, showDetails: true, printPaper: 'A4' }
     },
     current: [], revised: [], links: []
   };
@@ -434,7 +449,7 @@ function blankState(){
 function sampleState(){
   const s = defaultState();
   const t = (x, st) => mkTask(x, st);
-  const cp = k => ({ id: uid('task'), text: k.text, status: 'normal', originId: k.id });
+  const cp = k => cloneTask(k, true);
   const tm = (name, tasks, o) => Object.assign(mkNode(2, name), { tasks }, o || {});
   const sc = (name, ch, o) => Object.assign(mkNode(1, name), { children: ch }, o || {});
   const dp = (name, ch, o) => Object.assign(mkNode(0, name), { children: ch }, o || {});
@@ -482,7 +497,10 @@ function buildIndex(s = state){
         m.set(sec.id, { kind: 'node', level: 1, node: sec, side, list: d.children, parent: d, dept: d, section: sec });
         sec.children.forEach(tm => {
           m.set(tm.id, { kind: 'node', level: 2, node: tm, side, list: sec.children, parent: sec, dept: d, section: sec, team: tm });
-          tm.tasks.forEach(k => m.set(k.id, { kind: 'task', task: k, side, list: tm.tasks, parent: tm, dept: d, section: sec, team: tm }));
+          tm.tasks.forEach(k => {
+            m.set(k.id, { kind: 'task', task: k, side, list: tm.tasks, parent: tm, dept: d, section: sec, team: tm });
+            detailsOf(k).forEach(v => m.set(v.id, {kind:'detail', task:v, parentTask:k, side, list:k.details, parent:k, dept:d, section:sec, team:tm}));
+          });
         });
       });
     });
@@ -490,9 +508,12 @@ function buildIndex(s = state){
   return m;
 }
 function walkTasks(side, fn){ state[side].forEach(d => d.children.forEach(s => s.children.forEach(t => t.tasks.forEach(k => fn(k, t, s, d))))); }
+// チェック・CSVの単位は末端。親業務も必要な処理では全行を明示して使う。
+function walkRows(side,fn){ walkTasks(side,(k,t,s,d)=>leavesOf(k).forEach(v=>fn(v,t,s,d,k))); }
+function walkAllRows(side,fn){ walkTasks(side,(k,t,s,d)=>[k,...detailsOf(k)].forEach(v=>fn(v,t,s,d,k))); }
 function pathOf(info){
   const nm = n => (n.skip ? '' : n.name);
-  return [info.dept && nm(info.dept), info.section && nm(info.section), info.team && nm(info.team)].filter(Boolean).join(' / ');
+  return [info.dept && nm(info.dept), info.section && nm(info.section), info.team && nm(info.team), info.parentTask && info.parentTask.text].filter(Boolean).join(' / ');
 }
 
 /* リンクの範囲（部内/他部）判定 */
@@ -506,13 +527,37 @@ function linkScope(l, I){
 function linkColor(l, I){ const sc = linkScope(l, I); return l.color || (sc === 'inner' ? COL.red : COL.blue); }
 
 /* ハイライトはリンクから毎回算出（保存しない） */
+// 非表示の詳細は描画上だけ親業務に投影する。同一端点の矢印は1本にする。
+function displayLinks(I){
+  const groups=new Map();
+  state.links.forEach((l,i)=>{
+    const project=(id,type)=>{
+      const x=I.get(id);
+      return !state.meta.settings.showDetails && x?.kind==='detail' ? [x.parentTask.id,'task'] : [id,type];
+    };
+    const [fromId,fromType]=project(l.fromId,l.fromType),[toId,toType]=project(l.toId,l.toType);
+    const key=JSON.stringify([fromId,toId]);
+    if(!groups.has(key))groups.set(key,{...l,fromId,fromType,toId,toType,number:i+1,members:[]});
+    groups.get(key).members.push(l.id);
+  });
+  return [...groups.values()];
+}
+function partialTaskIds(I){
+  const touched=new Set(state.links.flatMap(l=>[l.fromId,l.toId])),out=new Set();
+  for(const x of I.values()){
+    if(x.kind!=='task'||!detailsOf(x.task).length||touched.has(x.task.id)||touched.has(x.team.id))continue;
+    const n=detailsOf(x.task).filter(d=>touched.has(d.id)).length;
+    if(n&&n<detailsOf(x.task).length)out.add(x.task.id);
+  }
+  return out;
+}
 function deriveDecor(I){
   const d = { taskColor: new Map(), boxText: new Map(), boxBg: new Map() };
-  state.links.forEach(l => {
+  displayLinks(I).forEach(l => {
     const sc = linkScope(l, I); if (!sc) return;
     const col = linkColor(l, I);
-    if (l.fromType === 'task') d.taskColor.set(l.fromId, col); else d.boxText.set(l.fromId, col);
-    if (l.toType === 'task') d.taskColor.set(l.toId, col);
+    if (l.fromType !== 'team') d.taskColor.set(l.fromId, col); else d.boxText.set(l.fromId, col);
+    if (l.toType !== 'team') d.taskColor.set(l.toId, col);
     else d.boxBg.set(l.toId, l.color ? hexTint(l.color) : (sc === 'inner' ? COL.lightRed : COL.lightBlue));
   });
   return d;
@@ -529,10 +574,10 @@ function changedDepts(){
   const touched = new Set();
   state.links.forEach(l => { const f = I.get(l.fromId), t = I.get(l.toId); if (f) touched.add(f.dept.id); if (t) touched.add(t.dept.id); });
   const nm = n => n.skip ? '' : n.name;
-  const sig = d => JSON.stringify([d.name, d.children.map(s => [nm(s), s.children.map(t => [nm(t), t.tasks.map(k => k.text)])])]);
+  const sig = d => JSON.stringify([d.name, d.children.map(s => [nm(s), s.children.map(t => [nm(t), t.tasks.map(k => [k.text,detailsOf(k).map(v=>v.text)])])])]);
   const dirtyTree = d => {
     let x = false;
-    const chk = (n, lv) => { if (n.status !== 'normal' || n.note) x = true; if (lv < 2) n.children.forEach(c => chk(c, lv + 1)); else n.tasks.forEach(k => { if (k.status !== 'normal' || issue.has(k.id)) x = true; }); };
+    const chk = (n, lv) => { if (n.status !== 'normal' || n.note) x = true; if (lv < 2) n.children.forEach(c => chk(c, lv + 1)); else n.tasks.forEach(k => { if ([k,...detailsOf(k)].some(v=>v.status!=='normal'||issue.has(v.id))) x = true; }); };
     chk(d, 0); return x;
   };
   const pair = d => state.revised.find(r => r.originId === d.id) || state.revised.find(r => r.name === d.name);
@@ -554,21 +599,21 @@ function visibleDepts(side, changed){
 
 /* 品質チェック：引き継ぎ漏れ／出所不明 */
 function runChecks(){
-  const leaks = [], orphans = [];
-  const outTask = new Set(), outTeam = new Set(), inTask = new Set(), inTeam = new Set();
-  state.links.forEach(l => { (l.fromType === 'task' ? outTask : outTeam).add(l.fromId); (l.toType === 'task' ? inTask : inTeam).add(l.toId); });
-  const curIds = new Set(), copied = new Set();
-  walkTasks('revised', k => { if (k.originId) copied.add(k.originId); });
-  walkTasks('current', (k, tm) => {
-    curIds.add(k.id);
-    if (k.status === 'abolished' || outTask.has(k.id) || outTeam.has(tm.id) || copied.has(k.id)) return;
+  const I=buildIndex(), leaks=[],orphans=[];
+  const out=new Set(state.links.map(l=>l.fromId)),incoming=new Set(state.links.map(l=>l.toId));
+  const copied=new Set();
+  walkRows('revised',k=>{const a=I.get(k.originId);if(isRow(a)&&a.side==='current')copied.add(a.task.id);});
+  const covered=(set,k,tm,parent)=>set.has(k.id)||set.has(tm.id)||set.has(parent.id);
+  walkRows('current',(k,tm,sec,d,parent)=>{
+    if(k.status==='abolished'||covered(out,k,tm,parent)||copied.has(k.id))return;
     leaks.push(k.id);
   });
-  walkTasks('revised', (k, tm) => {
-    if (k.status === 'new' || inTask.has(k.id) || inTeam.has(tm.id) || (k.originId && curIds.has(k.originId))) return;
+  walkRows('revised',(k,tm,sec,d,parent)=>{
+    const a=I.get(k.originId);
+    if(k.status==='new'||covered(incoming,k,tm,parent)||(isRow(a)&&a.side==='current'))return;
     orphans.push(k.id);
   });
-  return { leaks, orphans };
+  return {leaks,orphans};
 }
 
 /* ---------- 状態・履歴・保存 ---------- */
@@ -624,6 +669,7 @@ function normalize(obj){
     const st = obj.meta.settings || {};
     if (Number.isFinite(+st.centerGap)) s.meta.settings.centerGap = Math.min(420, Math.max(80, +st.centerGap));
     if (st.arrowStyle === 'straight' || st.arrowStyle === 'curve') s.meta.settings.arrowStyle = st.arrowStyle;
+    if (typeof st.showDetails === 'boolean') s.meta.settings.showDetails = st.showDetails;
     if (typeof st.showLegend === 'boolean') s.meta.settings.showLegend = st.showLegend;
     if (typeof st.onlyChanged === 'boolean') s.meta.settings.onlyChanged = st.onlyChanged;
     if ([0,1,2].includes(st.alignLevel)) s.meta.settings.alignLevel = st.alignLevel;
@@ -642,14 +688,19 @@ function normalize(obj){
     if (lv < 2) o.children = (Array.isArray(n.children) ? n.children : []).map(c => nn(c, lv + 1));
     else o.tasks = (Array.isArray(n.tasks) ? n.tasks : []).map(k => {
       const t = { id: sid(k.id, 'task'), text: String(k.text ?? ''), status: ['normal', 'abolished', 'new'].includes(k.status) ? k.status : 'normal' };
-      if (k.originId) t.originId = String(k.originId); return t;
+      if (k.originId) t.originId = String(k.originId);
+      t.details=(Array.isArray(k.details)?k.details:[]).map(d=>{
+        const v={id:sid(d.id,'detail'),text:String(d.text??''),status:['normal','abolished','new'].includes(d.status)?d.status:'normal'};
+        if(d.originId)v.originId=String(d.originId);return v;
+      });
+      return t;
     });
     return o;
   };
   s.current = obj.current.map(d => nn(d, 0));
   s.revised = (Array.isArray(obj.revised) ? obj.revised : []).map(d => nn(d, 0));
   const I = buildIndex(s);
-  const okType = (type, id, side) => { const x = I.get(id); return x && x.side === side && (type === 'task' ? x.kind === 'task' : (x.kind === 'node' && x.level === 2)); };
+  const okType = (type, id, side) => { const x = I.get(id); return x && x.side === side && (type === 'task' || type === 'detail' ? x.kind === type : (type === 'team' && x.kind === 'node' && x.level === 2)); };
   s.links = (Array.isArray(obj.links) ? obj.links : []).filter(l => l && okType(l.fromType, l.fromId, 'current') && okType(l.toType, l.toId, 'revised'))
     .map(l => ({ id: String(l.id || uid('link')), fromType: l.fromType, fromId: l.fromId, toType: l.toType, toId: l.toId, color: /^#[0-9a-fA-F]{6}$/.test(l.color || '') ? l.color : '' }));
   return s;
@@ -669,7 +720,7 @@ function makeBands(level, I, vis){
       }
       if (unit) owner.set(n.id, unit);
       if (lv < 2) n.children.forEach(c => walk(c,lv+1,[...parents,n],unit));
-      else n.tasks.forEach(k => owner.set(k.id,unit));
+      else n.tasks.forEach(k => [k,...detailsOf(k)].forEach(v=>owner.set(v.id,unit)));
     };
     state[side].forEach(d => walk(d,0,[],null));
   }
@@ -752,13 +803,16 @@ function bandRows(b){
 
 function unchangedTaskIds(I,chk){
   const blocked=new Set([...chk.leaks,...chk.orphans]),copied=new Map(),out=new Set();
-  for(const l of state.links){
-    for(const [type,id] of [[l.fromType,l.fromId],[l.toType,l.toId]]){
-      blocked.add(id);
-      if(type==='team')I.get(id)?.node.tasks.forEach(k=>blocked.add(k.id));
-    }
+  for(const l of state.links)for(const [type,id] of [[l.fromType,l.fromId],[l.toType,l.toId]]){
+    blocked.add(id);
+    const x=I.get(id);
+    if(type==='detail'&&x)blocked.add(x.parentTask.id);
+    if(type==='team')x?.node.tasks.forEach(k=>blocked.add(k.id));
   }
-  for(const x of I.values())if(x.kind==='task'&&x.side==='revised'&&x.task.originId){
+  for(const id of [...blocked]){
+    const x=I.get(id);if(x?.kind==='detail')blocked.add(x.parentTask.id);
+  }
+  for(const x of I.values())if(isRow(x)&&x.side==='revised'&&x.task.originId){
     const id=x.task.originId;copied.set(id,(copied.get(id)||0)+1);
   }
   for(const x of I.values()){
@@ -766,6 +820,8 @@ function unchangedTaskIds(I,chk){
     const k=x.task,a=I.get(k.originId);
     if(!a||a.kind!=='task'||a.side!=='current'||copied.get(a.task.id)!==1||blocked.has(k.id)||blocked.has(a.task.id))continue;
     if(k.status!=='normal'||a.task.status!=='normal'||k.text!==a.task.text)continue;
+    const ad=detailsOf(a.task),rd=detailsOf(k);
+    if(ad.length!==rd.length||!rd.every((v,i)=>v.originId===ad[i].id&&v.text===ad[i].text&&v.status==='normal'&&ad[i].status==='normal'&&copied.get(ad[i].id)===1&&!blocked.has(v.id)&&!blocked.has(ad[i].id)))continue;
     if(['dept','section','team'].every(p=>a[p].name===x[p].name&&a[p].skip===x[p].skip&&a[p].status==='normal'&&x[p].status==='normal'&&(!x[p].originId||x[p].originId===a[p].id))){
       out.add(k.id);out.add(a.task.id);
     }
@@ -780,7 +836,7 @@ function unchangedBand(b,unchanged){
   const linked=new Set(state.links.flatMap(l=>[l.fromId,l.toId]));
   const sig=(n,lv)=>{
     if(n.status!=='normal'||n.note||n.prevName||linked.has(n.id))return null;
-    if(lv===2)return n.tasks.every(k=>unchanged.has(k.id))?[n.name,n.skip,n.tasks.map(k=>k.text)]:null;
+    if(lv===2)return n.tasks.every(k=>unchanged.has(k.id))?[n.name,n.skip,n.tasks.map(k=>[k.text,detailsOf(k).map(v=>v.text)])]:null;
     const kids=n.children.map(c=>sig(c,lv+1));return kids.includes(null)?null:[n.name,n.skip,kids];
   };
   if(!a.parents.every((p,i)=>p.status==='normal'&&r.parents[i].status==='normal'&&!p.note&&!r.parents[i].note&&p.name===r.parents[i].name&&p.skip===r.parents[i].skip))return false;
@@ -802,11 +858,11 @@ function printReferences(linkPages){
     if (!groups.has(id)) groups.set(id, { type, outgoing, link, refs: [] });
     groups.get(id).refs.push({ index, page });
   };
-  state.links.forEach((link, i) => {
+  displayLinks(buildIndex()).forEach(link => {
     const fromPage = linkPages.get(link.fromId), toPage = linkPages.get(link.toId);
     if (!fromPage || !toPage || fromPage === toPage) return;
-    add(link.fromId, link.fromType, true, link, i + 1, toPage);
-    add(link.toId, link.toType, false, link, i + 1, fromPage);
+    add(link.fromId, link.fromType, true, link, link.number, toPage);
+    add(link.toId, link.toType, false, link, link.number, fromPage);
   });
 
   const maxWidth = PRINT_CENTER_GAP / 2 - 28;
@@ -841,7 +897,7 @@ function buildSvg(mode, options = {}){
   const changed = state.meta.settings.onlyChanged ? changedDepts() : new Set();
   const vis = { current: visibleDepts('current', changed), revised: visibleDepts('revised', changed) };
   const ctx = { vis, lines: [], shapes: [], overlay: [], anchors: { task: {}, box: {} }, decor, editing,
-    leak: new Set(chk.leaks), orphan: new Set(chk.orphans), unchanged: unchangedTaskIds(I,chk) };
+    leak: new Set(chk.leaks), orphan: new Set(chk.orphans), unchanged: unchangedTaskIds(I,chk), partial:partialTaskIds(I) };
   // 印刷時は列幅・列間を詰め、業務名12.5pxの物理的な文字サイズを確保する。
   // A4横約7.5pt、A3横約10.8pt（8mm余白）。
   const W=options.print?[92,104,104,204]:LY.colW, g=options.print?20:LY.colGap;
@@ -896,8 +952,8 @@ function buildSvg(mode, options = {}){
   const arrows = [];
   const curve = state.meta.settings.arrowStyle === 'curve';
   const ah = 10;
-  const anchorOf = (type, id) => type === 'task' ? ctx.anchors.task[id] : ctx.anchors.box[id];
-  const items = state.links.map(l => ({ l, a: anchorOf(l.fromType, l.fromId), b: anchorOf(l.toType, l.toId), col: linkColor(l, I) })).filter(o => o.a && o.b);
+  const anchorOf = (type, id) => type !== 'team' ? ctx.anchors.task[id] : ctx.anchors.box[id];
+  const items = displayLinks(I).map(l => ({ l, a: anchorOf(l.fromType, l.fromId), b: anchorOf(l.toType, l.toId), col: linkColor(l, I) })).filter(o => o.a && o.b);
   const groupBy = keyFn => { const m = new Map(); items.forEach(o => { const k = keyFn(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }); return m; };
   const merges = groupBy(o => `${o.l.toId}|${o.col}`), splits = groupBy(o => `${o.l.fromId}|${o.col}`);
   const gapX = Math.max(22, G * 0.26);
@@ -920,8 +976,9 @@ function buildSvg(mode, options = {}){
   const trunkDone = new Set();
   items.forEach(o => {
     const { l, a, b, col } = o;
-    const sel = ui.selected && ui.selected.kind === 'link' && ui.selected.id === l.id && editing;
+    const sel = ui.selected && ui.selected.kind === 'link' && l.members.includes(ui.selected.id) && editing;
     const sw = sel ? 3.5 : 2;
+    const dash=linkScope(l,I)==='outer'?' stroke-dasharray="6 4"':'';
     const isMerge = merges.get(`${l.toId}|${col}`).length > 1;
     const isSplit = splits.get(`${l.fromId}|${col}`).length > 1;
     const x1 = a.x + 3, y1 = a.y, x2 = b.x - 3, y2 = b.y;
@@ -930,14 +987,14 @@ function buildSvg(mode, options = {}){
     if (isSplit){
       sx = x1 + gapX; sy = y1;
       const k = 's' + l.fromId + col;
-      if (!trunkDone.has(k)){ trunkDone.add(k); arrows.push(`<path d="M${x1},${y1} L${sx},${sy}" fill="none" stroke="${col}" stroke-width="2"/>`, `<circle cx="${sx}" cy="${sy}" r="3" fill="${col}"/>`); }
+      if (!trunkDone.has(k)){ trunkDone.add(k); arrows.push(`<path d="M${x1},${y1} L${sx},${sy}" fill="none" stroke="${col}" stroke-width="2"${dash}/>`, `<circle cx="${sx}" cy="${sy}" r="3" fill="${col}"/>`); }
     }
     // 終点
     let ex = x2, ey = y2, ang = 0;
     if (isMerge){
       ex = x2 - gapX; ey = y2;
       const k = 'm' + l.toId + col;
-      if (!trunkDone.has(k)){ trunkDone.add(k); arrows.push(`<path d="M${ex},${ey} L${x2 - ah},${y2}" fill="none" stroke="${col}" stroke-width="2"/>`, arrowHead(x2, y2, 0, col), `<circle cx="${ex}" cy="${ey}" r="3" fill="${col}"/>`); }
+      if (!trunkDone.has(k)){ trunkDone.add(k); arrows.push(`<path d="M${ex},${ey} L${x2 - ah},${y2}" fill="none" stroke="${col}" stroke-width="2"${dash}/>`, arrowHead(x2, y2, 0, col), `<circle cx="${ex}" cy="${ey}" r="3" fill="${col}"/>`); }
     }
     let d;
     if (isMerge) d = seg(sx, sy, ex, ey);
@@ -946,8 +1003,8 @@ function buildSvg(mode, options = {}){
       else { ang = Math.atan2(y2 - sy, x2 - sx); d = `M${sx},${sy} L${x2 - ah * Math.cos(ang)},${y2 - ah * Math.sin(ang)}`; }
       arrows.push(arrowHead(x2, y2, ang, col));
     }
-    arrows.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw}"/>`);
-    if (l.fromType === 'task') arrows.push(`<circle cx="${x1}" cy="${y1}" r="2.8" fill="${col}"/>`);
+    arrows.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw}"${dash}/>`);
+    if (l.fromType !== 'team') arrows.push(`<circle cx="${x1}" cy="${y1}" r="2.8" fill="${col}"/>`);
     else bracket(a, col);
     if (l.toType === 'team') bracket(b, col);
     if (editing) arrows.push(`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="16" data-kind="link" data-id="${esc(l.id)}"/>`);
@@ -1045,11 +1102,12 @@ function layoutSide(side, X, dir, ctx){
     const iw = W[3] - LY.padX * 2 - 13;
     const shown=state.meta.settings.omitUnchangedTasks?team.tasks.filter(k=>!ctx.unchanged.has(k.id)):team.tasks;
     const omitted=team.tasks.length-shown.length;
-    const rows = shown.map(k => {
-      const lines = wrap(k.text || '（未入力）', LY.tfs, iw - (k.status === 'new' ? 34 : 0), true);
-      const bodyH = lines.length * LY.tlh + LY.rowPad * 2;
+    const rows = shown.flatMap(k=>[{k,indent:0},...(state.meta.settings.showDetails?detailsOf(k).map(v=>({k:v,indent:16})):[])]).map(({k,indent}) => {
+      const partial=!state.meta.settings.showDetails&&ctx.partial.has(k.id);
+      const lines = wrap(k.text || '（未入力）', LY.tfs, iw - indent - (k.status === 'new' ? 34 : 0) - (partial?32:0), true);
+      const bodyH = Math.max(20,lines.length * LY.tlh + LY.rowPad * 2);
       const refRows = ctx.printRefRows?.get(k.id) || 1;
-      return { k, lines, bodyH, h: bodyH + (refRows - 1) * PRINT_REF_LINE_H };
+      return { k, lines, bodyH, indent, partial, h: bodyH + (refRows - 1) * PRINT_REF_LINE_H };
     });
     const addH = editing ? ADD_H : 0;
     const bodyH = rows.length || omitted ? LY.padY * 2 + rows.reduce((a, r) => a + r.h, 0) + (omitted?20:0) + addH : (editing ? LY.padY * 2 + addH : 30);
@@ -1108,19 +1166,20 @@ function layoutSide(side, X, dir, ctx){
       if (k.status === 'abolished'){ fill = COL.gray; bold = false; strike = true; }
       if (editing){
         ctx.shapes.push(rectS(x + 2, y, w - 4, r.h, { fill: 'transparent', stroke: 'none', cls: 'hitrow', tip: ui.linkMode ? null : 'クリックで編集／Ctrl・Shift＋クリックで複数選択／右クリックでメニュー', data: { kind: 'task', id: k.id } }));
-        const warn = ctx.leak.has(k.id) || ctx.orphan.has(k.id);
+        const warn = ctx.leak.has(k.id) || ctx.orphan.has(k.id) || (!state.meta.settings.showDetails&&detailsOf(k).some(v=>ctx.leak.has(v.id)||ctx.orphan.has(v.id)));
         if (warn) ctx.overlay.push(rectS(x + 2, y, w - 4, r.h, { fill: 'rgba(229,57,53,.07)', stroke: COL.warn, sw: 1.5, dash: '4 2', rx: 2 }));
         if (inMulti(k.id)) ctx.overlay.push(rectS(x + 1, y, w - 2, r.h, { fill: 'rgba(47,111,235,.10)', stroke: COL.sel, sw: 1.5, rx: 2 }));
         if (sel('task', k.id) || isSrc('task', k.id)) ctx.overlay.push(rectS(x + 1, y - 1, w - 2, r.h + 2, { fill: 'none', stroke: isSrc('task', k.id) ? COL.orange : COL.sel, sw: 2.2, dash: isSrc('task', k.id) ? '5 3' : null, rx: 2 }));
       }
-      const tx = x + LY.padX + 13;
-      ctx.shapes.push(txt(x + LY.padX, y + LY.rowPad, LY.tlh, '・', { fs: LY.tfs, fill, bold }));
+      const tx = x + LY.padX + 13 + r.indent;
+      ctx.shapes.push(txt(x + LY.padX + r.indent, y + LY.rowPad, LY.tlh, '・', { fs: LY.tfs, fill, bold }));
       r.lines.forEach((ln, i) => {
         const ly = y + LY.rowPad + i * LY.tlh;
         ctx.shapes.push(txt(tx, ly, LY.tlh, ln, { fs: LY.tfs, fill, bold }));
         if (strike) ctx.shapes.push(`<line x1="${tx}" y1="${(ly + LY.tlh / 2 + 1).toFixed(2)}" x2="${(tx + textW(ln, LY.tfs, false)).toFixed(2)}" y2="${(ly + LY.tlh / 2 + 1).toFixed(2)}" stroke="${COL.gray}" stroke-width="1.2"/>`);
       });
       if (k.status === 'new') ctx.shapes.push(badge(x + w - LY.padX - 30, y + (r.bodyH - 14) / 2, 'NEW', COL.newBadge));
+      if(r.partial)ctx.shapes.push(badge(x+w-LY.padX-(k.status==='new'?62:30),y+(r.bodyH-14)/2,'一部','#6B6B6B'));
       ctx.anchors.task[k.id] = { x: inner(3), y: y + r.bodyH / 2 };
       y += r.h;
     });
@@ -1282,6 +1341,7 @@ function renderToolbar(){
   $('#alignLevel').value = String(state.meta.settings.alignLevel);
   $('#chkCollapse').checked = state.meta.settings.collapseUnchanged;
   $('#chkOmitTasks').checked = state.meta.settings.omitUnchangedTasks;
+  $('#chkDetails').checked = state.meta.settings.showDetails;
   $('#printPaper').value = state.meta.settings.printPaper;
   renderDeptList();
   $('#btnPanel').classList.toggle('active', ui.panelOpen);
@@ -2341,7 +2401,7 @@ function makePrintPages(){
     // 改ページで跨ページの移管が増えることがある。確保した高さを減らさず、ページ割りの往復を防ぐ。
     grew = false;
     for (const [id, { type, lines }] of printRefs){
-      const reserved = printRefRows.get(id) || (type === 'task' ? 1 : 0);
+      const reserved = printRefRows.get(id) || (type !== 'team' ? 1 : 0);
       if (lines.length <= reserved) continue;
       printRefRows.set(id, lines.length);
       grew = true;
@@ -2410,6 +2470,7 @@ $('#btnCsv').onclick = exportCsv;
 $('#btnPrint').onclick = doPrint;
 $('#alignLevel').onchange = e => { state.meta.settings.alignLevel = Number(e.target.value); commit({panel:false}); };
 $('#chkCollapse').onchange = e => { state.meta.settings.collapseUnchanged = e.target.checked; commit({panel:false}); };
+$('#chkDetails').onchange = e => { state.meta.settings.showDetails = e.target.checked; ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null; commit(); };
 $('#chkOmitTasks').onchange = e => { state.meta.settings.omitUnchangedTasks = e.target.checked; commit({panel:false}); };
 $('#printPaper').onchange = e => { state.meta.settings.printPaper = e.target.value; commit({panel:false}); };
 $('#chkLegend').onchange = e => { state.meta.settings.showLegend = e.target.checked; commit({ panel: false }); };
