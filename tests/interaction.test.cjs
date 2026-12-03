@@ -737,6 +737,13 @@ function scenarios(){
     assert(diagramMetrics().colW[3]===480,'#15 非表示部・詳細も対象、上限480px');
     applyDiagramDimensions({diagramSize:'small',diagramWidths:manual,autoTaskWidth:false});state.meta.settings.hidden=[];state.meta.settings.showDetails=true;commit();
     const small=buildSvg('edit');assert(diagramMetrics().colW[3]===236&&small.svg.includes('font-size="11"')&&small.anchors.task[k.details[0].id]&&small.anchors.task[k.id],'#15 手動幅の復元・小文字と長い詳細の描画');
+    const widths=[112,130,130,275];
+    Object.assign(state.meta.settings,{diagramWidths:widths,autoTaskWidth:false});
+    // DOMスタブは各欄の値を共用するため、空欄で隠れた手動値の代替を確認する。
+    $('#diagramWidth3').value='';$('#diagramAuto').checked=true;
+    assert(diagramSizeDraft().diagramWidths[3]===275,'#15 自動幅の適用で空欄が手動幅を上書きしない');
+    const lines=wrap('漢漢漢漢）',14.5,58,true,true);
+    assert(same(lines,['漢漢漢','漢）']),'#15 バッジ横の禁則処理が幅を超えない');
     const bad=JSON.parse(JSON.stringify(state));Object.assign(bad.meta.settings,{diagramSize:'unknown',diagramWidths:[-10,9999,null,'300'],autoTaskWidth:'yes'});
     const norm=normalize(bad).meta.settings;assert(norm.diagramSize==='medium'&&same(norm.diagramWidths,[96,260,130,236])&&!norm.autoTaskWidth,'#15 不正値の正規化と幅の上下限');
   }
