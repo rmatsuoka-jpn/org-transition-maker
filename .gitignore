@@ -13,3 +13,9 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# CI専用の依存と成果物
+!tests/browser/package.json
+!tests/browser/package-lock.json
+node_modules/
+/artifacts/

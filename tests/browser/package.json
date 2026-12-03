@@ -1,0 +1,8 @@
+{
+  "name": "org-transition-maker-ci",
+  "version": "1.0.0",
+  "private": true,
+  "devDependencies": {
+    "playwright-core": "1.56.1"
+  }
+}

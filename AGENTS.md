@@ -63,6 +63,12 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 
 初回案内・新規作成・チュートリアル（#56）は `openProjectDialog()`、`createNewProject()`、`startTutorial()`、`refreshTutorialHighlights()` を参照する。既読はブラウザ設定、進行・強調は画面の一時状態。#62の再実行は `restartTutorial()`、目印・スクロールは `drawTutorialMarkers()`・`revealTutorialTarget()` を参照する。保存データ・履歴・SVG生成に混入させない。ツールバー（#57）の表示設定と編集パネル・付箋一覧の役割は区別する。
 
+## 開発・検証環境（#68）
+
+- 原則ChatGPTが実装・検証・修正・PR作成まで担当する。GitHub操作はプラグイン、実ブラウザ検証はGitHub Actionsを優先する。両方で実施不能な作業のみ理由・範囲・完了条件を添えてCodexへ依頼する。
+- 開発専用のテスト依存・CIフォントは許容するが、アプリ本体・配布物へのnpm依存、ビルド、外部通信、CSP緩和は禁止のまま。詳細は [開発環境](docs/chatgpt-development-environment.md) を参照する。
+- PR更新時のCIはドラフトでも実行し、古い同一PRのrunはキャンセルする。変更に関連するテストに限定し、最終HEADの結果と成果物を確認してPRに記録する。
+
 ## 作業の進め方
 
 1. **原則として1つのイシューにつき、1つのブランチ・1つのプルリクエスト**で対応する。
