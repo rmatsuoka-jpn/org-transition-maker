@@ -548,6 +548,41 @@ function scenarios(){
     const hiddenPlan=planOrderOptimization();
     assert(hiddenPlan.visible===0&&hiddenPlan.before===0&&!hiddenPlan.orders.length,'#16 非表示側リンクは評価しない');
   }
+  // #10: 対応行を保持した片側の部の折りたたみ、出力分離と一時展開。
+  {
+    setState(normalize(fixtures.sticky));ui.mode='edit';ui.search=null;ui.linkMode=false;
+    const I=buildIndex(),dept=I.get('dept_a').node,other=state.revised[0],target='detail_store';
+    const children=[...I].filter(([id,x])=>x.dept.id===dept.id&&id!==dept.id).map(([id])=>id);
+    const foldedLinks=state.links.filter(l=>I.get(l.fromId)?.dept.id===dept.id||I.get(l.toId)?.dept.id===dept.id);
+    const counts=deptFoldCounts(dept,I);
+    assert(counts.sections===dept.children.filter(c=>!c.skip).length&&counts.links===foldedLinks.length&&counts.tasks===dept.children.flatMap(c=>c.children).reduce((n,t)=>n+t.tasks.length,0)&&counts.notes>0,'#10 要約は保存中の課・係・業務・リンク・付箋数');
+    for(const level of [0,1,2]){
+      Object.assign(state.meta.settings,{alignLevel:level,includeNotes:true,showDetails:true});commit();
+      const snapshot=JSON.stringify(state),hist=JSON.stringify([undoStack,redoStack,lastSnap]),saved=localStorage.getItem(STORE_KEY);
+      const e=buildSvg('edit'),p=buildSvg('preview'),o=buildSvg('export'),print=makePrintPages();
+      const originalRows=e.bands.flatMap(b=>bandRows(b));
+      assert(toggleDeptFold(dept.id)&&ui.foldedDepts.has(dept.id),'#10 部の折りたたみ '+level);
+      const f=buildSvg('edit'),rr=rects(f.svg),rows=f.bands.flatMap(b=>bandRows(b));
+      assert(rr.filter(r=>r.kind==='deptFold'&&r.id===dept.id).length===1&&rr.filter(r=>r.kind==='node'&&r.id===dept.id&&!r.tag.includes('hitpad')).length===1&&rr.every(r=>!children.includes(r.id)),'#10 部の箱と要約を一度だけ表示、配下を省略 '+level);
+      assert(children.every(id=>!f.anchors.task[id]&&!f.anchors.box[id])&&f.interactionLinks.every(l=>!children.includes(l.fromId)&&!children.includes(l.toId))&&f.svg.includes('遷移リンク '+counts.links+'本（省略）'),'#10 省略したリンクを件数表示し架空の矢印を描かない '+level);
+      assert(same(rows.flatMap(row=>row.revised?[row.revised.n.id]:[]),originalRows.flatMap(row=>row.revised?[row.revised.n.id]:[]))&&Object.keys(e.anchors.task).filter(id=>I.get(id).side==='revised').every(id=>f.anchors.task[id]),'#10 反対側の行順と業務を維持 '+level);
+      assert(JSON.stringify(state)===snapshot&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===saved&&buildSvg('export').svg===o.svg&&buildSvg('preview').svg===p.svg&&same(makePrintPages(),print),'#10 保存・履歴・プレビュー・出力・印刷不変 '+level);
+      const reveal=buildSvg('edit',{search:{id:target,hits:new Set([target])}});
+      assert(reveal.anchors.task[target]&&ui.foldedDepts.has(dept.id)&&!reveal.svg.includes('data-kind="deptFold"'),'#10 検索では対象部だけ一時展開 '+level);
+      ui.linkMode=true;const link=buildSvg('edit');ui.linkMode=false;
+      assert(same(link.anchors,e.anchors)&&ui.foldedDepts.has(dept.id),'#10 リンク作成中だけ展開 '+level);
+      assert(toggleDeptFold(dept.id)&&!ui.foldedDepts.has(dept.id)&&same(buildSvg('edit').anchors,e.anchors),'#10 展開で端点を復元 '+level);
+    }
+    toggleDeptFold(dept.id);toggleDeptFold(other.id);
+    const both=buildSvg('edit');
+    assert(rects(both.svg).filter(r=>r.kind==='deptFold').length===2&&both.bands.flatMap(b=>bandRows(b)).every(r=>r.current||r.revised),'#10 左右独立・両側折りたたみで空行を残さない');
+    const q=buildSvg('edit',{search:{id:target,hits:new Set([target])}});
+    assert(q.anchors.task[target]&&rects(q.svg).filter(r=>r.kind==='deptFold').map(r=>r.id).join()===other.id,'#10 検索は別の折りたたみ部を維持');
+    ui.mode='preview';assert(!toggleDeptFold(dept.id)&&!buildSvg('preview').svg.includes('data-kind="deptFold"'),'#10 プレビューでは操作不可');
+    ui.mode='edit';const plan=planOrderOptimization();
+    assert(plan.visible===buildSvg('edit').interactionLinks.length&&ui.foldedDepts.size===2,'#10 自動整列は実際の表示リンクを評価し折りたたみ状態を維持');
+    setState(normalize(fixtures.city));assert(ui.foldedDepts.size===0,'#10 読み込み時に一時状態を初期化');
+  }
   return report;
 }
 function execute(html,fixtures){
