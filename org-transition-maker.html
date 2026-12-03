@@ -898,6 +898,7 @@ function detailMatches(source,candidates,links,allowName=true){
   if(known.length||!allowName)return known;
   return usable.filter(v=>!v.originId&&!links.some(l=>l.toId===v.id)&&normText(v.text)===normText(source.text));
 }
+function hasParentEvidence(k,links){return !!k.originId||[k,...detailsOf(k)].some(v=>v.originId||links.some(l=>l.toId===v.id));}
 function parentEvidence(a,b,links){
   return b.originId===a.id||links.some(l=>l.fromId===a.id&&l.toId===b.id)||
     detailsOf(a).some(v=>detailsOf(b).some(w=>detailEvidence(v,w,links)));
@@ -914,7 +915,7 @@ function inheritedDetail(x,other,I,links=state.links){
   const own=detailsOf(x.parentTask).filter(v=>v.status==='normal'&&normText(v.text)===normText(x.task.text));
   if(own.length!==1)return null;
   let related=parents.filter(p=>outgoing?parentEvidence(x.parentTask,p,links):parentEvidence(p,x.parentTask,links));
-  if(!related.length)related=parents.filter(p=>normText(p.text)===normText(x.parentTask.text));
+  if(!related.length)related=parents.filter(p=>normText(p.text)===normText(x.parentTask.text)&&!hasParentEvidence(outgoing?p:x.parentTask,links));
   if(other.kind==='node'&&(related.length!==1||x.team.tasks.filter(k=>normText(k.text)===normText(x.parentTask.text)).length!==1))return null;
   const pool=other.kind==='detail'?live:related.flatMap(detailsOf).filter(v=>v.status==='normal');
   const same=outgoing?detailMatches(x.task,pool,links):pool.filter(v=>detailMatches(v,[x.task],links).length);
@@ -3397,16 +3398,16 @@ function cleanupLeftovers(srcTaskIds, keepIds){
   const left=[];
   walkAllRows('revised',k=>{
     // 独立した詳細や明示的な移管リンクを持つ既存行を巻き込まない。
-    if(k.originId&&src.has(k.originId)&&!keep.has(k.id)&&!detailsOf(k).length&&!linksOf(k.id).length&&!state.notes.some(n=>n.targetId===k.id))left.push(k);
+    if(k.originId&&src.has(k.originId)&&!keep.has(k.id)&&!detailsOf(k).length&&!linksOf(k.id).length)left.push(k);
   });
   const top=left.filter(k=>{const x=I.get(k.id);return x.kind!=='detail'||!left.includes(x.parentTask);});
   if(!top.length)return;
   const names=top.slice(0,6).map(k=>'・'+k.text+'（'+pathOf(I.get(k.id))+'）').join('\n');
-  if(!confirm('改正後側にコピーが残っています。\n'+names+'\n移動したので削除しますか？（分割で残す場合はキャンセル）'))return;
+  if(!confirm('改正後側にコピーが残っています。\n'+names+'\n移動したので削除しますか？（空になるコピー親と削除対象の付箋も削除されます。分割で残す場合はキャンセル）'))return;
   const parents=top.map(k=>I.get(k.id)).filter(x=>x.kind==='detail').map(x=>x.parentTask);
   removeTasks(top.map(k=>k.id));
   // 全詳細が移ったコピー元の空の親は残さない。ただし移行先・独自の業務は維持。
-  const empty=parents.filter(k=>k.originId&&k.status==='normal'&&I.get(k.originId)?.task?.text===k.text&&!detailsOf(k).length&&!keep.has(k.id)&&!linksOf(k.id).length&&!state.notes.some(n=>n.targetId===k.id));
+  const empty=parents.filter(k=>k.originId&&k.status==='normal'&&I.get(k.originId)?.task?.text===k.text&&!detailsOf(k).length&&!keep.has(k.id)&&!linksOf(k.id).length);
   removeTasks(empty.map(k=>k.id));
 }
 
@@ -3421,7 +3422,7 @@ function detailDestination(s,t){
   const known=parents.filter(k=>parentEvidence(s.parentTask,k,state.links));
   if(known.length===1)return known[0];
   if(known.length>1)return null;
-  const matches=parents.filter(k=>!k.originId&&normText(k.text)===normText(s.parentTask.text));
+  const matches=parents.filter(k=>!hasParentEvidence(k,state.links)&&normText(k.text)===normText(s.parentTask.text));
   if(matches.length===1)return matches[0];
   if(matches.length>1)return null;
   const k=mkTask(s.parentTask.text);k.autoDetailParent=true;t.node.tasks.push(k);return k;
@@ -3510,6 +3511,7 @@ function performLink(src,toType,toId){
     const matches=known.length?known:available.filter(v=>normText(v.text)===name);
     if(matches.length>1||(!known.length&&s.node.tasks.filter(v=>normText(v.text)===name).length!==1))return ambiguous();
     const existing=matches[0];
+    if(existing&&!known.length&&hasParentEvidence(existing,state.links))return ambiguous();
     if(details.length){
       if(existing&&(!detailsOf(existing).length||existing.status!=='normal'))return ambiguous();
       const live=details.filter(v=>v.status!=='abolished');
@@ -3527,7 +3529,7 @@ function performLink(src,toType,toId){
       plan.push({target,insert:!existing,add});
     }else{
       // 単独業務を詳細の親に置き換えない。
-      if(existing&&detailsOf(existing).length)return ambiguous();
+      if(existing&&(detailsOf(existing).length||existing.status!=='normal'))return ambiguous();
       const target=existing||cloneTask(k);
       plan.push({target,insert:!existing,add:[]});
       moved.push(k.id);keep.push(target.id);

@@ -360,6 +360,17 @@ assert(actual.length===1&&actual[0][4]==='受付'&&actual[0][10]==='受付'&&act
   assert(transitionRows().slice(1).length===2,'#73 名称変更済み個別・包括対応のCSV整合');
 }
 
+
+{
+  const m=make(),c=m.add('current','A部','課','元係'),r=m.add('revised','B部','課','先係'),other=m.add('current','B部','課','先係');
+  const p=mkTask('文書管理'),foreign=mkTask('文書管理');p.details=[mkDetail('受付')];foreign.details=[mkDetail('受付')];c.tasks.push(p);other.tasks.push(foreign);
+  const q=cloneTask(foreign,true);r.tasks.push(q);setState(m.d);
+  const before=JSON.stringify(state);performLink({type:'team',id:c.id},'team',r.id);
+  assert(JSON.stringify(state)===before,'#73 同名だがコピー元が違う親への係移管は中止');
+  performLink({type:'detail',id:p.details[0].id},'team',r.id);
+  assert(r.tasks.length===2&&q.details.length===1&&r.tasks[1].details.length===1&&clean(),'#73 個別移管で同名別業務を独立して維持');
+}
+
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
 
