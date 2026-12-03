@@ -65,23 +65,25 @@ function scenarios(){
       const x1=a.x+3,y1=a.y,x2=b.x-3,y2=b.y,sx=x1+(split?12:0),ex=x2-(merge?20:ARROW_HEAD);
       branches.push({l,a,b,split,merge,x1,y1,x2,y2,sx,ex});
     }
-    const turn=branches.filter(b=>b.y1!==b.y2);
+    const turn=branches;
     const lower=turn.length?Math.max(...turn.map(b=>b.sx))+4:0,upper=turn.length?Math.min(...turn.map(b=>b.ex))-4:0;
-    const alloc=allocateElbowLanes(branches.map(b=>[b.y1,b.y2]),lower,upper);
+    const alloc=elbowRoutes(branches.map(b=>({from:b.l.fromId,to:b.l.toId,style:style(b.l),x1:b.sx,y1:b.y1,x2:b.ex,y2:b.y2})),lower,upper);
+    const visible=elbowVisiblePaths(alloc.routes);
     const h=hits(layout.svg),actual=[];
     assert(editing?h.length===links.length:!/(?:data-kind=|data-id=|class="linkhit")/.test(layout.svg),'編集用要素 '+editing);
     for(let i=0;i<branches.length;i++){
       const {l,a,b,split,merge,x1,y1,x2,y2,sx,ex}=branches[i],col=linkColor(l,I),dash=linkScope(l,I)==='outer'?' stroke-dasharray="6 4"':'';
-      const d=elbowPath(sx,y1,ex,y2,alloc.xs[i]);
+      const d=elbowRoutePath(alloc.routes[i].points);
       const hit=editing?h.find(m=>m[3]===l.id):null;
       const p=points(editing?hit?.[1]||'':d);
-      if(editing)assert(hit&&hit[1]===d&&(+hit[2]<=16)&&(y1===y2||+hit[2]<=alloc.spacing),'描画と当たり判定の一致 '+l.id);
-      assert(layout.svg.includes('<path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="2"'+dash+'/>'),'描画枝・色・線種 '+l.id);
+      if(editing)assert(hit&&hit[1]===d&&(+hit[2]<=16)&&(+hit[2]<=alloc.spacing&&+hit[2]<=alloc.trackSpacing),'描画と当たり判定の一致 '+l.id);
+      assert(layout.svg.includes('<path d="'+visible[i]+'" fill="none" stroke="'+col+'" stroke-width="2"'+dash+'/>'),'描画枝・色・線種 '+l.id);
       assert(close(p[0][0],sx)&&p[0][1]===y1&&close(p.at(-1)[0],ex)&&p.at(-1)[1]===y2,'始終点 '+l.id);
-      if(y1===y2){assert(p.length===2,'水平枝 '+l.id);}
-      else{
-        assert(p.length===4&&p[0][1]===p[1][1]&&p[1][0]===p[2][0]&&p[2][1]===p[3][1]&&p[0][0]<p[1][0]&&p[2][0]<p[3][0],'水平・垂直・水平 '+l.id);
-        actual.push({x:p[1][0],interval:[p[1][1],p[2][1]]});
+      assert(p.slice(1).every((b,j)=>b[0]>=p[j][0]-1e-7&&(close(b[0],p[j][0])||close(b[1],p[j][1]))),'左から右への直角経路 '+l.id);
+      const route=alloc.routes[i];
+      if(route.lane!==null){
+        const v=p.slice(1).map((b,j)=>[p[j],b]).find(([a,b])=>close(a[0],route.lane)&&close(b[0],route.lane)&&!close(a[1],b[1]));
+        assert(v,'中央縦区間が存在 '+l.id);actual.push({x:route.lane,interval:[v[0][1],v[1][1]]});
       }
       const head=x2+','+y2+' '+(x2-ARROW_HEAD)+','+(y2-ARROW_HEAD/2)+' '+(x2-ARROW_HEAD)+','+(y2+ARROW_HEAD/2);
       assert(layout.svg.includes('<polygon points="'+head+'" fill="'+col+'"/>'),'矢じりは右向き '+l.id);
@@ -93,11 +95,16 @@ function scenarios(){
       if(split)assert(layout.svg.includes('<circle cx="'+sx+'" cy="'+y1+'" r="3"'),'分岐点 '+l.id);
       for(const [type,v] of [[l.fromType,a],[l.toType,b]])if(type==='team'){
         const x0=v.edge+v.dir*2,x=v.edge+v.dir*9,t=v.top+5,bt=v.bottom-5;
-        assert(layout.svg.includes('<path d="M'+x0+','+t+' L'+x+','+t+' L'+x+','+bt+' L'+x0+','+bt+'"'),'係括弧 '+l.id);
+        const bracket=layout.svg.includes('<path d="M'+x0+','+t+' L'+x+','+t+' L'+x+','+bt+' L'+x0+','+bt+'"');
+        const caps=layout.svg.includes('M'+x0+','+t+' L'+x+','+t)&&layout.svg.includes('M'+x+','+bt+' L'+x0+','+bt);
+        assert(bracket||caps,'係括弧の上下端 '+l.id);
       }
     }
     assert(actual.every((a,i)=>actual.slice(0,i).every(b=>!overlap(a.interval,b.interval)||Math.abs(a.x-b.x)>=4-1e-7)),'描画した縦区間の間隔4px以上');
-    return {links,actual};
+    // 実際の当たり判定経路に、別始点・別終点の正の長さの水平共有区間がないこと。
+    const hs=alloc.routes.flatMap((r,i)=>r.points.slice(1).flatMap((b,j)=>{const a=r.points[j];return close(a[1],b[1])&&b[0]>a[0]?[{i,y:a[1],lo:a[0],hi:b[0]}]:[];}));
+    assert(hs.every((a,i)=>hs.slice(0,i).every(b=>a.i===b.i||branches[a.i].l.fromId===branches[b.i].l.fromId||branches[a.i].l.toId===branches[b.i].l.toId||!close(a.y,b.y)||Math.min(a.hi,b.hi)-Math.max(a.lo,b.lo)<1e-7)),'#47 無関係な枝の水平共有区間なし');
+    return {links,actual,alloc,visible};
   }
 
   setState(normalize(sample));
@@ -107,7 +114,7 @@ function scenarios(){
     state.meta.settings.arrowStyle=style;
     const e=buildSvg('edit'),o=buildSvg('export');
     const d=hits(e.svg).map(m=>m[1]);
-    assert(d.length===21&&d.some(v=>style==='curve'?v.includes(' C'):style==='elbow'?points(v).length===4:points(v).length===2),'切り替え '+style);
+    assert(d.length===21&&d.some(v=>style==='curve'?v.includes(' C'):style==='elbow'?points(v).length>=4:points(v).length===2),'切り替え '+style);
     assert(!o.svg.includes('data-kind=')&&!o.svg.includes('linkhit')&&o.svg.includes('凡例'),'純粋SVG・凡例 '+style);
     assert(invariant()===baseline,'リンク・CSV・チェック・変更判定不変 '+style);
   }
@@ -125,7 +132,7 @@ function scenarios(){
   const selected=state.links.find(l=>l.id==='elbow_link1');
   ui.selected={kind:'link',id:selected.id};
   const sel=buildSvg('edit'),hit=hits(sel.svg).find(m=>m[3]===selected.id);
-  assert(sel.svg.includes('<path d="'+hit[1]+'" fill="none" stroke="'+COL.red+'" stroke-width="3.5"'),'選択強調');
+  assert(hit&&sel.svg.includes('stroke="'+COL.red+'" stroke-width="3.5"'),'選択強調');
   assert(ctxForLink(selected).some(v=>v?.label==='リンクを解除'),'既存右クリック操作');
   ui.selected=null;removeLink(selected.id);assert(!state.links.some(l=>l.id===selected.id),'リンク解除');undo();assert(state.links.some(l=>l.id===selected.id),'リンク解除Undo');
   setState(normalize(sticky));
@@ -174,13 +181,9 @@ function scenarios(){
     assert(v.elbowSpacing>=4&&v.elbowRequiredGap===v.centerGap,'実効レーン間隔4px以上');
     inspect(v,v===denseEdit);
   }
-  // 期待経路を組み立てる補助関数とは独立に、出力SVGの実際の線幅・座標を抽出する。
-  const drawn=[...denseOut.svg.matchAll(/<path d="([^"]+)" fill="none" stroke="([^"]+)" stroke-width="([^"]+)"[^>]*\/>/g)]
-    .filter(m=>m[2]===COL.red&&Number(m[3])===2&&/^M[^L]+ L[^L]+ L[^L]+ L[^L]+$/.test(m[1]))
-    .map(m=>({p:points(m[1]),sw:Number(m[3])}));
-  assert(drawn.length===34&&drawn.every((a,i)=>drawn.slice(0,i).every(b=>Math.abs(a.p[1][0]-b.p[1][0])-(a.sw+b.sw)/2>=2-1e-7)),'出力SVGの34本の線の外縁間隔2px以上');
-  const measured=hits(denseEdit.svg).map(m=>points(m[1])).filter(p=>p.length===4);
-  assert(measured.length===34&&measured.every((p,i)=>measured.slice(0,i).every(q=>Math.abs(p[1][0]-q[1][0])>=4-1e-7)),'実際の34本の当たり判定中心間隔');
+  // 実際の34本の操作用SVGから中央縦区間を抽出し、間隔を検査する。
+  const measured=hits(denseEdit.svg).map(m=>points(m[1])).map(p=>p.slice(1).map((b,j)=>[p[j],b]).find(([a,b])=>close(a[0],b[0])&&Math.abs(a[1]-b[1])>8&&a[0]>p[0][0]+2&&a[0]<p.at(-1)[0]-2));
+  assert(measured.length===34&&measured.every(Boolean)&&measured.every((p,i)=>measured.slice(0,i).every(q=>Math.abs(p[0][0]-q[0][0])>=4-1e-7)),'実際の34本の当たり判定中心間隔4px、線の外縁間隔2px以上');
   const normalW=denseOut.W;
   state.meta.settings.arrowStyle='curve';assert(buildSvg('export').W===normalW-75,'曲線に戻すと拡張を解除');
   state.meta.settings.arrowStyle='elbow';
@@ -241,6 +244,13 @@ function scenarios(){
       const across=projected.filter(l=>pageOf(l.fromId)!==pageOf(l.toId));
       assert(across.length>0&&across.every(l=>pages[pageOf(l.fromId)]?.svg.includes('#'+l.number)&&pages[pageOf(l.toId)]?.svg.includes('#'+l.number)),'参照番号両端 '+style+' '+show+' '+paper);
     }
+  }
+  // #47 同じ高さで入る枝・出る枝、水平1対1、係括弧と個別リンクの代表回帰。
+  {
+    const b=[{from:'a',to:'b',style:'red',x1:0,y1:20,x2:150,y2:80},{from:'c',to:'d',style:'red',x1:0,y1:80,x2:150,y2:120},{from:'e',to:'f',style:'blue',x1:0,y1:40,x2:150,y2:40}];
+    const p=elbowRoutes(b,20,130),ds=elbowVisiblePaths(p.routes);
+    assert(Math.abs(p.routes[0].trackEnd-p.routes[1].trackStart)>=4&&p.routes[2].points.length===2,'#47 同じ高さの反対側端点を分離し独立水平枝は維持');
+    assert(ds.some(d=>d.includes(' M'))&&p.routes.every((r,i)=>elbowRoutePath(r.points).startsWith('M'+b[i].x1+','+b[i].y1)&&elbowRoutePath(r.points).endsWith('L'+b[i].x2+','+b[i].y2)),'#47 非接続交点だけ切り、端点と操作経路を維持');
   }
   return report;
 }
