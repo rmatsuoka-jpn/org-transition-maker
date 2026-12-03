@@ -135,7 +135,7 @@
   .p-head{font-weight:700;font-size:calc(var(--ui-size) + 2px);margin:0 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
   .p-sub{color:var(--muted);font-size:var(--ui-size);margin:-6px 0 10px}
   .field{margin-bottom:10px}
-  .field>label{display:block;font-size:var(--ui-size);color:var(--muted);margin-bottom:3px}
+  .field>.field-label{display:block;font-size:var(--ui-size);color:var(--muted);margin-bottom:3px}
   .field input[type=text],.field textarea,.field select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff}
   .field input:focus,.field textarea:focus,.field select:focus,.tasks input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(226,112,31,.15)}
   .field textarea{resize:vertical;min-height:52px}
@@ -247,7 +247,7 @@
   .choices input{margin:0;accent-color:var(--sel)}
   .swatch{display:inline-block;width:16px;height:16px;border:1px solid var(--line);border-radius:4px;flex:none}
   .field input[type=text],.field textarea,.field select{padding:var(--ui-pad)}
-  .field>label{margin-bottom:4px}
+  .field>.field-label{margin-bottom:4px}
   .btns .btn,.quick .btn{white-space:normal;height:auto;min-height:var(--ui-small);padding:4px var(--ui-pad)}
   .quick{grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr))}
   .tasks .trow{flex-wrap:wrap}
@@ -2562,15 +2562,30 @@ function renderDeptList(){
 
 /* ---------- 右パネル ---------- */
 // 少数選択肢はネイティブのラジオで操作・キーボード入力を共通化する。
-function choices(key,label,opts,value,change){
-  return h('div',{class:'choices',role:'group','aria-label':label},opts.map(([v,caption,color],i)=>{
+function choices(key,opts,value,change){
+  return h('div',{class:'choices',role:'radiogroup'},opts.map(([v,caption,color],i)=>{
     const id='choice-'+key+'-'+i;
     return h('label',null,h('input',{id,name:'choice-'+key,type:'radio',value:v,checked:value===v,onchange:()=>{
       change(v);document.getElementById(id)?.focus();
     }}),color?h('span',{class:'swatch',style:'background:'+color,'aria-hidden':'true'}):null,caption);
   }));
 }
-function field(label, input){ return h('div', { class: 'field' }, h('label', null, label), input); }
+// 編集パネルだけのID。再描画・一覧の増減でも重複せず、図のデータには保存しない。
+let panelFieldSerial=0;
+function nextPanelFieldId(){return 'panel-field-'+(++panelFieldSerial);}
+function field(label,input){
+  const id=nextPanelFieldId();
+  input.setAttribute('id',id);
+  return h('div',{class:'field'},h('label',{class:'field-label',for:id},label),input);
+}
+function choiceField(label,group){
+  const id=nextPanelFieldId();
+  group.setAttribute('aria-labelledby',id);
+  return h('div',{class:'field'},h('div',{class:'field-label',id},label),group);
+}
+function infoField(label,content){
+  return h('div',{class:'field'},h('div',{class:'field-label'},label),content);
+}
 function btn(label, fn, cls = ''){ return h('button', { class: 'btn small ' + cls, onclick: fn }, label); }
 function textInput(obj, key, opts = {}){
   const tag = opts.multiline ? 'textarea' : 'input';
@@ -2671,8 +2686,8 @@ function panelNote(n){
   const ta=h('textarea',{rows:5,value:n.text,'data-field':'text',
     oninput:e=>{n.text=cleanNoteText(e.target.value);renderDiagram();},
     onchange:e=>{updateNote(n.id,{text:e.target.value},{panel:false,diagram:false});const b=document.querySelector(`[data-note-list-id="${CSS.escape(n.id)}"]`);if(b)b.textContent=noteListLabel(n);}});
-  const color=choices(n.id,'付箋の色',Object.entries(NOTE_COLORS).map(([v,c])=>[v,c.label,c.fill]),n.color,v=>updateNote(n.id,{color:v}));
-  return [h('div',{class:'p-head'},'付箋（メモ）'),h('div',null,noteLabel(info)),field('文字',ta),field('色',color),btn('対象へ移動',()=>{const x=buildIndex().get(n.targetId);if(x){if(!lastNoteIds.includes(n.id))revealNote(n.id);selectAndReveal(isRow(x)?'task':'node',n.targetId);}}),btn('付箋を削除',()=>deleteNote(n.id),'danger')];
+  const color=choices(n.id,Object.entries(NOTE_COLORS).map(([v,c])=>[v,c.label,c.fill]),n.color,v=>updateNote(n.id,{color:v}));
+  return [h('div',{class:'p-head'},'付箋（メモ）'),h('div',null,noteLabel(info)),field('文字',ta),choiceField('色',color),btn('対象へ移動',()=>{const x=buildIndex().get(n.targetId);if(x){if(!lastNoteIds.includes(n.id))revealNote(n.id);selectAndReveal(isRow(x)?'task':'node',n.targetId);}}),btn('付箋を削除',()=>deleteNote(n.id),'danger')];
 }
 function renderPanel(){
   renderPanelContent();refreshTutorialHighlights();
@@ -2915,10 +2930,10 @@ function panelNode(info, I){
     info.parent ? h('div', { class: 'p-sub' }, pathOf(info.level === 2 ? { dept: info.dept, section: info.section } : { dept: info.dept })) : null,
     lv===0?btn(ui.foldedDepts.has(n.id)?'部を展開':'部を折りたたむ',()=>toggleDeptFold(n.id)):null,
     field('名称', textInput(n, 'name')),
-    field('状態', choices(n.id,'組織の状態',stOpts,n.status,v=>{n.status=v;commit();})),
+    choiceField('状態', choices(n.id,stOpts,n.status,v=>{n.status=v;commit();})),
     n.status === 'renamed' ? field('旧名称（「旧：○○」と表示）', textInput(n, 'prevName')) : null,
     field('注釈（箱の下に赤字で表示。例：「B部に移管」）', textInput(n, 'note', { multiline: true })),
-    lv > 0 ? h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!n.skip, onchange: e => { n.skip = e.target.checked; commit(); } }),
+    lv > 0 ? h('label', { class: 'chk' }, h('input', { id: nextPanelFieldId(), type: 'checkbox', checked: !!n.skip, onchange: e => { n.skip = e.target.checked; commit(); } }),
       `この${lvName(lv)}を置かない（線だけ通す）`) : null,
     h('div', { class: 'btns' },
       btn('↑ 上へ', () => moveIn(info.list, n, -1)), btn('↓ 下へ', () => moveIn(info.list, n, 1)),
@@ -2946,7 +2961,7 @@ function taskEditor(team, side, detail=false){
   const stOpts = side === 'current' ? [['normal', '通常'], ['abolished', '廃止']] : [['normal', '通常'], ['new', '新設']];
   const box = h('div', { class: 'tasks' });
   team.tasks.forEach((k, i) => {
-    const input = h('input', { type: 'text', value: k.text, 'data-task-input': k.id, placeholder: label+'名',
+    const input = h('input', { id: nextPanelFieldId(), type: 'text', value: k.text, 'data-task-input': k.id, placeholder: label+'名', 'aria-label': `${label}名（${i+1}行目）`,
       oninput: e => { k.text = e.target.value; renderDiagram(); },
       onchange: () => commit({ panel: false }),
       onkeydown: e => {
@@ -2974,7 +2989,7 @@ function taskEditor(team, side, detail=false){
     });
     const row = h('div', { class: 'trow' + (warn.has(k.id) ? ' warnrow' : '') + (ui.selected && ui.selected.id === k.id ? ' sel' : '') },
       input,
-      h('select', { value: k.status, title: '状態', onchange: e => { setRowStatus(k,e.target.value); commit({ panel: false }); } }, stOpts.map(([v, l]) => h('option', { value: v }, l))),
+      h('select', { id: nextPanelFieldId(), value: k.status, title: '状態', 'aria-label': `${label}の状態（${i+1}行目）`, onchange: e => { setRowStatus(k,e.target.value); commit({ panel: false }); } }, stOpts.map(([v, l]) => h('option', { value: v }, l))),
       h('button', { class: 'icon-btn', title: '上へ', onclick: () => moveIn(team.tasks, k, -1) }, '↑'),
       h('button', { class: 'icon-btn', title: '下へ', onclick: () => moveIn(team.tasks, k, 1) }, '↓'),
       side === 'current' ? h('button', { class: 'icon-btn', title: 'この'+label+'からリンク', onclick: () => startLink({ type, id: k.id }) }, '↔') : null,
@@ -3034,7 +3049,7 @@ function panelTask(info, I){
     orphans.includes(k.id) ? h('div', { class: 'hint', style: 'color:#8a5a00' }, '出所不明：移行元のリンクがありません。リンクを作るか、新設にしてください。') : null,
     ...((side === 'revised' ? orphans : leaks).includes(k.id) ? candidateBox(k, side) : []),
     field(detail?'詳細名':'業務名', textInput(k, 'text', { multiline: true })),
-    field('状態', choices(k.id,detail?'詳細の状態':'業務の状態',stOpts,k.status,v=>{setRowStatus(k,v);commit();})),
+    choiceField('状態', choices(k.id,stOpts,k.status,v=>{setRowStatus(k,v);commit();})),
     isRow(origin) ? h('div', { class: 'hint' }, `コピー元：${origin.task.text}（${pathOf(origin)}）`) : null,
     h('div', { class: 'btns' },
       btn('↑ 上へ', () => moveIn(info.list, k, -1)), btn('↓ 下へ', () => moveIn(info.list, k, 1)),
@@ -3059,10 +3074,10 @@ function panelLink(l){
     h('div', { class: 'p-head' }, '遷移リンク'),
     group?.members.length>1?h('div',{class:'hint'},'詳細を非表示にしたため、複数のリンクを1本にまとめています。個別のリンクを選択して編集できます。'):null,
     group?.members.length>1?linkList(state.links.filter(v=>group.members.includes(v.id)),I):null,
-    field('移行元（現行）', h('div', null, desc(f))),
-    field('移行先（改正後）', h('div', null, desc(t))),
-    field('区分', h('div', null, (l.fromType === 'team' || l.toType === 'team' ? '係単位' : (l.fromType==='detail'||l.toType==='detail'?'詳細単位':'業務単位')) + '・' + (sc === 'inner' ? '部内の異動' : '他部への移管'))),
-    field('色', choices(l.id,'リンクの色',linkColorChoices(l).map(([v,lab])=>[v,lab,v|| (sc==='inner'?COL.red:COL.blue)]),l.color||'',v=>{l.color=v;commit();})),
+    infoField('移行元（現行）', h('div', null, desc(f))),
+    infoField('移行先（改正後）', h('div', null, desc(t))),
+    infoField('区分', h('div', null, (l.fromType === 'team' || l.toType === 'team' ? '係単位' : (l.fromType==='detail'||l.toType==='detail'?'詳細単位':'業務単位')) + '・' + (sc === 'inner' ? '部内の異動' : '他部への移管'))),
+    choiceField('色', choices(l.id,linkColorChoices(l).map(([v,lab])=>[v,lab,v|| (sc==='inner'?COL.red:COL.blue)]),l.color||'',v=>{l.color=v;commit();})),
     h('div', { class: 'btns' }, btn('リンクを解除', () => removeLink(l.id), 'danger'), btn('閉じる', () => { ui.selected = null; renderAll(); }))
   ];
 }
