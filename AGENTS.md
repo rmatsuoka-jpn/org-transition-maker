@@ -45,6 +45,7 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 | チェック | `runChecks()`（引き継ぎ漏れ／出所不明）、`changedDepts()`、`visibleDepts()` | |
 | 付箋 | `addNote()`、`updateNote()`、`deleteNote()`、`pruneNotes()`、`layoutNotes()`、`panelNotes()`、`revealNote()` | 対象IDに紐付くメモ、履歴確定前の孤立除去、SVGの外周配置、一覧・出力設定 |
 | 状態・履歴 | `ui`、`setState()`、`commit()`、`undo()`、`redo()`、`persist()`、`normalize()` | `commit()` が履歴・自動保存・再描画をまとめて行う |
+| 組織対応・行揃え | `makeBands()`、`bandRows()`、`nearbyOrgUnit()` | 直接の組織対応を優先。対応のない改正後の下位組織に既存親の対応がある場合は、別親からの移管リンクだけで行を移さず、所属内挿入を使う（#41・#48）。移管リンクの保存・描画は変えない |
 | 描画 | `buildSvg()`、`layoutSide()`（内部に `place()`、`drawOrgBox()`、`drawTaskBox()`）、`renderDiagram()` | 矢印の合流・分岐は `buildSvgLayout()` の「遷移矢印」のブロック。折れ線は `allocateElbowLanes()` と `elbowPath()` で縦区間を分離。edit／preview／exportを区別 | 
 | 図の一時操作 | `buildConnectionIndex()`、`connectionFocus()`、`bindDiagramInteraction()`、`updateDiagramInteraction()`、`nearestArrowLinks()`、`addButtonVisible()` | 表示リンクの索引とイベント委譲による強調・追加ボタン。最近接の表示線で強調しクリックの当たり判定と分離。再描画時に初期化し保存や出力に含めない |
 | パネル | `renderPanel()`、`panelHome()`、`panelNode()`、`panelTask()`、`panelLink()`、`panelMulti()`、`taskEditor()` | 右側の編集パネル |
