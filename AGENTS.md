@@ -55,7 +55,7 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 | ドラッグ・画面移動 | `dragSource()`、`dropPlan()`、`applyDrop()`、`objectDropAt()`、`panDrag`、`objectDrag`、`resetPan()` | 同じ親の並べ替え、既存移管への委譲、画面座標のヒット判定。ドラッグ・パンは一時状態 |
 | 移す・つなぐ | `startLink()`、`startAddFrom()`、`performLink()`、`performMulti()`、`cleanupLeftovers()`、`selectTask()` | 複数選択（Ctrl／Shift）と統合を含む |
 | 右クリック | `openCtx()`、`ctxForTask()`、`ctxForNode()`、`ctxForLink()`、`ctxForMulti()` | |
-| 取り込み | `parseImport()`、`buildFromRows()`、`autoMatchRevised()`、`normText()`、`AI_PROMPT` | テキスト・Excelの取り込みと自動の対応づけ |
+| 取り込み | `parseImport()`、`buildFromRows()`、`autoMatchRevised()`、`importPlan()`、`importTree()`、`normText()`、`AI_PROMPT` | 予測と確定は同じ計画処理。複製データを明示的に渡し、確定前に保存状態・履歴を変更しない。ツリーには入力対象と影響する詳細を表示 |
 | 出力 | `toPngBlob()`、`exportPng()`、`copyPng()`、`exportSvg()`、`exportCsv()`、`doPrint()`、`saveJson()` | |
 
 ## 作業の進め方
