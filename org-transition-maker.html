@@ -949,7 +949,7 @@ function makeBands(level, I, vis){
     }
   }
   const exact = new Set();
-  // 1. コピー元の組織、2. 業務・係の移管リンク、3. 同名（曖昧な場合は結ばない）。
+  // コピー元の組織・下位組織のコピー元・同名を先に確定し、移管リンクは最後に補う。
   for(const u of units.revised){
     const a=byId.get(u.n.originId);
     if(a && a.side==='current' && a.lv===u.lv){join(a,u,0);exact.add(u.n.id);}
@@ -960,7 +960,6 @@ function makeBands(level, I, vis){
     const a=owner.get(x.node.originId),b=owner.get(id);
     if(a&&b&&a.lv===b.lv)join(a,b,2);
   }
-  for(const l of state.links)join(owner.get(l.fromId),owner.get(l.toId),3);
   const sameOrg=(a,b)=>!!a&&!!b&&(b.originId===a.id||(!a.skip&&!b.skip&&a.name.trim()===b.name.trim())||(a.skip&&b.skip));
   for(const b of units.revised){
     if(exact.has(b.n.id)||b.n.status==='new')continue;
@@ -971,6 +970,30 @@ function makeBands(level, I, vis){
     // 無名・階層省略の組織は親まで一致する場合だけ対応させる。
     if((!name||b.n.skip)&&!local.length)continue;
     if(candidates.length===1)join(candidates[0],b,1);
+  }
+  // #48: 直接の組織対応がない下位組織を、別の親からの業務移管だけで移動させない。
+  // コピー元・下位組織のコピー元・同名による組織対応は維持する。
+  const directRevised=new Set(edges.map(e=>e.b));
+  const currentParents=new Map(),parentMatches=new Map();
+  for(const a of units.current)for(const [i,p] of a.parents.entries()){
+    if(!currentParents.has(i))currentParents.set(i,new Map());
+    currentParents.get(i).set(p.id,{node:p,parents:a.parents.slice(0,i)});
+  }
+  for(const b of units.revised)for(const [i,p] of b.parents.entries()){
+    if(parentMatches.has(p.id))continue;
+    const nodes=currentParents.get(i)||new Map(),direct=nodes.get(p.originId);
+    if(direct){parentMatches.set(p.id,direct.node.id);continue;}
+    const name=(p.prevName||p.name).trim();
+    const matches=p.status==='new'||p.skip||!name?[]:[...nodes.values()].filter(v=>v.node.status!=='abolished'&&!v.node.skip&&v.node.name.trim()===name&&
+      (i===0||v.parents[i-1]?.id===parentMatches.get(b.parents[i-1].id)));
+    parentMatches.set(p.id,matches.length===1?matches[0].node.id:null);
+  }
+  for(const l of state.links){
+    const a=owner.get(l.fromId),b=owner.get(l.toId);if(!a||!b)continue;
+    // 移管された課の直下では、その課の直接対応を部より優先する。
+    const depth=b.parents.findLastIndex(p=>parentMatches.get(p.id));
+    const outside=!directRevised.has(b.n.id)&&depth>=0&&a.parents[depth]?.id!==parentMatches.get(b.parents[depth].id);
+    if(!outside)join(a,b,3);
   }
   const groups=new Map();
   for(const side of ['current','revised'])for(const u of units[side]){
@@ -2339,7 +2362,7 @@ function panelHome(){
       '色は自動で部内は赤、他部は青です。部内は実線、他部は破線で、手動の色変更でも線種は変わりません。［表示］で変更件数（全体のCSV行単位）と凡例を切り替えられます。', h('br'),
       '［表示］の「矢印の形」で曲線（既定）／折れ線／直線を切り替えられます。折れ線は縦区間を4px以上離し、必要な場合だけ中央の幅を自動で広げます。印刷では文字サイズを保つため拡張を制限し、収まらない場合は表示する部を絞るか矢印の形を変えてください。'),
     guideSec('alignment', '左右の行揃え・印刷',
-      '［表示］の「揃える単位」で部・課・係を切り替えます。分割・統合・移管は同じ帯にまとまります。', h('br'),
+      '［表示］の「揃える単位」で部・課・係を切り替えます。分割・統合・移管は帯の対応の手がかりになります。組織の直接対応を優先し、既存の親に対応がある新設課・係は別の親からの業務移管だけで所属を越えて配置しないようにします。', h('br'),
       '「変化のない帯をたたむ」「変化のない業務を省く」で図を短くできます。隠れた業務を編集する場合は設定をオフにしてください。', h('br'),
       '［出力］でA4横／A3横を選んで印刷・PDF保存します。大きな帯だけ下位組織の境目で分け、ページをまたぐ矢印は同じ参照番号を付けます。最小単位でも収まらない場合は省略設定を変更してください。'),
     guideSec('check', 'チェックの意味',
