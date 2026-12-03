@@ -39,7 +39,7 @@ assert(rows.filter(r=>r[4]==='連絡').length===2,'CSV分割は移行先ごと�
 assert(rows.some(r=>r[4]==='旧帳票'&&r[5]==='廃止')&&rows.some(r=>r[10]==='電子署名'&&r[5]==='新設'),'CSV詳細の廃止・新設');
 assert(rows.some(r=>r[3]==='照会対応'&&!r[4]&&r[5]==='継続'),'詳細なし業務の継続');
 const loaded=normalize(JSON.parse(JSON.stringify(state)));
-assert(loaded.schemaVersion===5&&!loaded.meta.settings.showDetails&&loaded.links.length===8,'JSON詳細・リンク・設定を復元');
+assert(loaded.schemaVersion===6&&!loaded.meta.settings.showDetails&&loaded.links.length===8,'JSON詳細・リンク・設定を復元');
 const ch=changedDepts();
 assert(!ch.has('dept_d')&&!ch.has('dept_rd')&&ch.has('dept_a')&&ch.has('dept_rb'),'部の変更判定');
 const unchanged=unchangedTaskIds(I,runChecks());
@@ -304,6 +304,61 @@ assert(actual.length===1&&actual[0][4]==='受付'&&actual[0][10]==='受付'&&act
   '詳細のコピー・係移管・個別リンクが同じIDの組なら個別リンク1行');
 }
 
+
+
+ // #71・#73: 自動生成親の保存・削除、コピーと個別移管の対応をIDで確認。
+{
+  const m=make(),c=m.add('current','A部','課','元係'),r=m.add('revised','B部','課','先係');
+  const p=mkTask('文書管理');p.details=[mkDetail('受付'),mkDetail('保存')];c.tasks.push(p);
+  setState(m.d);performLink({type:'task',id:p.id},'team',r.id);
+  const q=r.tasks[0],first=q.details[0].id,last=q.details[1].id;
+  assert(q.autoDetailParent===true&&clean(),'#71 詳細移管専用親を識別');
+  removeTasks([first]);commit();assert(buildIndex().has(q.id)&&buildIndex().has(last),'#71 途中削除で親を保持');
+  setState(normalize(JSON.parse(JSON.stringify(state))));
+  ui.selected={kind:'task',id:q.id};ui.multi=[q.id];ui.anchor=q.id;
+  removeTasks([last]);commit();
+  assert(!buildIndex().has(q.id)&&!state.links.length&&!ui.selected&&!ui.anchor&&runChecks().leaks.length===2,'#71 最後の詳細・親・リンク・選択を整理');
+  undo();assert(buildIndex().has(q.id)&&buildIndex().has(last),'#71 一回のUndoで復元');
+  redo();assert(!buildIndex().has(q.id),'#71 一回のRedoで削除');
+}
+{
+  for(const protect of ['manual','note','rename','link']){
+    const m=make(),c=m.add('current','A部','課','元係'),r=m.add('revised','B部','課','先係');
+    const p=mkTask('文書管理');p.details=[mkDetail('受付')];c.tasks.push(p);
+    const q=mkTask('文書管理');if(protect==='manual'){q.details=[mkDetail('独自詳細')];r.tasks.push(q);}
+    setState(m.d);if(protect!=='manual')performLink({type:'detail',id:p.details[0].id},'team',r.id);
+    const dst=r.tasks[0];
+    if(protect==='note')state.notes.push({id:uid('note'),targetId:dst.id,text:'独自メモ',color:'yellow'});
+    if(protect==='rename')dst.text='独立した業務';
+    if(protect==='link')state.links.push({id:uid('link'),fromType:'task',fromId:p.id,toType:'task',toId:dst.id,color:''});
+    commit();removeTasks(dst.details.map(v=>v.id));commit();
+    assert(buildIndex().has(dst.id)&&(!state.notes.length||state.notes[0].targetId===dst.id),'#71 独立親の保持 '+protect);
+  }
+}
+{
+  const m=make(),c=m.add('current','A部','課','元係'),r=m.add('revised','B部','課','先係');
+  const p=mkTask('文書管理');p.details=[mkDetail('受付'),mkDetail('保存')];c.tasks.push(p);
+  const q=cloneTask(p,true);r.tasks.push(q);q.details[0].text='受付（改正後）';
+  setState(m.d);
+  performLink({type:'detail',id:p.details[0].id},'team',r.id);
+  assert(q.details.length===2&&state.links[0].toId===q.details[0].id,'#73 個別移管で名称変更済みコピーを再利用');
+  performLink({type:'team',id:c.id},'team',r.id);
+  assert(q.details.length===2&&state.links.length===2&&clean(),'#73 係移管でもコピー元IDと個別リンクを再利用');
+  const before=JSON.stringify(state);performLink({type:'team',id:c.id},'team',r.id);
+  assert(JSON.stringify(state)===before,'#73 再移管で増殖なし');
+  const svg=buildSvg('export');assert(q.details.every(v=>svg.anchors.task[v.id]),'#73 保存IDと出力端点が一致');
+  assert(transitionRows().slice(1).length===2,'#73 CSVで同一対応を重複しない');
+  undo();assert(state.links.length===1,'#73 係移管Undo');redo();assert(state.links.length===2&&clean(),'#73 係移管Redo');
+}
+{
+  const m=make(),c=m.add('current','A部','課','元係'),r=m.add('revised','B部','課','先係');
+  const p=mkTask('文書管理');p.details=[mkDetail('受付'),mkDetail('保存')];c.tasks.push(p);
+  setState(m.d);performLink({type:'detail',id:p.details[0].id},'team',r.id);
+  const q=r.tasks[0],id=q.details[0].id;q.text='改正後の文書管理';q.details[0].text='改正後の受付';commit();
+  performLink({type:'team',id:c.id},'team',r.id);
+  assert(r.tasks.length===1&&q.details.length===2&&q.details[0].id===id&&clean(),'#73 名称変更済み個別移管の親・詳細を再利用');
+  assert(transitionRows().slice(1).length===2,'#73 名称変更済み個別・包括対応のCSV整合');
+}
 
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
