@@ -253,7 +253,7 @@ setState(review.d);
 for(const style of ['curve','elbow','straight']){
   state.meta.settings.arrowStyle=style;
   const p=buildSvg('export'), box=p.anchors.box[oldTeam.id], rail=box.edge+box.dir*9;
-  const parts=[...p.svg.matchAll(/<path d="([^"]+)" fill="none" stroke="#404040" stroke-width="2\.2"([^>]*)\/>/g)]
+  const parts=[...p.svg.matchAll(/<path d="([^"]+)" fill="none" stroke="#404040" stroke-width="2"([^>]*)\/>/g)]
     .map(m=>({points:[...m[1].matchAll(/(-?[0-9.]+),(-?[0-9.]+)/g)].map(v=>[Number(v[1]),Number(v[2])]),dash:m[2].includes('6 4')}));
   const atSource=parts.filter(p=>p.points.filter(([x])=>x===rail).length===2);
   const solid=atSource.find(p=>!p.dash),dashed=atSource.find(p=>p.dash);
