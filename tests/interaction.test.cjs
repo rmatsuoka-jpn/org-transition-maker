@@ -799,7 +799,7 @@ function scenarios(){
     assert(verify(hidden)&&verify(search)&&!hidden.deptRuns.current.some(r=>r.id===a.id)&&search.deptRuns.current.some(r=>r.id===a.id),'#42 絞り込みと検索の一時表示に追従');
     state.meta.settings.hidden=[];ui.foldedDepts.add(a.id);
     const folded=buildSvg('edit'),unfolded=buildSvg('export');
-    assert(verify(folded)&&verify(unfolded)&&folded.deptRuns.current.filter(r=>r.id===a.id).length===1&&folded.anchors.box[a.id]&&!folded.anchors.box[ct.id]&&unfolded.anchors.box[ct.id],'#42 部の折りたたみは表示した要約行のみ');
+    assert(verify(folded)&&verify(unfolded)&&folded.deptRuns.current.filter(r=>r.id===a.id).length===1&&!folded.anchors.box[ct.id]&&folded.bands.flatMap(b=>bandRows(b)).some(r=>r.current?.n.id===a.id&&r.current.folded)&&unfolded.anchors.box[ct.id],'#42 部の折りたたみは表示した要約行のみ');
     ui.foldedDepts.clear();
     const scoped=buildSvg('export',{deptScope:departmentExportPlan('revised','all').find(v=>v.focusId===b.id)}),pages=makePrintPages();
     assert(verify(scoped)&&pages?.length&&pages.every(verify),'#42 部別出力・印刷ページの部境界');
