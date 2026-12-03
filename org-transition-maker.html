@@ -903,6 +903,16 @@ function normalize(obj){
 /* =========================================================
    レイアウト＆SVG描画
    ========================================================= */
+// 同じ親、次いで同じ部の保存順を基準に、前の組織（なければ後ろ）を探す。
+function nearbyOrgUnit(u, candidates){
+  for(let depth=u.parents.length;depth>0;depth--){
+    const related=candidates.filter(v=>v.parents[depth-1]?.id===u.parents[depth-1].id);
+    if(!related.length)continue;
+    const before=related.filter(v=>v.order<u.order).sort((a,b)=>b.order-a.order)[0];
+    return before||related.sort((a,b)=>a.order-b.order)[0];
+  }
+  return null;
+}
 function makeBands(level, I, vis){
   // 表示を絞る前に対応を決める。空の上位組織も行として扱う。
   const units = { current: [], revised: [] }, byId = new Map(), owner = new Map(), root = new Map();
@@ -956,14 +966,39 @@ function makeBands(level, I, vis){
     if(!groups.has(k))groups.set(k,{current:[],revised:[]});
     groups.get(k)[side].push(u);
   }
-  const bands=[...groups.values()];
+  let bands=[...groups.values()];
   const dept=u=>u.parents[0]||u.n;
+  // 対応なしの下位組織は、左右対応を崩さず同じ親の近くへ挿入する。
+  // 複数行の連結成分を一つの帯として扱うため、帯の末尾への一律追加はしない。
+  const paired=bands.filter(b=>b.current.length&&b.revised.length);
+  const pairedOwner=new Map(paired.flatMap(b=>[...b.current,...b.revised].map(u=>[u.n.id,b])));
+  const pairedUnits=Object.fromEntries(['current','revised'].map(side=>[side,paired.flatMap(b=>b[side])]));
+  const pairedRanks=new Map(paired.map(b=>[b,b.current[0].order]));
+  const isolatedAnchors=new Map();
+  if(level>0){
+    bands=bands.filter(b=>{
+      if(b.current.length&&b.revised.length)return true;
+      const side=b.current.length?'current':'revised',u=b[side][0];
+      const near=nearbyOrgUnit(u,pairedUnits[side]);
+      if(!near)return true;
+      const target=pairedOwner.get(near.n.id);
+      // 現行・改正後とも、複数行の帯では同じ親の近くに収める。
+      if(target.current.length>1||target.revised.length>1){
+        target[side].push(u);return false;
+      }
+      if(side==='revised')isolatedAnchors.set(b,{target,before:u.order<near.order});
+      return true;
+    });
+    paired.forEach(b=>['current','revised'].forEach(side=>b[side].sort((a,b)=>a.order-b.order)));
+  }
   const ranked=bands.filter(b=>b.current.length);
   for(const b of bands){
-    if(b.current.length){b.rank=b.current[0].order;continue;}
+    if(b.current.length){b.rank=pairedRanks.get(b)??b.current[0].order;continue;}
+    const anchor=isolatedAnchors.get(b);
+    if(anchor){b.rank=pairedRanks.get(anchor.target)+(anchor.before?-.25:.25);continue;}
     const related=ranked.filter(a=>a.revised.some(r=>b.revised.some(u=>dept(r).id===dept(u).id))||
       a.current.some(c=>b.revised.some(u=>sameOrg(dept(c),dept(u)))));
-    b.rank=related.length?Math.max(...related.map(a=>a.current[0].order))+.5:units.current.length+1;
+    b.rank=related.length?Math.max(...related.map(a=>pairedRanks.get(a)??a.current[0].order))+.5:units.current.length+1;
   }
   bands.sort((a,b)=>a.rank-b.rank||(a.revised[0]?.order??0)-(b.revised[0]?.order??0));
   const allowed={current:new Set(vis.current.map(d=>d.id)),revised:new Set(vis.revised.map(d=>d.id))};
@@ -984,15 +1019,23 @@ function bandRows(b){
     const row=rowOf.get(e.a);
     if(!row.revised&&!used.has(e.b)){row.revised=right.get(e.b);used.add(e.b);}
   }
-  const extra=new Map();
+  const extra=new Map(),unmatched=[];
   for(const u of b.revised){
     if(used.has(u.n.id))continue;
     const match=edges.find(e=>e.b===u.n.id);
-    const anchor=match?match.a:null;
+    if(!match){unmatched.push(u);continue;}
+    const anchor=match.a;
     if(!extra.has(anchor))extra.set(anchor,[]);
     extra.get(anchor).push({current:null,revised:u});
   }
-  return [...rows.flatMap(r=>[r,...(extra.get(r.current.n.id)||[])]),...(extra.get(null)||[])];
+  const result=rows.flatMap(r=>[r,...(extra.get(r.current.n.id)||[])]);
+  // 分割・統合の既存行は移動せず、対応のない行だけを所属内の保存順で挿入する。
+  for(const u of unmatched){
+    const near=nearbyOrgUnit(u,result.flatMap(r=>r.revised?[r.revised]:[]));
+    const index=near?result.findIndex(r=>r.revised===near)+(near.order<u.order?1:0):result.length;
+    result.splice(index,0,{current:null,revised:u});
+  }
+  return result;
 }
 
 function unchangedTaskIds(I,chk){
@@ -1175,13 +1218,63 @@ function elbowPath(x1,y1,x2,y2,lane){
   if(y1===y2)return `M${x1},${y1} L${x2},${y2}`;
   return `M${x1},${y1} L${lane},${y1} L${lane},${y2} L${x2},${y2}`;
 }
+// 組織構造線専用。縦幹は重なる区間で8px間隔、交差は半径3pxの橋と縦幹の切れ目。
+const emptyStructureWidths=()=>({current:[0,0,0,0],revised:[0,0,0,0]});
+const mergeStructureWidths=(a,b)=>Object.fromEntries(['current','revised'].map(side=>[side,a[side].map((v,i)=>Math.max(v,b[side][i]))]));
+function structurePaths(groups,pi,co,noteGap,extra){
+  const intervals=groups.map(g=>[Math.min(g.anchor,...g.children),Math.max(g.anchor,...g.children)]);
+  const count=allocateElbowLanes(intervals,0,0).count;
+  // 付箋の縦経路（子の外側から列間の半分まで）とは領域を分ける。
+  const required=count>1?Math.max(0,4*Math.ceil((4+8*(count-1)-noteGap/2)/4)):0;
+  const end=noteGap/2+Math.max(extra,required),start=end-8*Math.max(0,count-1),dir=Math.sign(co-pi);
+  const lanes=allocateElbowLanes(intervals,start,end).xs.map(v=>v===null?null:pi+dir*v);
+  const trunks=intervals.map(([lo,hi],i)=>({i,lo,hi,x:lanes[i],cuts:[]})).filter(t=>t.x!==null);
+  const paths=[],horizontal=(i,a,b,y)=>{
+    const lo=Math.min(a,b),hi=Math.max(a,b);
+    if(lo===hi)return;
+    const crosses=trunks.filter(t=>t.i!==i&&t.x>lo&&t.x<hi&&y>=t.lo&&y<=t.hi).sort((a,b)=>a.x-b.x);
+    let d='M'+lo+','+y;
+    for(const t of crosses){
+      const rad=Math.min(3,t.x-lo,hi-t.x);
+      // 背景色で塗りつぶさず、交差する縦幹自体を切る。印刷・帯の色に依存しない。
+      d+=' L'+(t.x-rad)+','+y+' Q'+t.x+','+(y-2*rad)+' '+(t.x+rad)+','+y;
+      t.cuts.push([y-rad-2,y+2]);
+    }
+    paths.push(d+' L'+hi+','+y);
+  };
+  groups.forEach((g,i)=>{
+    const x=lanes[i];
+    if(x===null)horizontal(i,pi,co,g.anchor);
+    else{
+      horizontal(i,pi,x,g.anchor);
+      for(const y of new Set(g.children))horizontal(i,x,co,y);
+    }
+  });
+  for(const t of trunks){
+    let y=t.lo,d='';
+    for(const [lo,hi] of t.cuts.sort((a,b)=>a[0]-b[0])){
+      if(lo>y)d+='M'+t.x+','+y+' V'+Math.min(lo,t.hi)+' ';
+      y=Math.max(y,hi);
+    }
+    if(y<t.hi)d+='M'+t.x+','+y+' V'+t.hi;
+    if(d.trim())paths.push(d.trim());
+  }
+  return {paths,required};
+}
 function buildSvg(mode, options = {}){
   // まず実際に表示される対象を調べ、必要な帯・列間の余白だけを確保して再描画する。
   // 出力オフや表示対象の付箋がない場合は従来の描画をそのまま返す。
   const render=opts=>{
-    const first=buildSvgLayout(mode,opts);
-    if(!first.noteIds.length)return first;
-    return buildSvgLayout(mode,{...opts,bands:first.bands,notePlan:first.notePlan,noteWidths:opts.noteWidths||first.notePlan.widths});
+    let first=buildSvgLayout(mode,opts);
+    if(first.noteIds.length){
+      opts={...opts,bands:first.bands,notePlan:first.notePlan,noteWidths:opts.noteWidths||first.notePlan.widths};
+      first=buildSvgLayout(mode,opts);
+    }
+    while(JSON.stringify(first.structureWidths)!==JSON.stringify(first.structureRequired)){
+      opts={...opts,bands:first.bands,structureWidths:first.structureRequired};
+      first=buildSvgLayout(mode,opts);
+    }
+    return first;
   };
   let result=render(options);
   // 付箋の余白を反映した実際の縦区間から必要幅を算出する。保存設定は変更しない。
@@ -1203,7 +1296,7 @@ function buildSvgLayout(mode, options = {}){
     const ids=new Set([...vis[reveal.side].map(d=>d.id),reveal.dept.id]);
     vis[reveal.side]=state[reveal.side].filter(d=>ids.has(d.id));
   }
-  const ctx = { legendUsed: new Set(), vis, lines: [], shapes: [], overlay: [], anchors: { task: {}, box: {} }, noteAnchors:Object.create(null), decor, editing, interactive,
+  const ctx = { legendUsed: new Set(), vis, lines: [], shapes: [], emptyBandBackgrounds: [], overlay: [], anchors: { task: {}, box: {} }, noteAnchors:Object.create(null), decor, editing, interactive,
     leak: new Set(chk.leaks), orphan: new Set(chk.orphans), unchanged: unchangedTaskIds(I,chk), partial:partialTaskIds(I) };
   // 印刷時は列幅・列間を詰め、業務名12.5pxの物理的な文字サイズを確保する。
   // A4横約7.5pt、A3横約10.8pt（8mm余白）。
@@ -1213,9 +1306,11 @@ function buildSvgLayout(mode, options = {}){
   ctx.searchMark=(id,x,y,w,h)=>{if(search?.hits.has(id))ctx.overlay.push(rectS(x,y,w,h,{fill:'none',stroke:COL.orange,sw:search.id===id?3:1.5,dash:search.id===id?null:'4 2',cls:'search-hit'}));};
   ctx.printRefRows = options.printRefRows;
   const widths=options.noteWidths||{current:[16,g,g,g],revised:[16,g,g,g]};
-  const XL = [margin]; for(let c=1;c<4;c++)XL[c]=XL[c-1]+W[c-1]+widths.current[c];
+  const structureWidths=options.structureWidths||emptyStructureWidths();
+  ctx.structureWidths=structureWidths;ctx.structureNeeded=emptyStructureWidths();ctx.noteWidths=widths;
+  const XL = [margin]; for(let c=1;c<4;c++)XL[c]=XL[c-1]+W[c-1]+widths.current[c]+structureWidths.current[c];
   const leftEnd = XL[3] + W[3];
-  const XR = []; XR[3] = leftEnd + G; for(let c=2;c>=0;c--)XR[c]=XR[c+1]+W[c+1]+widths.revised[c+1];
+  const XR = []; XR[3] = leftEnd + G; for(let c=2;c>=0;c--)XR[c]=XR[c+1]+W[c+1]+widths.revised[c+1]+structureWidths.revised[c+1];
   const totalW = XR[0] + W[0] + margin;
 
   const bands = options.bands || makeBands(state.meta.settings.alignLevel,I,vis);
@@ -1461,9 +1556,9 @@ const contentH=Math.ceil(bottom+(options.print?20:LY.margin));
   const svgW=totalW+notes.left+notes.right;
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${totalH}" viewBox="${-notes.left} 0 ${svgW} ${totalH}" font-family="${esc(FONT)}">`);
   out.push(`<rect x="${-notes.left}" y="0" width="${svgW}" height="${totalH}" fill="#FFFFFF"/>`);
-  out.push(...head, ...backgrounds, ...notes.leaders, ...ctx.lines, ...ctx.shapes, ...arrows, ...ctx.overlay, ...notes.boxes, ...legend);
+  out.push(...head, ...backgrounds, ...ctx.emptyBandBackgrounds, ...notes.leaders, ...ctx.lines, ...ctx.shapes, ...arrows, ...ctx.overlay, ...notes.boxes, ...legend);
   out.push('</svg>');
-  return { svg: out.join(''), W: svgW, H: totalH, contentH, bands, bandBounds, anchors:ctx.anchors, legendUsed:ctx.legendUsed,noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:G+lanes.extraWidth, ...(interactive?{interactionLinks:items.map(o=>o.l)}:{}) };
+  return { svg: out.join(''), W: svgW, H: totalH, contentH, bands, bandBounds, anchors:ctx.anchors, legendUsed:ctx.legendUsed,noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,structureWidths,structureRequired:mergeStructureWidths(structureWidths,ctx.structureNeeded),elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:G+lanes.extraWidth, ...(interactive?{interactionLinks:items.map(o=>o.l)}:{}) };
 }
 function rot(cx, cy, dx, dy, a){ const c = Math.cos(a), s = Math.sin(a); return [+(cx + dx * c - dy * s).toFixed(2), +(cy + dx * s + dy * c).toFixed(2)]; }
 function wrapRelation(parts,start,interactive,kind,id){
@@ -1500,6 +1595,7 @@ function layoutSide(side, X, dir, ctx){
   const inner = c => dir > 0 ? X[c] + W[c] : X[c];
   const outer = c => dir > 0 ? X[c] : X[c] + W[c];
   const gapOf = lv => lv === 0 ? 16 : 8;
+  const structure=[[],[],[]];
 
   const measureOrg = (n, lv) => {
     if (lv > 0 && n.skip && ctx.search?.id!==n.id) return { skip: true, ownH: 0, boxH: 0 };
@@ -1657,16 +1753,7 @@ function layoutSide(side, X, dir, ctx){
       anchor = bt + me.boxH / 2;
       drawOrgBox(n, lv, me, bt);
     }
-    if (as.length){
-      const pi = inner(lv), co = outer(lv < 2 ? lv + 1 : 3), mx = (pi + co) / 2;
-      const ys = [anchor, ...as];
-      if (as.length === 1 && Math.abs(as[0] - anchor) < 0.5) line([[pi, anchor], [co, anchor]]);
-      else {
-        line([[pi, anchor], [mx, anchor]]);
-        line([[mx, Math.min(...ys)], [mx, Math.max(...ys)]]);
-        as.forEach(a => line([[mx, a], [co, a]]));
-      }
-    }
+    if(as.length)structure[lv].push({anchor,children:as});
     return anchor;
   };
 
@@ -1698,7 +1785,9 @@ function layoutSide(side, X, dir, ctx){
     const xs=dir>0?X[0]:X[3],wAll=dir>0?X[3]+W[3]-X[0]:X[0]+W[0]-X[3];
     if(!units.length){
       const msg=filtered?'（表示対象外）':continuation?'（別の帯・ページに対応組織）':side==='current'?'（新設のため現行なし）':'（廃止）';
-      ctx.shapes.push(rectS(xs,top,wAll,36,{fill:'#FFFFFF',stroke:'#8C8C8C',sw:1,dash:'3 3'}),txt(xs+wAll/2,top,36,msg,{fs:13,fill:'#6B6B6B',anchor:'middle'}));
+      // 対応なしの帯をまたぐ既存の縦幹を、空欄の白い背景で隠さない。
+      ctx.emptyBandBackgrounds.push(rectS(xs,top,wAll,36,{fill:'#FFFFFF',stroke:'#8C8C8C',sw:1,dash:'3 3'}));
+      ctx.shapes.push(txt(xs+wAll/2,top,36,msg,{fs:13,fill:'#6B6B6B',anchor:'middle'}));
       return;
     }
     for(const {u,y} of units){
@@ -1729,12 +1818,11 @@ function layoutSide(side, X, dir, ctx){
     }
   };
   const finish=top=>{
-    ancestors.forEach(a=>{
-      if(!a.children.length)return;
-      const pi=inner(a.lv),co=outer(a.lv+1),mx=(pi+co)/2,ys=[a.anchor,...a.children];
-      line([[pi,a.anchor],[mx,a.anchor]]);
-      line([[mx,Math.min(...ys)],[mx,Math.max(...ys)]]);
-      a.children.forEach(c=>line([[mx,c],[co,c]]));
+    ancestors.forEach(a=>{if(a.children.length)structure[a.lv].push(a);});
+    structure.forEach((groups,lv)=>{
+      const col=lv+1,plan=structurePaths(groups,inner(lv),outer(col),ctx.noteWidths[side][col],ctx.structureWidths[side][col]);
+      ctx.structureNeeded[side][col]=plan.required;
+      for(const d of plan.paths)ctx.lines.push(`<path d="${d}" fill="none" stroke="${COL.structure}" stroke-width="1.2"/>`);
     });
     let y=top+12;
     if(editing){
@@ -3622,17 +3710,21 @@ function makePrintPages(onFailure=()=>{}){
     centerGap=Math.min(PRINT_ELBOW_MAX_GAP,required);
   }
 }
-function makePrintPagesAtGap(centerGap){
-  const full = buildSvg('export', { print: true,centerGap }), paper = state.meta.settings.printPaper;
+function makePrintPagesAtGap(centerGap,structureWidths){
+  const full = buildSvg('export', { print: true,centerGap,structureWidths }), paper = state.meta.settings.printPaper;
   const pageH = Math.floor(full.W * (paper === 'A3' ? 279 / 404 : 192 / 281));
   const printRefRows = new Map();
   const estimatedLegend = new Set(full.legendUsed);
-  const noteOptions = { centerGap, noteSides: full.noteSides, noteWidths: full.noteWidths };
-  const render = (bands, lastPage) => buildSvg('export', { print: true, bands, lastPage, printRefRows,
-    ...noteOptions, noteIds: full.noteIds, legendUsed: estimatedLegend });
+  const noteOptions = { centerGap, noteSides: full.noteSides, noteWidths: full.noteWidths, structureWidths:full.structureWidths };
+  let needed=full.structureWidths;
+  const observe=p=>{needed=mergeStructureWidths(needed,p.structureWidths);return p;};
+  const wider=()=>JSON.stringify(needed)!==JSON.stringify(full.structureWidths);
+  const render = (bands, lastPage) => observe(buildSvg('export', { print: true, bands, lastPage, printRefRows,
+    ...noteOptions, noteIds: full.noteIds, legendUsed: estimatedLegend }));
   let footerReserve = 0;
   while (true){
     const pages = paginatePrintBands(full, pageH, render, footerReserve);
+    if(wider())return makePrintPagesAtGap(centerGap,needed);
     if (!pages) return null;
 
     const linkPages = new Map();
@@ -3666,7 +3758,8 @@ function makePrintPagesAtGap(centerGap){
       probe.noteIds.forEach(id => remaining.delete(id));
       return options;
     });
-    const output = pageOptions.map(options => buildSvg('export', { ...options, legendUsed: used }));
+    const output = pageOptions.map(options => observe(buildSvg('export', { ...options, legendUsed: used })));
+    if(wider())return makePrintPagesAtGap(centerGap,needed);
     const last = output.at(-1);
     if (output.some((page, i) => i < output.length - 1 && page.contentH + 24 > pageH)) return null;
     const overflow = last.contentH + 24 - pageH;
