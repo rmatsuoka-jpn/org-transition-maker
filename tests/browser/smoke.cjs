@@ -130,8 +130,11 @@ async function main() {
     const detailBefore=await snapshot();
     const detailJson=await download('mFile','#btnSave','detail-saved.json');
     assert.deepEqual(JSON.parse(detailJson),detailBefore);
+    await page.evaluate(()=>{setState(defaultState());renderAll();});
+    assert.equal(await page.evaluate(id=>buildIndex().has(id),detailCase.parent),false);
     await page.locator('#fileInput').setInputFiles(path.join(out,'detail-saved.json'));
     await page.waitForFunction(id=>buildIndex().get(id)?.task.autoDetailParent===true,detailCase.parent);
+    assert.deepEqual(await snapshot(),detailBefore);
     await page.evaluate(({detail})=>{removeTasks([detail]);commit();},detailCase);
     assert.equal(await page.evaluate(id=>buildIndex().has(id),detailCase.parent),false);
     assert.equal(await page.locator('#diagram .hitrow[data-id="'+detailCase.parent+'"]').count(),0);
