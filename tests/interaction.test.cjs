@@ -677,6 +677,26 @@ function scenarios(){
     const rows=parseImport(head+many).rows,large=defaultState();buildFromRows(rows,large.current);
     const big=importPlan(rows,'revised','replace',large),bf=flatten(importTree(big));
     assert(rows.length===500&&bf.filter(n=>n.kind==='task').length===500&&bf.filter(n=>n.kind==='detail'&&n.status==='継続').length===500&&big.match.cont===500&&!large.revised.length,'#11 500行の詳細付きデータを全件予測');
+    // 実際のプレビュー更新・取り込みボタン・確認取消を模擬DOMで通す。
+    const select=document.querySelector,originalConfirm=confirm;
+    const controls=new Map(['#impText','#impResult','#impTree','#impWarnings','#impRun','#importDlg','input[name=impSide]:checked','input[name=impMode]:checked'].map(k=>[k,{value:'',textContent:'',disabled:false,children:[],append(...v){this.children.push(...v);},classList:{remove(){}}}]));
+    document.querySelector=k=>controls.get(k)||select(k);
+    try{
+      const val=(k,v)=>controls.get(k).value=v;
+      val('#impText',input);val('input[name=impSide]:checked','revised');val('input[name=impMode]:checked','replace');
+      const old=JSON.stringify(state),oldHist=JSON.stringify([undoStack,redoStack,lastSnap]),oldSave=localStorage.getItem(STORE_KEY);
+      updateImportPreview();
+      assert(!controls.get('#impRun').disabled&&controls.get('#impResult').textContent.includes('警告 4件')&&controls.get('#impTree').children.length>0&&controls.get('#impWarnings').children.length>0,'#11 プレビュー更新でツリーと全警告を表示');
+      val('input[name=impSide]:checked','current');val('input[name=impMode]:checked','append');updateImportPreview();
+      val('input[name=impSide]:checked','revised');val('input[name=impMode]:checked','replace');updateImportPreview();
+      confirm=()=>false;runImport();
+      assert(JSON.stringify(state)===old&&JSON.stringify([undoStack,redoStack,lastSnap])===oldHist&&localStorage.getItem(STORE_KEY)===oldSave&&controls.get('#impText').value===input,'#11 取り込み先・方式変更と確認取消では無変更');
+      const expected=importPlan(parsed.rows,'revised','replace');confirm=()=>true;runImport();
+      const actual={next:state,side:'revised',touched:new Set([...buildIndex().values()].filter(x=>x.side==='revised').map(x=>(x.node||x.task).id))};
+      assert(same(semantic(expected),semantic(actual))&&state.links.length===expected.next.links.length&&undoStack.length===JSON.parse(oldHist)[0].length+1&&!controls.get('#impText').value,'#11 実際の確定操作で予測と一致し履歴1件');
+      undo();assert(JSON.stringify(state)===old,'#11 実際の取り込みUndo');
+      val('#impText','');updateImportPreview();assert(controls.get('#impRun').disabled,'#11 空入力では確定不可');
+    }finally{document.querySelector=select;confirm=originalConfirm;}
     // 利用者の文字列はDOMテキストとして表示される。HTMLとして挿入しない。
     const htmlInput=importPlan(parseImport(head+'<img src=x>,課,係,<script>alert(1)</script>,,').rows,'current','append');
     assert(flatten(importTree(htmlInput)).some(n=>n.name==='<script>alert(1)</script>'),'#11 HTML風の業務名を文字列として保持');
