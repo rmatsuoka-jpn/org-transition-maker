@@ -698,6 +698,9 @@ function scenarios(){
       val('#impText','');updateImportPreview();assert(controls.get('#impRun').disabled,'#11 空入力では確定不可');
     }finally{document.querySelector=select;confirm=originalConfirm;}
     // 利用者の文字列はDOMテキストとして表示される。HTMLとして挿入しない。
+    // 親のない詳細を除外した後、所属不明の継続行を別部へ誤登録しない。
+    const invalidContinuation=parseImport(head+'有効部,課,係,最初,,\n無効部,課,係,,孤立詳細,\n,,,所属不明,,\n明示部,課,係,次の業務,,\n,,,次の続き,,');
+    assert(invalidContinuation.warns.length===2&&invalidContinuation.warns[0].startsWith('3行目')&&invalidContinuation.warns[1].startsWith('4行目')&&same(invalidContinuation.rows.map(r=>[r.dept,r.task]),[['有効部','最初'],['明示部','次の業務'],['明示部','次の続き']]),'#11 親のない警告行から所属を引き継がない');
     const htmlInput=importPlan(parseImport(head+'<img src=x>,課,係,<script>alert(1)</script>,,').rows,'current','append');
     assert(flatten(importTree(htmlInput)).some(n=>n.name==='<script>alert(1)</script>'),'#11 HTML風の業務名を文字列として保持');
   }
