@@ -3556,6 +3556,7 @@ function splitLine(line){
     else if (ch === delim){ out.push(cur); cur = ''; }
     else cur += ch;
   }
+  if(q)return null; // 閉じていない引用符は誤って取り込まず行番号付きで警告する。
   out.push(cur);
   return out.map(v => v.trim());
 }
@@ -3566,6 +3567,8 @@ function parseImport(text){
   lines.forEach((line,idx)=>{
     if(!line.trim()||/^```/.test(line.trim()))return;
     const c=splitLine(line);
+    if(!c){warns.push((idx+1)+'行目：引用符が閉じていません');return;}
+    if(c.slice(6).some(Boolean)){warns.push((idx+1)+'行目：列数が多すぎます（最大6列）');return;}
     if(first){
       first=false;
       if(/^(部|部名|本部|局)$/.test(c[0]||'')&&/業務/.test(c[3]||'')){
@@ -3574,9 +3577,10 @@ function parseImport(text){
     }
     if(hasDetail===null&&c.length>=6)hasDetail=true;
     const detailFormat=hasDetail===true;
+    if(c.slice(detailFormat?6:5).some(Boolean)){warns.push((idx+1)+'行目：見出しと列数が一致しません');return;}
     while(c.length<(detailFormat?6:5))c.push('');
     const detail=detailFormat?cleanLine(c[4]):'',status=c[detailFormat?5:4];
-    if(c.slice(0,4).every(v=>!v)&&!detail)return;
+    if(c.slice(0,4).every(v=>!v)&&!detail){if(status)warns.push((idx+1)+'行目：状態だけで組織・業務がありません');return;}
     let k=0;while(k<3&&!c[k])k++;
     for(let j=0;j<k;j++)c[j]=prev[j];
     if(!c[0]){warns.push((idx+1)+'行目：部名がありません');return;}
@@ -3733,10 +3737,11 @@ function autoMatchRevised(s=state){
   s.revised.forEach(d => markOrg(d, 0));
   // 親業務は同じ場所・同じ名前が一意のときだけコピー元を補う。
   const I=buildIndex(s),linkIndex=rowLinkIndex(s),samePlace=(a,b)=>['dept','section','team'].every(p=>nm(a[p])===nm(b[p]));
-  const currentParents=[...I.values()].filter(x=>x.kind==='task'&&x.side==='current'&&detailsOf(x.task).length);
+  const parentKey=x=>JSON.stringify([nm(x.dept),nm(x.section),nm(x.team),normText(x.task.text)]),currentParents=new Map();
+  for(const x of I.values())if(x.kind==='task'&&x.side==='current'&&detailsOf(x.task).length){const k=parentKey(x);if(!currentParents.has(k))currentParents.set(k,[]);currentParents.get(k).push(x);}
   for(const x of I.values()){
     if(x.kind!=='task'||x.side!=='revised'||x.task.originId||!detailsOf(x.task).length)continue;
-    const matches=currentParents.filter(a=>samePlace(a,x)&&normText(a.task.text)===normText(x.task.text));
+    const matches=currentParents.get(parentKey(x))||[];
     if(matches.length===1)x.task.originId=matches[0].task.id;
   }
   // 同名候補を索引化し、500行程度の取り込みでも毎回全行を走査しない。
