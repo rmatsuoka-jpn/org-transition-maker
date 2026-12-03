@@ -960,6 +960,15 @@ function scenarios(){
       assert(createNewProject('sample',true)&&calls===0&&state.current.length&&state.meta.title===template.meta.title&&!undoStack.length&&!redoStack.length,'#56 初回ひな形は直接作成・履歴初期化');
       assert(createNewProject('blank')&&calls===1&&!state.current.length&&!state.revised.length&&!state.links.length&&!state.notes.length&&JSON.parse(localStorage.getItem(STORE_KEY)).current.length===0,'#56 通常白紙は確認と保存・履歴初期化');
       const empty=buildSvg('edit');assert((empty.svg.match(/data-kind="addDept"/g)||[]).length===2,'#56 完全白紙でも両側の部追加導線');
+      const beforeReplay=JSON.stringify(state),beforeReplayHistory=JSON.stringify([undoStack,redoStack,lastSnap]),beforeReplaySave=localStorage.getItem(STORE_KEY);
+      confirm=()=>false;assert(!restartTutorial()&&JSON.stringify(state)===beforeReplay&&JSON.stringify([undoStack,redoStack,lastSnap])===beforeReplayHistory&&localStorage.getItem(STORE_KEY)===beforeReplaySave,'#62 再実行取消で図・履歴・自動保存不変');
+      confirm=()=>true;assert(restartTutorial()&&tutorial.step===0&&state.meta.title.endsWith('（サンプル）')&&state.current.length&&state.links.length&&!undoStack.length&&!redoStack.length&&JSON.parse(localStorage.getItem(STORE_KEY)).meta.title===state.meta.title,'#62 確認後に見本と履歴を初期化して開始');
+      tutorialMove(3);const replaySnap=JSON.stringify(state),replayHist=JSON.stringify([undoStack,redoStack,lastSnap]),replaySave=localStorage.getItem(STORE_KEY);
+      confirm=()=>false;assert(!restartTutorial()&&tutorial.step===3&&JSON.stringify(state)===replaySnap&&JSON.stringify([undoStack,redoStack,lastSnap])===replayHist&&localStorage.getItem(STORE_KEY)===replaySave,'#62 実施中の再開始取消も進行・図・履歴を保持');
+      assert(tutorialLabel({dataset:{id:tutorial.drag}})==='① 移管元'&&tutorialLabel({dataset:{id:tutorial.team}})==='② 移管先','#62 移管元と先の識別は対象IDによる');
+      assert(same(tutorialIntersection({left:-2,top:4,right:12,bottom:16},{left:0,top:0,right:10,bottom:10}),{left:0,top:4,right:10,bottom:10})&&!tutorialIntersection({left:20,top:0,right:30,bottom:10},{left:0,top:0,right:10,bottom:10}),'#62 画面外の目印をクリップ');
+      assert(tutorialScrollDelta(10,20,0,100)===0&&tutorialScrollDelta(150,170,0,100)===110&&tutorialScrollDelta(-30,-10,0,100)===-70&&tutorialScrollDelta(1,10,20,10)===0,'#62 表示内ではスクロールしない・表示外のみ移動');
+      endTutorial();setState(blankState());
       const plan=importPlan(parseImport('架空部,架空課,架空係,架空業務').rows,'current','append');
       assert(plan.next.current.length===1&&state.current.length===0,'#56 白紙からの取り込み計画は確定前に非破壊');
     }finally{endTutorial();renderAll=oldRender;closeProjectDialog=oldClose;confirm=oldConfirm;if(oldWelcome===null)localStorage.removeItem(WELCOME_KEY);else localStorage.setItem(WELCOME_KEY,oldWelcome);}
