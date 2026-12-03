@@ -49,6 +49,7 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 | 図の一時操作 | `buildConnectionIndex()`、`connectionFocus()`、`bindDiagramInteraction()`、`updateDiagramInteraction()`、`nearestArrowLinks()`、`addButtonVisible()` | 表示リンクの索引とイベント委譲による強調・追加ボタン。最近接の表示線で強調しクリックの当たり判定と分離。再描画時に初期化し保存や出力に含めない |
 | パネル | `renderPanel()`、`panelHome()`、`panelNode()`、`panelTask()`、`panelLink()`、`panelMulti()`、`taskEditor()` | 右側の編集パネル |
 | 編集操作 | `reorderItems()`、`moveIn()`、`addChild()`、`addSibling()`、`deleteNode()`、`removeTasks()`、`copyToRevised()` | |
+| 部の折りたたみ | `ui.foldedDepts`、`foldDeptBands()`、`deptFoldCounts()`、`toggleDeptFold()` | 編集専用の一時状態。既存の対応行を保持し、部の最初の行を要約に置き換える。プレビュー・出力・保存・履歴に含めない |
 | 自動整列 | `countOrderCrossings()`、`planOrderOptimization()`、`applyOrderOptimization()`、`setListOrder()` | 表示リンクの端点逆転数で候補を採点し、改正後の業務・係の同一リスト内順序だけを一括変更。計画時は状態・履歴を変更しない |
 | ドラッグ・画面移動 | `dragSource()`、`dropPlan()`、`applyDrop()`、`objectDropAt()`、`panDrag`、`objectDrag`、`resetPan()` | 同じ親の並べ替え、既存移管への委譲、画面座標のヒット判定。ドラッグ・パンは一時状態 |
 | 移す・つなぐ | `startLink()`、`startAddFrom()`、`performLink()`、`performMulti()`、`cleanupLeftovers()`、`selectTask()` | 複数選択（Ctrl／Shift）と統合を含む |
