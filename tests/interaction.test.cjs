@@ -497,6 +497,57 @@ function scenarios(){
     const pages=makePrintPages();
     assert(pages&&pages.every(v=>v.W===pages[0].W&&separated(structure(v.svg)))&&pages.some(v=>structure(v.svg).some(d=>d.includes(' Q')))&&JSON.stringify(state)===snapshot,'#40 印刷の構造線・全ページ共通幅・保存不変');
   }
+  // #16: 表示端点の逆転数と、確認前の不変性・同一親内の安全な適用を重点確認。
+  {
+    const edges=[{from:0,to:3},{from:0,to:2},{from:1,to:2},{from:2,to:1}];
+    assert(countOrderCrossings(edges)===4&&countOrderCrossings([])===0&&countOrderCrossings([{from:1,to:2},{from:1,to:1},{from:2,to:2}])===0,'#16 逆転数・同じ高さ・共有端点を除外');
+    const checkBrute=edges=>edges.reduce((n,a,i)=>n+edges.slice(i+1).filter(b=>(a.from-b.from)*(a.to-b.to)<0).length,0);
+    const many=Array.from({length:60},(_,i)=>({from:i*7%13,to:i*11%17}));
+    assert(countOrderCrossings(many)===checkBrute(many),'#16 逆転集計を直接計算と照合');
+    const d=defaultState();
+    const left=mkDeptFull('current'),right=mkDeptFull('revised');
+    const lc=left.children[0],rc=right.children[0],lt=lc.children[0],rt=rc.children[0];
+    right.originId=left.id;rc.originId=lc.id;rt.originId=lt.id;
+    const l2=mkNode(2,'架空の第二係'),r2=mkNode(2,'架空の第二係');r2.originId=l2.id;
+    const a=mkTask('受付'),b=mkTask('発送'),c=mkTask('集計'),e=mkTask('保管');
+    const ar=cloneTask(a,true),br=cloneTask(b,true),cr=cloneTask(c,true),er=cloneTask(e,true);
+    const idle=mkTask('リンクなし','new');
+    a.details=[mkDetail('受付1'),mkDetail('受付2')];ar.details=a.details.map(v=>Object.assign(mkDetail(v.text),{originId:v.id}));
+    lt.tasks=[a,b];l2.tasks=[c,e];rt.tasks=[br,idle,ar];r2.tasks=[er,cr];
+    lc.children.push(l2);rc.children=[r2,rt];
+    d.current=[left];d.revised=[right];
+    const link=(from,to,fromType='task',toType='task')=>({id:uid('link'),fromId:from.id,toId:to.id,fromType,toType,color:''});
+    d.links=[link(a.details[0],ar.details[0],'detail','detail'),link(a.details[1],ar.details[1],'detail','detail'),link(b,br),link(c,cr),link(e,er)];
+    d.notes=[{id:'note_order',targetId:ar.id,text:'架空メモ',color:'yellow'}];
+    d.meta.settings.alignLevel=1;
+    setState(d);ui.mode='edit';ui.search=null;
+    const live=state,before=JSON.stringify(state),history=JSON.stringify([undoStack,redoStack,lastSnap]),saved=localStorage.getItem(STORE_KEY),svg=buildSvg('export').svg;
+    const initialLayout=buildSvg('edit'),beforeCount=countOrderCrossings(orderEdges(initialLayout));
+    const plan=planOrderOptimization();
+    assert(beforeCount>0&&plan.before===beforeCount&&plan.after===0&&plan.visible===5&&plan.orders.length===3,'#16 実配置で業務・係の逆順を改善');
+    assert(state===live&&JSON.stringify(state)===before&&JSON.stringify([undoStack,redoStack,lastSnap])===history&&localStorage.getItem(STORE_KEY)===saved&&buildSvg('export').svg===svg,'#16 計画時に保存・履歴・出力・状態を変更しない');
+    const oldConfirm=confirm;let message='';
+    confirm=msg=>{message=msg;return false;};optimizeOrder();confirm=oldConfirm;
+    assert(message.includes(plan.before+' → '+plan.after)&&state===live&&JSON.stringify(state)===before&&!undoStack.length,'#16 事前に交差数を表示・キャンセルは無変更');
+    const current=JSON.stringify(state.current),links=JSON.stringify(state.links),notes=JSON.stringify(state.notes);
+    const detailIds=ar.details.map(v=>v.id),beforeParent=Object.fromEntries([...buildIndex()].map(([id,x])=>[id,x.parent?.id||null]).sort(([a],[b])=>a.localeCompare(b)));
+    assert(applyOrderOptimization(plan)&&undoStack.length===1&&countOrderCrossings(orderEdges(buildSvg('edit')))===plan.after,'#16 適用結果と予告数の一致・Undo1回');
+    assert(JSON.stringify(state.current)===current&&JSON.stringify(state.links)===links&&JSON.stringify(state.notes)===notes&&same(ar.details.map(v=>v.id),detailIds)&&rt.tasks[1]===idle&&same(Object.fromEntries([...buildIndex()].map(([id,x])=>[id,x.parent?.id||null]).sort(([a],[b])=>a.localeCompare(b))),beforeParent),'#16 現行・所属・詳細順・リンクなしの位置・付箋を維持');
+    const after=JSON.stringify(state);
+    const second=planOrderOptimization();
+    assert(second.before===0&&second.after===0&&!second.orders.length&&!applyOrderOptimization(second)&&undoStack.length===1,'#16 改善なしでは変更しない');
+    assert(!applyOrderOptimization(plan)&&JSON.stringify(state)===after,'#16 古い計画は再適用しない');
+    undo();assert(JSON.stringify(state)===before,'#16 Undo完全復元');
+    redo();assert(JSON.stringify(state)===after,'#16 Redo完全復元');
+    undo();
+    state.meta.settings.alignLevel=2;state.meta.settings.showDetails=false;commit();
+    const projected=orderEdges(buildSvg('edit'));
+    const p2=planOrderOptimization();
+    assert(projected.length===4&&p2.visible===4&&p2.after<=p2.before&&p2.orders.every(o=>o.key.startsWith('tasks:')),'#16 詳細集約・係揃えの実配置を評価、無効な係順変更を避ける');
+    state.meta.settings.hidden=[right.id];commit();
+    const hiddenPlan=planOrderOptimization();
+    assert(hiddenPlan.visible===0&&hiddenPlan.before===0&&!hiddenPlan.orders.length,'#16 非表示側リンクは評価しない');
+  }
   return report;
 }
 function execute(html,fixtures){
