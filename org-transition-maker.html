@@ -3584,12 +3584,15 @@ function parseImport(text){
     let k=0;while(k<3&&!c[k])k++;
     for(let j=0;j<k;j++)c[j]=prev[j];
     if(!c[0]){warns.push((idx+1)+'行目：部名がありません');return;}
-    if(c.slice(0,3).some((v,i)=>v!==prev[i]))prevTask='';
-    prev=c.slice(0,3);
+    const levels=c.slice(0,3),sameLevels=levels.every((v,i)=>v===prev[i]);
     let task=c[3]?cleanLine(c[3]):'';
-    if(detail&&!task)task=prevTask;
-    if(detail&&!task){warns.push((idx+1)+'行目：詳細の親業務がありません');return;}
-    prevTask=task;
+    if(detail&&!task&&sameLevels)task=prevTask;
+    if(detail&&!task){
+      // 所属が変わる警告行を、後続の空欄行の所属に使わない。
+      if(!sameLevels){prev=['','',''];prevTask='';}
+      warns.push((idx+1)+'行目：詳細の親業務がありません');return;
+    }
+    prev=levels;prevTask=task;
     rows.push({dept:c[0],sec:c[1],team:c[2],task,detail,abolished:/廃止/.test(status),isNew:/新設|新規/.test(status)});
   });
   return {rows,warns};
