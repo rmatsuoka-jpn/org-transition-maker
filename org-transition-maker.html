@@ -1387,7 +1387,9 @@ function elbowRoutes(branches,minX,maxX){
     p.push([b.x2,b.y2]);
     return {points:p,trackStart:sy,trackEnd:ty,lane,from:b.from,to:b.to,style:b.style};
   });
-  return {...lanes,routes};
+  const tracks=[...new Set(ordered.map(g=>g.track))].sort((a,b)=>a-b);
+  const trackSpacing=tracks.slice(1).reduce((n,y,i)=>Math.min(n,y-tracks[i]),Infinity);
+  return {...lanes,routes,trackSpacing};
 }
 function elbowRoutePath(p){return p.map(([x,y],i)=>(i?'L':'M')+x+','+y).join(' ');}
 // 真の共通幹以外の交点は、縦線に小さな切れ目を作って非接続を表す。
@@ -1416,7 +1418,13 @@ function elbowVisiblePaths(routes){
       const a=r.points[j],v=byKey.get(i+'|'+j);
       if(v){
         const dir=Math.sign(b[1]-a[1]),cuts=[...new Set(v.cuts)].sort((x,y)=>dir*(x-y));
-        for(const y of cuts)d+=' L'+v.x+','+(y-dir*1.8)+' M'+v.x+','+(y+dir*1.8);
+        let last=null;
+        for(const y of cuts){
+          const lo=y-dir*1.8,hi=y+dir*1.8;
+          if(last&&dir*(lo-last[1])<=0)last[1]=hi;
+          else{if(last)d+=' L'+v.x+','+last[0]+' M'+v.x+','+last[1];last=[lo,hi];}
+        }
+        if(last)d+=' L'+v.x+','+last[0]+' M'+v.x+','+last[1];
       }
       d+=' L'+b.join(',');
     });
@@ -1679,7 +1687,7 @@ function buildSvgLayout(mode, options = {}){
     else addTeamBracket(a, o);
     if (l.toType === 'team') addTeamBracket(b, o);
     // 密集した折れ線では隣の縦レーンを当たり判定で覆わない（交点では従来どおり描画順を優先）。
-    const hitWidth=elbow?Math.min(8,lanes.spacing,ELBOW_MIN_SPACING):16;
+    const hitWidth=elbow?Math.min(16,lanes.spacing,lanes.trackSpacing):16;
     if (interactive) arrowPart([o],false,`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="${hitWidth}" data-kind="link" data-id="${esc(l.id)}"/>`);
   });
 
@@ -1693,7 +1701,7 @@ function buildSvgLayout(mode, options = {}){
     for(const {link,lines} of styles.values()){
       const col=linkColor(link,I),dash=linkScope(link,I)==='outer'?' stroke-dasharray="6 4"':'';
       ctx.legendUsed.add(linkScope(link,I));ctx.legendUsed.add('reference');
-      if(type==='team')ctx.legendUsed.add('team-'+linkScope(link,I));
+      if(type==='team')addTeamBracket(anchor,{l:link,col});
       lines.forEach((line,i)=>{
         const y=startY+(offset+i)*PRINT_REF_LINE_H;
         arrows.push('<g class="print-reference">',
