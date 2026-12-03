@@ -432,7 +432,7 @@
 <section id="tutorial" aria-label="操作チュートリアル" hidden>
   <div class="tutorial-copy">
     <div class="tutorial-kicker">チュートリアル <span id="tutorialProgress"></span></div>
-    <h2 id="tutorialTitle" aria-live="polite"></h2>
+    <h2 id="tutorialTitle" aria-live="polite" aria-describedby="tutorialProgress"></h2>
     <p id="tutorialText" tabindex="0"></p>
     <div id="tutorialStatus" aria-live="polite"></div>
   </div>
@@ -939,7 +939,7 @@ function runChecks(){
 let state = null;
 let undoStack = [], redoStack = [], lastSnap = '';
 let dirty = false;
-let tutorial=null, tutorialTargets=[], welcomeDialog=false, projectReturnFocus=null, tutorialJumpIndex=0, tutorialMarkerFrame=0;
+let tutorial=null, tutorialTargets=[], welcomeDialog=false, projectReturnFocus=null, tutorialJumpIndex=0, tutorialMarkerFrame=0, tutorialPulseStart=null;
 const ui = { mode: 'edit', selected: null, multi: [], anchor: null, linkMode: false, linkSource: null, pendingTarget: null, zoom: 1, focusTask: null, foldedDepts:new Set(), cursor: { leak: -1, orphan: -1 }, autosave: true };
 
 function cleanNoteText(v){return typeof v==='string'?v.replace(/\r\n?/g,'\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu,''):'';}
@@ -4800,7 +4800,7 @@ function clearTutorialHighlights(){
 }
 function endTutorial(focus=false){
   if(!tutorial)return;
-  tutorial=null;clearTutorialHighlights();$('#tutorial').hidden=true;
+  tutorial=null;tutorialPulseStart=null;clearTutorialHighlights();$('#tutorial').hidden=true;
   if(tutorialMarkerFrame){window.cancelAnimationFrame?.(tutorialMarkerFrame);tutorialMarkerFrame=0;}
   if(focus)$('[data-menu="mFile"]')?.focus();
 }
@@ -4890,8 +4890,12 @@ function tutorialScrollDelta(a,b,lo,hi){
   if(hi<=lo||a>=lo&&b<=hi)return 0;
   return (a+b-lo-hi)/2;
 }
-function revealTutorialTarget(el){
-  const clip=tutorialClip(el),r=tutorialTargetBounds(el,clip),canvas=$('#canvasWrap');
+function revealTutorialTarget(el,also=null){
+  const clip=tutorialClip(el),canvas=$('#canvasWrap');let r=tutorialTargetBounds(el,clip);
+  if(also){
+    const b=tutorialTargetBounds(also,clip),both={left:Math.min(r.left,b.left),top:Math.min(r.top,b.top),right:Math.max(r.right,b.right),bottom:Math.max(r.bottom,b.bottom)};
+    if(both.right-both.left<=clip.right-clip.left-24&&both.bottom-both.top<=clip.bottom-clip.top-24)r=both;
+  }
   if(clip.right-clip.left<24||clip.bottom-clip.top<24)return;
   // ステップ変更・明示的な移動だけでスクロール。通常の再描画では位置を保持。
   canvas.scrollLeft+=tutorialScrollDelta(r.left,r.right,clip.left+12,clip.right-12);
@@ -4900,6 +4904,9 @@ function revealTutorialTarget(el){
 function drawTutorialMarkers(pulse=false){
   const layer=$('#tutorialMarkers');layer.textContent='';
   if(!tutorial||tutorial.step===TUTORIAL_STEPS.length)return;
+  if(pulse)tutorialPulseStart=Date.now();
+  // スクロール・メニュー開閉で目印を描き直しても、同じ短い演出を延長しない。
+  const elapsed=tutorialPulseStart===null?Infinity:Math.max(0,Date.now()-tutorialPulseStart),animate=elapsed<1300;
   let arrowShown=false;
   for(const el of tutorialTargets){
     const arrow=tutorial.step===0;if(arrow&&arrowShown)continue;
@@ -4907,15 +4914,25 @@ function drawTutorialMarkers(pulse=false){
     const box=tutorialIntersection({left:r.left-3,top:r.top-3,right:r.right+3,bottom:r.bottom+3},clip);
     if(!box||box.right-box.left<8||box.bottom-box.top<8)continue;
     const marker=document.createElement('div');
-    marker.className='tutorial-marker'+(arrow?' arrow':'')+(pulse?' attention':'');
+    marker.className='tutorial-marker'+(arrow?' arrow':'')+(animate?' attention':'');
+    if(animate)marker.style.animationDelay=-elapsed+'ms';
     Object.assign(marker.style,{left:box.left+'px',top:box.top+'px',width:(box.right-box.left)+'px',height:(box.bottom-box.top)+'px'});
     const label=document.createElement('span');label.className='tutorial-marker-label';label.textContent=tutorialLabel(el);
     layer.append(marker,label);
     const size=label.getBoundingClientRect();
-    // 目印の文字は原則として対象の外側に置く。狭い領域では枠だけを維持する。
+    // 文字は対象の外側を優先する。大きい箱・狭い画面では端に寄せて識別を維持。
     const above=box.top-size.height-5,below=box.bottom+5;
-    if(size.width>clip.right-clip.left||above<clip.top&&below+size.height>clip.bottom){label.remove();}
-    else Object.assign(label.style,{left:Math.max(clip.left,Math.min(box.left,clip.right-size.width))+'px',top:(above>=clip.top?above:below)+'px'});
+    if(size.width>clip.right-clip.left||size.height>clip.bottom-clip.top){label.remove();}
+    else{
+      let x=Math.max(clip.left,Math.min(box.left,clip.right-size.width)),y=above;
+      if(above<clip.top){
+        if(below+size.height<=clip.bottom)y=below;
+        else if(box.right+5+size.width<=clip.right){x=box.right+5;y=box.top;}
+        else if(box.left-5-size.width>=clip.left){x=box.left-5-size.width;y=box.top;}
+        else {x=Math.max(clip.left,Math.min(box.right-size.width,clip.right-size.width));y=box.top;}
+      }
+      Object.assign(label.style,{left:x+'px',top:Math.max(clip.top,Math.min(y,clip.bottom-size.height))+'px'});
+    }
     if(arrow)arrowShown=true;
   }
 }
@@ -4931,13 +4948,14 @@ function refreshTutorialHighlights(reveal=false){
   tutorialTargets=tutorialElements();
   tutorialTargets.forEach(el=>el.classList.add('tutorial-target'));
   const missing=step===3?tutorialTargets.length<2:!tutorialTargets.length;
-  const text=step===TUTORIAL_STEPS.length?'':missing?'対象が見つからないか非表示です。表示設定・編集モードを確認するか、そのまま次へ進めます。':'青い枠・目印が操作対象です。対象が画面外なら［対象へ移動］を使い、図がパネルで隠れる場合は閉じてください。操作せずに次へ進むこともできます。';
+  const text=step===TUTORIAL_STEPS.length?'':missing?'対象が見つからないか非表示です。表示設定・編集モードを確認するか、そのまま次へ進めます。':step===0||step===2||step===3?'青い目印が操作対象です。画面外なら［対象へ移動］を使用。図がパネルで隠れる場合は閉じてください。':'青い目印が操作対象です。操作せずに次へ進めます。';
   const status=$('#tutorialStatus');if(status.textContent!==text)status.textContent=text;
   const diagramTargets=tutorialTargets.filter(el=>el.closest?.('#diagram'));
   $('#tutorialJump').hidden=!diagramTargets.length;
   $('#tutorialJump').textContent=step===3&&diagramTargets.length>1?'移管元・移管先へ順に移動':'対象へ移動';
   if(reveal&&diagramTargets.length){
-    const target=diagramTargets[0];revealTutorialTarget(target);
+    const target=step===0?diagramTargets.find(el=>{const clip=tutorialClip(el);return tutorialIntersection(tutorialTargetBounds(el,clip),clip);})||diagramTargets[0]:diagramTargets[0];
+    revealTutorialTarget(target,step===3?diagramTargets[1]:null);
     tutorialJumpIndex=step===3&&diagramTargets.length>1?1:0;
   }
   drawTutorialMarkers(reveal);
@@ -4962,7 +4980,7 @@ window.addEventListener('resize',scheduleTutorialMarkers);
 $('#titleInput').addEventListener('input', e => { state.meta.title = e.target.value; renderDiagram(); });
 $('#titleInput').addEventListener('change', () => commit({ panel: false }));
 $('#btnNew').onclick = () => openProjectDialog(false);
-$('#btnTutorial').onclick = ()=>{closeMenus();restartTutorial();$('[data-menu="mFile"]')?.focus({preventScroll:true});if(tutorial)$('#tutorialNext').focus({preventScroll:true});};
+$('#btnTutorial').onclick = ()=>{closeMenus();if(!restartTutorial())$('[data-menu="mFile"]')?.focus({preventScroll:true});};
 $('#btnOpen').onclick = () => $('#fileInput').click();
 $('#btnSave').onclick = saveJson;
 $('#btnUndo').onclick = undo;
