@@ -1676,7 +1676,7 @@ function buildSvgLayout(mode, options = {}){
   const omitC = state.current.length - vis.current.length, omitR = state.revised.length - vis.revised.length;
   if ((omitC || omitR) && options.lastPage !== false){
     const parts = []; if (omitC) parts.push(`現行 ${omitC}${lvName(0)}`); if (omitR) parts.push(`改正後 ${omitR}${lvName(0)}`);
-    legend.push(txt(margin, bottom + 6, 18, `※ 表示を絞り込んでいます（${parts.join('・')}を省略）`, { fs: 11, fill: COL.muted }));
+    legend.push(txt(margin, bottom + 6, 18, `※ 表示を絞り込んでいます（${parts.join('・')}を省略）`, { fs: LY.nfs, fill: COL.muted }));
     bottom += 24;
   }
 const contentH=Math.ceil(bottom+(options.print?20:LY.margin));
@@ -3398,7 +3398,7 @@ function positionInlineName(){
   const height=Math.min(w.height,Math.max(25,r.height)),top=Math.max(w.top,Math.min(r.top,w.bottom-height));
   input.style.left=(left-stage.left)+'px';input.style.top=(top-stage.top)+'px';
   input.style.width=Math.max(1,right-left)+'px';input.style.height=height+'px';
-  const metrics=diagramMetrics();input.style.fontSize=Math.max(12,(inlineName.kind==='task'?metrics.tfs:metrics.fs)*ui.zoom)+'px';
+  const metrics=DIAGRAM_SIZES[state.meta.settings.diagramSize]||DIAGRAM_SIZES.medium;input.style.fontSize=Math.max(12,(inlineName.kind==='task'?metrics.tfs:metrics.fs)*ui.zoom)+'px';
   // フォーカスを失わずに、画面外にある入力欄だけを不可視にする。
   const outside=r.bottom<=w.top||r.top>=w.bottom||r.right<=w.left||r.left>=w.right;
   input.style.opacity=outside?'0':'1';input.style.pointerEvents=outside?'none':'auto';
@@ -4015,7 +4015,13 @@ function diagramSizeDraft(){
 function syncDiagramSize(){
   const draft=diagramSizeDraft(),m=diagramMetrics({...state,meta:{...state.meta,settings:{...state.meta.settings,...draft}}});
   $('#diagramWidth3').disabled=draft.autoTaskWidth;
-  $('#diagramAutoInfo').textContent=draft.autoTaskWidth?'現在の自動幅：'+m.colW[3]+'px'+(m.colW[3]===COL_MAX[3]?'（上限。長い名前は折り返します）':''):'業務欄：'+m.colW[3]+'px（手動）';
+  const valid=[0,1,2,3].every(i=>{
+    if(i===3&&draft.autoTaskWidth)return true;
+    const v=$('#diagramWidth'+i).value,n=Number(v);
+    return String(v).trim()!==''&&Number.isInteger(n)&&n>=COL_MIN[i]&&n<=COL_MAX[i];
+  });
+  $('#diagramSizeApply').disabled=!valid;
+  $('#diagramAutoInfo').textContent=!valid?'列幅は各欄の範囲内の整数で入力してください。':draft.autoTaskWidth?'現在の自動幅：'+m.colW[3]+'px'+(m.colW[3]===COL_MAX[3]?'（上限。長い名前は折り返します）':''):'業務欄：'+m.colW[3]+'px（手動）';
 }
 function setDiagramDraft(st){
   $('#diagramFont').value=st.diagramSize||'medium';$('#diagramAuto').checked=!!st.autoTaskWidth;
@@ -4044,7 +4050,7 @@ $('#diagramSizeClose').onclick=closeDiagramSize;
 $('#diagramSizeCancel').onclick=closeDiagramSize;
 $('#diagramSizeReset').onclick=()=>setDiagramDraft({diagramSize:'medium',diagramWidths:LY.colW,autoTaskWidth:false});
 $('#diagramFont').onchange=$('#diagramAuto').onchange=syncDiagramSize;
-$('#diagramSizeApply').onclick=()=>{applyDiagramDimensions(diagramSizeDraft());closeDiagramSize();};
+$('#diagramSizeApply').onclick=()=>{if($('#diagramSizeApply').disabled)return;applyDiagramDimensions(diagramSizeDraft());closeDiagramSize();};
 $('#diagramSizeDlg').addEventListener('click',e=>{if(e.target.id==='diagramSizeDlg')closeDiagramSize();});
 function openDeptZip(){
   if(ui.zipBusy)return;
@@ -4297,7 +4303,7 @@ function doPrint(){
   let failure='';
   const pages=makePrintPages(reason=>{failure=reason;});
   if(!pages){
-    alert(failure==='elbow'?'印刷用の中央幅では折れ線の間隔を確保できません。表示する部を絞るか、矢印の形を変更してから印刷してください。':'最小の組織単位でも用紙1枚に収まりません。変化のない業務を省く設定をオンにするなど、表示内容を減らすか、付箋を出力に含めない設定にしてください。');
+    alert(failure==='elbow'?'印刷用の中央幅では折れ線の間隔を確保できません。表示する部を絞るか、矢印の形を変更してから印刷してください。':'最小の組織単位でも用紙1枚に収まりません。図の文字サイズ・列幅を調整するか、変化のない業務を省くなど表示内容を減らすか、付箋を出力に含めない設定にしてください。');
     return;
   }
   const pa=$('#printArea');
