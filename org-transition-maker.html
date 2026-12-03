@@ -1185,12 +1185,12 @@ function buildSvgLayout(mode, options = {}){
     const hit=trunk?'<path class="rel-trunk-hit" d="'+trunk[1]+'" fill="none" stroke="transparent" stroke-width="8"/>':'';
     arrows.push('<g'+(shared?' class="rel-shared"':'')+dataAttr(data)+'>',hit,...parts,'</g>');
   };
-  const bracketDone = new Set();
-  const bracket = (b, col, scope) => {
-    ctx.legendUsed.add('team-'+scope);
-    const key = `${b.edge}|${b.top}|${col}|${scope}`; if (bracketDone.has(key)) return; bracketDone.add(key);
-    const x0 = b.edge + b.dir * 2, x1 = b.edge + b.dir * 9, t = b.top + 5, btm = b.bottom - 5;
-    arrowPart(items.filter(o=>o.col===col&&linkScope(o.l,I)===scope&&((o.l.fromType==='team'&&o.a===b)||(o.l.toType==='team'&&o.b===b))),true,`<path d="M${x0},${t} L${x1},${t} L${x1},${btm} L${x0},${btm}" fill="none" stroke="${col}" stroke-width="2.2"${scope==='outer'?' stroke-dasharray="6 4"':''}/>`);
+  const teamBrackets = new Map();
+  const addTeamBracket = (anchor, item) => {
+    if (!teamBrackets.has(anchor)) teamBrackets.set(anchor, new Map());
+    const scope = linkScope(item.l, I), scopes = teamBrackets.get(anchor);
+    if (!scopes.has(scope)) scopes.set(scope, []);
+    scopes.get(scope).push(item);
   };
   const trunkDone = new Set();
   items.forEach((o,i) => {
@@ -1231,8 +1231,8 @@ function buildSvgLayout(mode, options = {}){
       const k='start'+l.fromId;
       if(!trunkDone.has(k)){trunkDone.add(k);arrowPart(splitGroup,true,`<circle cx="${x1}" cy="${y1}" r="2.8" fill="${trunkStyle(splitGroup).col}"/>`);}
     }
-    else bracket(a, col, linkScope(l,I));
-    if (l.toType === 'team') bracket(b, col, linkScope(l,I));
+    else addTeamBracket(a, o);
+    if (l.toType === 'team') addTeamBracket(b, o);
     // 密集した折れ線では隣の縦レーンを当たり判定で覆わない（交点では従来どおり描画順を優先）。
     const hitWidth=elbow&&sy!==ey?Math.min(16,lanes.spacing):16;
     if (interactive) arrowPart([o],false,`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="${hitWidth}" data-kind="link" data-id="${esc(l.id)}"/>`);
@@ -1246,7 +1246,7 @@ function buildSvgLayout(mode, options = {}){
     for(const {link,lines} of styles.values()){
       const y=startY+offset*PRINT_REF_LINE_H,col=linkColor(link,I),dash=linkScope(link,I)==='outer'?' stroke-dasharray="6 4"':'';
       ctx.legendUsed.add(linkScope(link,I));
-      if(type==='team')bracket(anchor,col,linkScope(link,I));
+      if(type==='team')addTeamBracket(anchor,{l:link,col});
       else if(outgoing)arrows.push(`<circle cx="${x}" cy="${startY}" r="2.8" fill="${col}"/>`);
       arrows.push(`<path d="M${x},${startY} L${end},${y}" fill="none" stroke="${col}" stroke-width="1.5"${dash}/>`);
       if(!outgoing)arrows.push(arrowHead(x,startY,Math.atan2(startY-y,x-end),col));
@@ -1255,6 +1255,25 @@ function buildSvgLayout(mode, options = {}){
     }
   }
 
+
+  // 両区分がある係では、括弧を上下に分けて実線が破線の切れ目を埋めないようにする。
+  for (const [anchor, scopes] of teamBrackets){
+    const x0 = anchor.edge + anchor.dir * 2, x1 = anchor.edge + anchor.dir * 9;
+    const top = anchor.top + 5, bottom = anchor.bottom - 5, middle = (top + bottom) / 2;
+    for (const [scope, group] of scopes){
+      ctx.legendUsed.add('team-' + scope);
+      const outer = scope === 'outer';
+      const col = new Set(group.map(o => o.col)).size === 1 ? group[0].col : COL.gray;
+      const dash = outer ? ' stroke-dasharray="6 4"' : '';
+      let path = `M${x0},${top} L${x1},${top} L${x1},${bottom} L${x0},${bottom}`;
+      if (scopes.size > 1){
+        path = outer
+          ? `M${x1},${middle + 2} L${x1},${bottom} L${x0},${bottom}`
+          : `M${x0},${top} L${x1},${top} L${x1},${middle - 2}`;
+      }
+      arrowPart(group,true,`<path d="${path}" fill="none" stroke="${col}" stroke-width="2.2"${dash}/>`);
+    }
+  }
 
   const notes=layoutNotes(ctx,I,editing||state.meta.settings.includeNotes,options,totalW,margin,bandBounds,g,widths);
   bottom=Math.max(bottom,notes.bottom+8);
@@ -1290,7 +1309,7 @@ function buildSvgLayout(mode, options = {}){
     item('partial',mark('一部','#6B6B6B'),'一部移管');
     item('note',(x,y)=>parts.push(rectS(x,y-8,24,16,{fill:NOTE_COLORS.yellow.fill,stroke:NOTE_COLORS.yellow.stroke,sw:1})),'付箋（メモ）');
     const h=cy-ly+17;
-    legend.push(rectS(margin,ly,totalW-margin*2,h,{fill:'#FAFAFA',stroke:'#D0D0D0'}),...parts);
+    legend.push('<g class="diagram-legend">',rectS(margin,ly,totalW-margin*2,h,{fill:'#FAFAFA',stroke:'#D0D0D0'}),...parts,'</g>');
     bottom=ly+h;
   }
   if(state.meta.settings.showCounts && options.lastPage!==false){
@@ -2923,6 +2942,7 @@ function transitionRows(){
   const fields=x=>x?[nm(x.dept),nm(x.section),nm(x.team),isRow(x)?rowParent(x).text:'',x.kind==='detail'?x.task.text:'']:empty;
   const rows=[['現行_'+H[0],'現行_'+H[1],'現行_'+H[2],'現行_'+H[3],'現行_詳細','区分','改正後_'+H[0],'改正後_'+H[1],'改正後_'+H[2],'改正後_'+H[3],'改正後_詳細','備考']];
   const seen=new Set(),copies=new Map(),coveredRev=new Set(),links=rowLinkIndex();
+  const incoming = new Map();
   walkRows('revised',k=>{if(k.originId&&k.status!=='new'){if(!copies.has(k.originId))copies.set(k.originId,[]);copies.get(k.originId).push(I.get(k.id));}});
   const append=(a,b,kind,note='')=>{
     const key=JSON.stringify([a?.task?.id,b?.task?.id||b?.node?.id,kind,note]);
@@ -2930,11 +2950,18 @@ function transitionRows(){
     if(b&&isRow(b))coveredRev.add(b.task.id);
     const target=fields(b);
     if(a&&isRow(a)&&b?.kind==='node'&&kind!=='継続'){target[3]=rowParent(a).text;target[4]=a.kind==='detail'?a.task.text:'';}
-    rows.push([...fields(a),kind,...target,note]);
+    const row = [...fields(a),kind,...target,note];
+    rows.push(row);
+    // 対応先を特定できた明細だけを集約する。継続のコピー元や、係移管で特定できた行も含める。
+    if (isRow(a) && !detailsOf(a.task).length && isRow(b) && !detailsOf(b.task).length &&
+        ['継続','部内異動','他部移管'].includes(kind)){
+      if (!incoming.has(b.task.id)) incoming.set(b.task.id, { sources: new Set(), rows: [] });
+      const group = incoming.get(b.task.id);
+      group.sources.add(a.task.id);
+      group.rows.push(row);
+    }
   };
-  const incoming=new Map();
-  for(const l of state.links){if(l.fromType==='team'||l.toType==='team')continue;if(!incoming.has(l.toId))incoming.set(l.toId,new Set());incoming.get(l.toId).add(l.fromId);}
-  const kindOf=l=>incoming.get(l.toId)?.size>1?'統合':linkScope(l,I)==='inner'?'部内異動':'他部移管';
+  const kindOf=l=>linkScope(l,I)==='inner'?'部内異動':'他部移管';
   const targets=(a,b)=>{
     if(b.kind==='detail')return [b];
     if(b.kind==='task'){
@@ -2969,6 +2996,9 @@ function transitionRows(){
       const a=I.get(l.fromId);append(a,b,kindOf(l),'包括移管（詳細対応未指定）');
     }
   });
+  for (const group of incoming.values()){
+    if (group.sources.size > 1) group.rows.forEach(row => { row[5] = '統合'; });
+  }
   return rows;
 }
 function transitionCounts(){

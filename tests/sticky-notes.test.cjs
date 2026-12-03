@@ -51,7 +51,7 @@ const testSource=String.raw`
   state.meta.settings.onlyChanged=false;commit();
   const snapshot=JSON.stringify(state);
   const normalized=normalize(JSON.parse(snapshot));
-  assert(normalized.schemaVersion===4&&normalized.meta.settings.includeNotes&&JSON.stringify(normalized.notes)===JSON.stringify(state.notes),'JSON往復');
+  assert(normalized.schemaVersion===state.schemaVersion&&normalized.meta.settings.includeNotes&&JSON.stringify(normalized.notes)===JSON.stringify(state.notes),'JSON往復');
   const bad=JSON.parse(snapshot);bad.notes.push({id:a.id,targetId:'detail_store',text:7,color:'invalid'},{id:'missing',targetId:'missing',text:'x',color:'blue'});
   const good=normalize(bad);
   assert(good.notes.length===state.notes.length+1&&new Set(good.notes.map(n=>n.id)).size===good.notes.length&&good.notes.at(-1).color==='yellow'&&good.notes.at(-1).text==='','正規化');
