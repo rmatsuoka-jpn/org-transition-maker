@@ -642,6 +642,68 @@ function scenarios(){
     assert(shared(find('current','法制契約課'),find('revised','法制課'))&&shared(find('current','法制契約課'),find('revised','契約課'))&&shared(find('current','市民税課'),find('revised','課税課'))&&shared(find('current','資産税課'),find('revised','課税課')),'#48 既存部内の分割・統合を維持');
     assert(shared(find('current','子育て支援課'),find('revised','こども政策課'))&&shared(find('current','子育て支援課'),find('revised','こども相談課'))&&pairs(1).some(([a,b])=>a===find('current','市民生活安全課')&&b===find('revised','市民生活安全課')),'#48 新設部への分割と明示組織移管を維持');
   }
+  // #11: 取り込み計画をプレビューと確定で共用し、保存中の状態を触らない。
+  {
+    const head='部,課,係,業務,詳細,状態\n';
+    const d=defaultState(),cur=parseImport(head+'A部,,係,受付,,\n,,,移管,,\n,,,文書,保存,\n,,,,送付,\n,,,廃止済,,廃止');
+    buildFromRows(cur.rows,d.current);setState(d);ui.mode='edit';
+    const input=head+'A部,,係,受付,,\n,,,文書,保存,\n,,,,送付,\nB部,課,,移管,,\n,,,未登録,,\n,,,新規,,新設\nC部,課,,,孤立,\n"未閉鎖\nB部,課,係,余剰,,,余分\n,,,,,廃止';
+    const parsed=parseImport(input),raw=JSON.stringify(parsed.rows),snap=JSON.stringify(state),hist=JSON.stringify([undoStack,redoStack,lastSnap,dirty,ui.selected]),saved=localStorage.getItem(STORE_KEY),svg=buildSvg('export').svg;
+    assert(parsed.warns.length===4&&parsed.warns.every((w,i)=>w.startsWith((i+8)+'行目')),'#11 読めない行をすべて行番号付きで報告');
+    const flatten=tree=>tree.flatMap(n=>[n,...flatten(n.children)]);
+    const plan=importPlan(parsed.rows,'revised','replace'),tree=importTree(plan),flat=flatten(tree),status=(name,kind='task')=>flat.find(n=>n.name===name&&n.kind===kind)?.status;
+    assert(flat.some(n=>n.level===1&&n.skip)&&flat.some(n=>n.level===2&&n.skip)&&flat.filter(n=>n.kind==='detail').length===2,'#11 空欄階層と詳細をツリーに表示');
+    assert(status('受付')==='継続'&&status('移管')==='移動'&&status('未登録')==='未対応'&&status('新規')==='新設'&&status('文書')==='継続'&&status('保存','detail')==='継続'&&status('送付','detail')==='継続','#11 個別業務と詳細の対応予測');
+    assert(JSON.stringify(parsed.rows)===raw&&JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap,dirty,ui.selected])===hist&&localStorage.getItem(STORE_KEY)===saved&&buildSvg('export').svg===svg,'#11 計画・ツリーで入力・状態・履歴・自動保存・出力不変');
+    const cp=importPlan(parsed.rows,'current','replace'),cf=flatten(importTree(cp));
+    assert(cf.filter(n=>n.kind==='task'||n.kind==='detail').every(n=>!n.status||n.status==='廃止')&&cf.find(n=>n.name==='新規').status==='','#11 現行側には改正後の予測を出さない');
+    // 実際の確定処理も同じ計画を作る。ID以外の意味が一致し、Undo1回で戻る。
+    const semantic=p=>flatten(importTree(p)).map(({id,children,...n})=>n);
+    const samePlan=importPlan(parsed.rows,'revised','replace');
+    assert(same(semantic(plan),semantic(samePlan))&&same(plan.match,samePlan.match),'#11 プレビューと再計画の意味・対応件数が一致');
+    state=samePlan.next;commit();
+    assert(undoStack.length===1&&runChecks().orphans.length===1&&state.links.length===1,'#11 確定後の状態・リンクと未対応チェックが予測に一致');
+    undo();assert(JSON.stringify(state)===snap,'#11 取り込みUndoで復元');redo();
+    const current=JSON.stringify(state.current),oldLink=state.links[0].id,oldTarget=state.links[0].toId;
+    const append=importPlan(parseImport(head+'A部,,係,文書,追加,\n,,,文書,,新設\nB部,課,,移管,,').rows,'revised','append');
+    const af=flatten(importTree(append));
+    assert(af.filter(n=>n.kind==='detail').length===3&&af.filter(n=>n.kind==='detail').every(n=>n.status==='新設')&&append.next.links.some(l=>l.id===oldLink),'#11 追加時の既存親への状態適用と既存リンク維持');
+    const replaced=importPlan(parseImport(head+'B部,課,,移管,,').rows,'revised','replace');
+    assert(!replaced.next.links.some(l=>l.id===oldLink)&&!buildIndex(replaced.next).has(oldTarget)&&JSON.stringify(replaced.next.current)===current,'#11 置換の予測では既存リンク・改正後を除去、現行を維持');
+    const leftReplace=importPlan(parseImport(head+'C部,課,係,別業務,,').rows,'current','replace');
+    assert(!leftReplace.next.links.length&&[...buildIndex(leftReplace.next).values()].filter(x=>x.side==='revised').every(x=>!(x.node||x.task).originId)&&state.links.some(l=>l.id===oldLink),'#11 現行置換計画で対応を解除、実データは不変');
+    // 500行の入力でも切り捨てない。詳細を含む代表の処理量を確認。
+    const many=Array.from({length:500},(_,i)=>'架空部'+Math.floor(i/100)+',架空課'+Math.floor(i/20)+',係'+Math.floor(i/10)+',業務'+i+',詳細'+i+',').join('\n');
+    const rows=parseImport(head+many).rows,large=defaultState();buildFromRows(rows,large.current);
+    const big=importPlan(rows,'revised','replace',large),bf=flatten(importTree(big));
+    assert(rows.length===500&&bf.filter(n=>n.kind==='task').length===500&&bf.filter(n=>n.kind==='detail'&&n.status==='継続').length===500&&big.match.cont===500&&!large.revised.length,'#11 500行の詳細付きデータを全件予測');
+    // 実際のプレビュー更新・取り込みボタン・確認取消を模擬DOMで通す。
+    const select=document.querySelector,originalConfirm=confirm;
+    const controls=new Map(['#impText','#impResult','#impTree','#impWarnings','#impRun','#importDlg','input[name=impSide]:checked','input[name=impMode]:checked'].map(k=>[k,{value:'',textContent:'',disabled:false,children:[],append(...v){this.children.push(...v);},classList:{remove(){}}}]));
+    document.querySelector=k=>controls.get(k)||select(k);
+    try{
+      const val=(k,v)=>controls.get(k).value=v;
+      val('#impText',input);val('input[name=impSide]:checked','revised');val('input[name=impMode]:checked','replace');
+      const old=JSON.stringify(state),oldHist=JSON.stringify([undoStack,redoStack,lastSnap]),oldSave=localStorage.getItem(STORE_KEY);
+      updateImportPreview();
+      assert(!controls.get('#impRun').disabled&&controls.get('#impResult').textContent.includes('警告 4件')&&controls.get('#impTree').children.length>0&&controls.get('#impWarnings').children.length>0,'#11 プレビュー更新でツリーと全警告を表示');
+      val('input[name=impSide]:checked','current');val('input[name=impMode]:checked','append');updateImportPreview();
+      val('input[name=impSide]:checked','revised');val('input[name=impMode]:checked','replace');updateImportPreview();
+      confirm=()=>false;runImport();
+      assert(JSON.stringify(state)===old&&JSON.stringify([undoStack,redoStack,lastSnap])===oldHist&&localStorage.getItem(STORE_KEY)===oldSave&&controls.get('#impText').value===input,'#11 取り込み先・方式変更と確認取消では無変更');
+      const expected=importPlan(parsed.rows,'revised','replace');confirm=()=>true;runImport();
+      const actual={next:state,side:'revised',touched:new Set([...buildIndex().values()].filter(x=>x.side==='revised').map(x=>(x.node||x.task).id))};
+      assert(same(semantic(expected),semantic(actual))&&state.links.length===expected.next.links.length&&undoStack.length===JSON.parse(oldHist)[0].length+1&&!controls.get('#impText').value,'#11 実際の確定操作で予測と一致し履歴1件');
+      undo();assert(JSON.stringify(state)===old,'#11 実際の取り込みUndo');
+      val('#impText','');updateImportPreview();assert(controls.get('#impRun').disabled,'#11 空入力では確定不可');
+    }finally{document.querySelector=select;confirm=originalConfirm;}
+    // 利用者の文字列はDOMテキストとして表示される。HTMLとして挿入しない。
+    // 親のない詳細を除外した後、所属不明の継続行を別部へ誤登録しない。
+    const invalidContinuation=parseImport(head+'有効部,課,係,最初,,\n無効部,課,係,,孤立詳細,\n,,,所属不明,,\n明示部,課,係,次の業務,,\n,,,次の続き,,');
+    assert(invalidContinuation.warns.length===2&&invalidContinuation.warns[0].startsWith('3行目')&&invalidContinuation.warns[1].startsWith('4行目')&&same(invalidContinuation.rows.map(r=>[r.dept,r.task]),[['有効部','最初'],['明示部','次の業務'],['明示部','次の続き']]),'#11 親のない警告行から所属を引き継がない');
+    const htmlInput=importPlan(parseImport(head+'<img src=x>,課,係,<script>alert(1)</script>,,').rows,'current','append');
+    assert(flatten(importTree(htmlInput)).some(n=>n.name==='<script>alert(1)</script>'),'#11 HTML風の業務名を文字列として保持');
+  }
   return report;
 }
 function execute(html,fixtures){
