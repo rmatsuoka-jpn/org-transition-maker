@@ -368,6 +368,13 @@ function scenarios(){
       addChild(sec,1,side);const child=ui.selected.id;
       assert(adjacent(2,side,last.id,child)&&same(pairs(2),before),'#41 課から係を追加 '+side);
     }
+    setState(sampleState());
+    const currentContract=state.current[0].children[1].children[0];
+    const currentPlanning=state.current[1].children[0].children[0];
+    const priorPairs=pairs(2);
+    addSibling(buildIndex().get(currentContract.id));
+    const currentAdded=ui.selected.id;
+    assert(adjacent(2,'current',currentContract.id,currentAdded)&&ids(2,'current').indexOf(currentAdded)<ids(2,'current').indexOf(currentPlanning.id)&&same(pairs(2),priorPairs),'#41 現行の契約係の下に追加しても企画部を越えない');
   }
   // #40：実際の再現SVGと、左右・密集の構造線の幾何を確認する。
   {
