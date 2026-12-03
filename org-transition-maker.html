@@ -2702,7 +2702,7 @@ function ctxForNode(x){
     items.push({ label: '業務を追加', fn: () => { const nk = mkTask('', side === 'revised' ? 'new' : 'normal'); n.tasks.push(nk); ui.selected = { kind: 'node', id: n.id }; ui.multi = []; ui.focusTask = nk.id; setPanelOpen(true); commit(); } });
     if (side === 'current') items.push({ label: '係ごと改正後へ移す…', fn: () => startLink({ type: 'team', id: n.id }) });
     else items.push({ label: '現行から業務を移す…', fn: () => startAddFrom(n.id) });
-    if (n.tasks.length) items.push({ label: `業務をすべて選択（${n.tasks.length}件）`, fn: () => { ui.multi = n.tasks.map(k => k.id); ui.anchor = ui.multi[0]; ui.selected = ui.multi.length > 1 ? { kind: 'multi' } : { kind: 'task', id: ui.multi[0] }; setPanelOpen(true); renderAll(); } });
+    if (n.tasks.length) items.push({ label: `業務をすべて選択（${n.tasks.length}件）`, fn: () => { ui.multi = n.tasks.map(k => k.id); ui.anchor = ui.multi[0]; ui.selected = ui.multi.length > 1 ? { kind: 'multi' } : { kind: 'task', id: ui.multi[0] }; renderAll(); } });
     items.push('-');
   } else {
     items.push({ label: `${lvName(lv + 1)}を追加`, fn: () => addChild(n, lv, side) });
