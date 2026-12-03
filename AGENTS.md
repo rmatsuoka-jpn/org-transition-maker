@@ -48,7 +48,8 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 | 描画 | `buildSvg()`、`layoutSide()`（内部に `place()`、`drawOrgBox()`、`drawTaskBox()`）、`renderDiagram()` | 矢印の合流・分岐は `buildSvgLayout()` の「遷移矢印」のブロック。折れ線は `allocateElbowLanes()` と `elbowPath()` で縦区間を分離。edit／preview／exportを区別 | 
 | 図の一時操作 | `buildConnectionIndex()`、`connectionFocus()`、`bindDiagramInteraction()`、`updateDiagramInteraction()`、`nearestArrowLinks()`、`addButtonVisible()` | 表示リンクの索引とイベント委譲による強調・追加ボタン。最近接の表示線で強調しクリックの当たり判定と分離。再描画時に初期化し保存や出力に含めない |
 | パネル | `renderPanel()`、`panelHome()`、`panelNode()`、`panelTask()`、`panelLink()`、`panelMulti()`、`taskEditor()` | 右側の編集パネル |
-| 編集操作 | `moveIn()`、`addChild()`、`addSibling()`、`deleteNode()`、`removeTasks()`、`copyToRevised()` | |
+| 編集操作 | `reorderItems()`、`moveIn()`、`addChild()`、`addSibling()`、`deleteNode()`、`removeTasks()`、`copyToRevised()` | |
+| ドラッグ・画面移動 | `dragSource()`、`dropPlan()`、`applyDrop()`、`objectDropAt()`、`panDrag`、`objectDrag`、`resetPan()` | 同じ親の並べ替え、既存移管への委譲、画面座標のヒット判定。ドラッグ・パンは一時状態 |
 | 移す・つなぐ | `startLink()`、`startAddFrom()`、`performLink()`、`performMulti()`、`cleanupLeftovers()`、`selectTask()` | 複数選択（Ctrl／Shift）と統合を含む |
 | 右クリック | `openCtx()`、`ctxForTask()`、`ctxForNode()`、`ctxForLink()`、`ctxForMulti()` | |
 | 取り込み | `parseImport()`、`buildFromRows()`、`autoMatchRevised()`、`normText()`、`AI_PROMPT` | テキスト・Excelの取り込みと自動の対応づけ |

@@ -257,6 +257,105 @@ function scenarios(){
     assert(w.scrollLeft===300&&w.scrollTop===410&&!panDrag&&!w.hasPointerCapture(7),'#9 中ボタン解放で移動終了');
     suppressPanClick=false;
   }
+  // #4: 保存順・移管の既存処理と履歴、およびドラッグの判定・解除を代表確認する。
+  {
+    const d=blankState(),dept=d.current[0],section=dept.children[0],team=section.children[0];
+    const extra=mkTask('業務3');team.tasks.push(extra);
+    const dept2=mkDeptFull('current'),section2=mkDeptFull('current').children[0],team2=mkNode(2,'別係');
+    d.current.push(dept2);dept.children.push(section2);section.children.push(team2);
+    d.revised.push(mkDeptFull('revised'));
+    const dest=d.revised[0].children[0].children[0],dst=mkTask('統合先');dest.tasks.push(dst);
+    const [a,b,c]=team.tasks.map(k=>k.id);
+    const reset=()=>{setState(JSON.parse(JSON.stringify(d)));ui.mode='edit';};
+    reset();
+    let I=buildIndex(),source=dragSource(I,'task',a,[a,b]);
+    assert(same(source.ids,[a,b])&&same(dragSource(I,'task',c,[a,b]).ids,[c])&&
+      !dropPlan(I,source,'node',dept2.id)&&!dropPlan(I,source,'taskbox',team2.id)&&
+      !dropPlan(I,source,'link',dst.id),'#4 選択済みだけ一括、無効な移行先・別係への並べ替えを拒否');
+    const saved=JSON.stringify(state);
+    applyDrop(dropPlan(I,source,'node',dest.id));
+    assert(state.links.length===2&&state.links.every(l=>l.toType==='task')&&undoStack.length===1,'#4 複数行の移管はUndo1回');
+    undo();assert(JSON.stringify(state)===saved,'#4 一括移管Undoで完全復元');
+    redo();assert(state.links.length===2,'#4 一括移管Redo');undo();
+    I=buildIndex();applyDrop(dropPlan(I,dragSource(I,'task',a,[]),'task',dst.id));
+    assert(state.links.length===1&&state.links[0].toId===dst.id&&undoStack.length===1,'#4 行への統合と履歴');
+    undo();I=buildIndex();
+    const originalConfirm=confirm;let confirmed=0;
+    confirm=msg=>{if(msg.includes('係ごとの移管'))confirmed++;return true;};
+    applyDrop(dropPlan(I,dragSource(I,'task',a,[a,b,c]),'taskbox',dest.id));
+    confirm=originalConfirm;
+    assert(confirmed===1&&state.links.length===1&&state.links[0].fromType==='team'&&undoStack.length===1,'#4 係全体の移管確認と履歴');
+    undo();assert(JSON.stringify(state)===saved,'#4 係全体のUndo');
+    I=buildIndex();applyDrop(dropPlan(I,dragSource(I,'task',a,[a,b]),'task',c,true));
+    assert(same(buildIndex().get(a).list.map(k=>k.id),[c,a,b])&&undoStack.length===1,'#4 同じ一覧の複数行の保存順を維持して挿入');
+    undo();I=buildIndex();applyDrop(dropPlan(I,dragSource(I,'task',a,[]),'task',b,false));
+    assert(JSON.stringify(state)===saved&&!undoStack.length,'#4 変化のないドロップで履歴を作らない');
+    for(const [src,target] of [[dept.id,dept2.id],[section.id,section2.id],[team.id,team2.id]]){
+      I=buildIndex();applyDrop(dropPlan(I,dragSource(I,'node',src,[]),'node',target,true));
+      assert(buildIndex().get(src).list.at(-1).id===src&&undoStack.length===1,'#4 同じ親の組織を並べ替え '+src);
+      undo();assert(JSON.stringify(state)===saved,'#4 組織の並べ替えUndo '+src);
+    }
+    I=buildIndex();assert(!dropPlan(I,dragSource(I,'node',team.id,[]),'node',dept2.children[0].children[0].id),'#4 所属をまたぐ組織並べ替えを拒否');
+    setState(normalize(fixtures.sticky));I=buildIndex();
+    const detailBefore=JSON.stringify(state),linksBefore=JSON.stringify(state.links),notesBefore=JSON.stringify(state.notes);
+    applyDrop(dropPlan(I,dragSource(I,'task','detail_store',[]),'task','detail_receive',false));
+    assert(undoStack.length===1&&JSON.stringify(state.links)===linksBefore&&JSON.stringify(state.notes)===notesBefore,'#4 詳細の並べ替えでリンク・付箋を維持');
+    undo();assert(JSON.stringify(state)===detailBefore,'#4 詳細の並べ替えUndo');
+    reset();
+    const w=$('#canvasWrap'),send=(name,e)=>listeners['#canvasWrap:'+name](e);
+    const originalQuery=document.querySelector,originalAll=w.querySelectorAll,originalOne=w.querySelector;
+    const originalPoint=document.elementFromPoint,originalContains=w.contains;
+    const hit=(kind,id)=>{const classes=new Set();return {
+      dataset:{kind,id},classList:{add(...v){v.forEach(k=>classes.add(k));},remove(...v){v.forEach(k=>classes.delete(k));},
+      contains:k=>classes.has(k),toggle(k,on){if(on)classes.add(k);else classes.delete(k);}},
+      closest(sel){return sel.includes('[data-kind]')?this:null;},getBoundingClientRect(){return {top:100,height:40};}
+    };};
+    const row=hit('task',a),target=hit('node',dest.id),invalid=hit('node',dept2.id),note=hit('note','note_example'),background={closest(){return null;}};
+    const hits=[row,target,invalid,note];let pointed=target;
+    document.elementFromPoint=()=>pointed;
+    w.contains=el=>hits.includes(el);
+    w.querySelectorAll=sel=>sel.includes('rect[data-kind]')?hits:hits.filter(el=>el.classList.contains('drop-ready')||el.classList.contains('drop-target'));
+    w.querySelector=()=>null;
+    document.querySelector=sel=>sel==='#diagram'?{querySelector(){return null;}}:originalQuery(sel);
+    const event=(x,y,el,extra={})=>({button:0,pointerId:8,clientX:x,clientY:y,target:el,preventDefault(){},...extra});
+    const before=JSON.stringify(state),exported=buildSvg('export').svg;
+    send('pointerdown',event(10,10,row));send('pointermove',event(13,13,row));send('pointerup',event(13,13,row));
+    click('task',a);
+    assert(ui.selected?.id===a&&!objectDrag&&!undoStack.length,'#4 閾値未満は通常クリック');
+    ui.zoom=.5;
+    send('pointerdown',event(10,10,row));send('pointermove',event(16,10,w));
+    assert(objectDrag?.active&&w.hasPointerCapture(8)&&target.classList.contains('drop-target')&&!invalid.classList.contains('drop-ready')&&JSON.stringify(state)===before&&buildSvg('export').svg===exported,'#4 捕捉中の実座標ヒットと候補強調、保存・出力は不変');
+    send('pointerup',event(16,10,w));click('task',b);
+    assert(state.links.length===1&&state.links[0].fromId===a&&undoStack.length===1&&!objectDrag&&!w.hasPointerCapture(8)&&!target.classList.contains('drop-ready')&&ui.selected?.id!==b,'#4 捕捉中のドロップ、強調解除、誤クリック抑止');
+    undo();assert(JSON.stringify(state)===before,'#4 ポインター移管のUndo');
+    for(const cancel of ['Escape','pointercancel','lostpointercapture','blur','outside']){
+      send('pointerdown',event(10,10,row));send('pointermove',event(16,10,w));
+      if(cancel==='Escape')listeners['document:keydown']({key:'Escape',preventDefault(){}});
+      else if(cancel==='blur')listeners['window:blur']();
+      else if(cancel==='outside'){pointed=null;send('pointerup',event(20,20,w));pointed=target;}
+      else send(cancel,event(16,10,w));
+      assert(!objectDrag&&!w.hasPointerCapture(8)&&!target.classList.contains('drop-ready')&&JSON.stringify(state)===before&&!undoStack.length,'#4 中止・無効ドロップ '+cancel);
+    }
+    for(const mode of ['edit','preview']){
+      ui.mode=mode;w.scrollLeft=100;w.scrollTop=100;
+      send('pointerdown',event(10,10,background));send('pointermove',event(12,12,background));send('pointerup',event(12,12,background));
+      assert(w.scrollLeft===100&&w.scrollTop===100&&!panDrag,'#4 余白クリックはパンしない '+mode);
+      send('pointerdown',event(10,10,background));send('pointermove',event(30,40,w));send('pointerup',event(30,40,w));
+      assert(w.scrollLeft===80&&w.scrollTop===70&&!panDrag&&!w.hasPointerCapture(8)&&JSON.stringify(state)===before&&!undoStack.length,'#4 余白パンと保存・履歴の分離 '+mode);
+      send('pointerdown',event(10,10,note));assert(!panDrag&&!objectDrag,'#4 付箋を余白扱いしない '+mode);
+    }
+    send('pointerdown',event(10,10,row));assert(!objectDrag&&!panDrag,'#4 プレビューの業務行は移管しない');
+    ui.mode='edit';
+    for(const mode of ['link','search','modifier','inline']){
+      ui.linkMode=mode==='link';ui.search=mode==='search'?{ids:[]}:null;inlineName=mode==='inline'?{id:a}:null;
+      send('pointerdown',event(10,10,row,{ctrlKey:mode==='modifier'}));
+      assert(!objectDrag&&!panDrag,'#4 既存操作を優先 '+mode);
+      ui.linkMode=false;ui.search=null;inlineName=null;
+    }
+    ui.zoom=1;suppressPanClick=false;suppressDragDoubleClick=false;
+    document.querySelector=originalQuery;document.elementFromPoint=originalPoint;w.contains=originalContains;
+    w.querySelectorAll=originalAll;w.querySelector=originalOne;
+  }
   // #5: 名前のみの変更と単一履歴。UI操作・IMEは実ブラウザで確認。
   setState(normalize(fixtures.detail));ui.mode='edit';
   const nameBefore=JSON.stringify(state),linkBefore=JSON.stringify(state.links);
@@ -405,7 +504,7 @@ function execute(html,fixtures){
   const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{setProperty(k,v){this[k]=v;}},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(t){const fs=Number(this.font.match(/[\d.]+(?=px)/)?.[0]||12.5);return {width:[...String(t)].reduce((w,c)=>w+fs*(c.charCodeAt(0)>255?1:0.6),0)};}};}};
   const captures=new Set(),classes=new Set();
   const canvas={...stub,scrollLeft:0,scrollTop:0,
-    classList:{add(...v){v.forEach(x=>classes.add(x));},remove(...v){v.forEach(x=>classes.delete(x));},contains(v){return classes.has(v);}},
+    classList:{add(...v){v.forEach(x=>classes.add(x));},remove(...v){v.forEach(x=>classes.delete(x));},contains(v){return classes.has(v);},toggle(v,on){if(on)classes.add(v);else classes.delete(v);}},
     setPointerCapture(id){captures.add(id);},hasPointerCapture(id){return captures.has(id);},releasePointerCapture(id){captures.delete(id);},
     addEventListener(name,fn){listeners['#canvasWrap:'+name]=fn;}
   };
@@ -414,7 +513,7 @@ function execute(html,fixtures){
   const script=html.split('<script>')[1].split('</script>')[0];new Function(script);
   const code=script.split('/* ---------- 起動 ---------- */')[0];
   const run=new Function('document','location','localStorage','window','confirm','fixtures','listeners','CSS','TextEncoder',code+'\nreturn ('+scenarios.toString()+')();');
-  return run(doc,{pathname:'/test'},storage,{innerWidth:1280,addEventListener(){}},()=>true,fixtures,listeners,{escape:s=>String(s)},TextEncoder);
+  return run(doc,{pathname:'/test'},storage,{innerWidth:1280,addEventListener(name,fn){listeners['window:'+name]=fn;}},()=>true,fixtures,listeners,{escape:s=>String(s)},TextEncoder);
 }
 const fixtures=Object.fromEntries(Object.entries({city:'city-reorg',detail:'task-details',sticky:'sticky-notes',elbow:'elbow-arrows'}).map(([k,v])=>[k,JSON.parse(read('samples/sample-'+v+'.json'))]));
 const results=execute(read('org-transition-maker.html'),fixtures);
