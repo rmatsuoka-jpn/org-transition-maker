@@ -65,9 +65,10 @@ function scenarios(){
       const x1=a.x+3,y1=a.y,x2=b.x-3,y2=b.y,sx=x1+(split?12:0),ex=x2-(merge?20:ARROW_HEAD);
       branches.push({l,a,b,split,merge,x1,y1,x2,y2,sx,ex});
     }
-    const turn=branches;
-    const lower=turn.length?Math.max(...turn.map(b=>b.sx))+4:0,upper=turn.length?Math.min(...turn.map(b=>b.ex))-4:0;
-    const alloc=elbowRoutes(branches.map(b=>({from:b.l.fromId,to:b.l.toId,style:style(b.l),x1:b.sx,y1:b.y1,x2:b.ex,y2:b.y2})),lower,upper);
+    const teamSources=new Set(links.filter(l=>l.fromType==='team').map(l=>l.fromId));
+    const routeInputs=branches.map(b=>({from:b.l.fromId,to:b.l.toId,style:style(b.l),x1:b.sx,y1:b.y1,x2:b.ex,y2:b.y2,startJog:b.l.fromType!=='team'&&teamSources.has(I.get(b.l.fromId)?.team?.id)?Math.max(b.sx+2,b.a.x+11):b.sx+2}));
+    const lower=routeInputs.length?Math.max(...routeInputs.map(b=>b.startJog))+2:0,upper=branches.length?Math.min(...branches.map(b=>b.ex))-4:0;
+    const alloc=elbowRoutes(routeInputs,lower,upper);
     const visible=elbowVisiblePaths(alloc.routes);
     const h=hits(layout.svg),actual=[];
     assert(editing?h.length===links.length:!/(?:data-kind=|data-id=|class="linkhit")/.test(layout.svg),'編集用要素 '+editing);
@@ -251,6 +252,26 @@ function scenarios(){
     const p=elbowRoutes(b,20,130),ds=elbowVisiblePaths(p.routes);
     assert(Math.abs(p.routes[0].trackEnd-p.routes[1].trackStart)>=4&&p.routes[2].points.length===2,'#47 同じ高さの反対側端点を分離し独立水平枝は維持');
     assert(ds.some(d=>d.includes(' M'))&&p.routes.every((r,i)=>elbowRoutePath(r.points).startsWith('M'+b[i].x1+','+b[i].y1)&&elbowRoutePath(r.points).endsWith('L'+b[i].x2+','+b[i].y2)),'#47 非接続交点だけ切り、端点と操作経路を維持');
+  }
+  // 利用者報告の再現：内蔵サンプルで公印を人事係へ移管。
+  {
+    const d=sampleState(),old=d.current[0].children[0].children[0],next=d.revised[0].children[0].children[0],hr=d.revised[0].children[0].children[1];
+    const k=old.tasks.find(t=>t.text==='公印の管理'),v=next.tasks.find(t=>t.originId===k.id);
+    next.tasks=next.tasks.filter(t=>t!==v);delete v.originId;hr.tasks.push(v);
+    const l={id:uid('link'),fromType:'task',fromId:k.id,toType:'task',toId:v.id,color:''};d.links.push(l);
+    setState(d);Object.assign(state.meta.settings,{alignLevel:1,arrowStyle:'elbow'});
+    const e=buildSvg('edit'),o=buildSvg('export'),a=inspect(e,true),b=inspect(o,false);
+    const goods=a.links.findIndex(x=>x.id===d.links[0].id),seal=a.links.findIndex(x=>x.id===l.id);
+    assert(goods>=0&&seal>=0&&e.anchors.task[d.links[0].toId].y===e.anchors.task[k.id].y&&Math.abs(a.alloc.routes[goods].trackEnd-a.alloc.routes[seal].trackStart)>=4,'#47 報告例：物品と公印の同じ高さの水平区間を分離');
+    assert(JSON.stringify(a.alloc.routes)===JSON.stringify(b.alloc.routes),'#47 報告例の編集・出力の経路一致');
+    // 係移管と複数の個別業務の合流を混在させる。青い破線は本来の合流と係移管を区別する。
+    setState(sampleState());Object.assign(state.meta.settings,{alignLevel:1,arrowStyle:'elbow'});
+    const from=state.current[1].children[0].children[1],to=state.revised[0].children[0].children[1],k2=mkTask('基幹システムの管理');to.tasks.push(k2);
+    const extra=from.tasks.map(k=>({id:uid('link'),fromType:'task',fromId:k.id,toType:'task',toId:k2.id,color:''}));state.links.push(...extra);
+    const before=JSON.stringify(state),mix=buildSvg('edit'),out=buildSvg('export'),p=inspect(mix,true);inspect(out,false);
+    const team=mix.anchors.box[from.id],ys=from.tasks.map(k=>mix.anchors.task[k.id].y);
+    assert(ys.every(y=>Math.abs(y-team.y)>=7)&&p.links.filter(l=>l.fromId===from.id||extra.some(x=>x.id===l.id)).every(l=>linkScope(l,buildIndex())==='outer'),'#47 青破線の係括弧の始点と個別行を分離');
+    assert(out.legendUsed.has('merge')&&out.legendUsed.has('team-outer')&&JSON.stringify(state)===before,'#47 真の合流・括弧を維持し描画で保存状態不変');
   }
   return report;
 }
