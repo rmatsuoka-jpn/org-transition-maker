@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 function scenarios(){
-  let renders=0;
+  let renders=0;const originalPanel=renderPanel;
   renderDiagram=()=>{renders++;};renderToolbar=()=>{};renderPanel=()=>{};toast=()=>{};
   const report=[],assert=(cond,msg)=>{if(!cond)throw Error(msg);report.push(msg);};
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -211,17 +211,38 @@ function scenarios(){
     setState(normalize(fixtures.sticky));state.meta.settings.includeNotes=true;state.meta.settings.printPaper=paper;
     const pages=makePrintPages();assert(pages?.length&&pages.every(p=>cleanSvg(p.svg)),'#6 #8 印刷SVGに一時属性なし '+paper);
   }
+  // #12・#32：出力・保存・履歴の分離、通常選択と明示編集の違いを重点確認する。
+  {
+  setState(normalize(fixtures.detail));ui.mode='edit';setPanelOpen(false);
+  const before=JSON.stringify(state),history=undoStack.length,exported=buildSvg('export').svg;
+  assert(exported.includes('fill="#404040"')&&exported.includes('stroke="#B3B3B3" stroke-width="1.2"')&&exported.includes('stroke="#8C8C8C" stroke-width="1"')&&exported.includes('stroke="#E04400"')&&exported.includes('stroke="#005AFF"')&&exported.includes('stroke-dasharray="6 4"')&&!exported.includes('#ED7D31'),'#12 新しい構造色と移管の線種');
+  for(const size of ['small','large','medium']){
+    setUiSize(size);assert(uiSize===size&&localStorage.getItem(UI_SIZE_KEY)===size,'#32 文字サイズ保存 '+size);
+  }
+  setUiSize('invalid',false);assert(uiSize==='medium','#32 無効な文字サイズは中');
+  setPanelWidth(999);assert(panelWidth===640&&localStorage.getItem(PANEL_WIDTH_KEY)==='640','#32 パネル最大幅と保存');
+  setPanelWidth(null,false);assert(panelWidth===340&&localStorage.getItem(PANEL_WIDTH_KEY)==='640','#32 標準幅と保存値の分離');
+  const narrow=panelWidthBounds(800);assert(narrow.min===280&&narrow.max===520&&panelWidthBounds(400).max===368,'#32 画面幅で調整範囲を制限');
+  const savedSet=localStorage.setItem;localStorage.setItem=()=>{throw Error('保存不可');};
+  setUiSize('large');setPanelWidth(400);setPanelOpen(false);localStorage.setItem=savedSet;
+  assert(uiSize==='large'&&panelWidth===400&&!ui.panelOpen,'#32 保存不可でも操作できる');
+  assert(JSON.stringify(state)===before&&undoStack.length===history&&buildSvg('export').svg===exported,'#32 操作設定はJSON・履歴・出力を変更しない');
+  click('task','detail_store');originalPanel();
+  assert(ui.selected.id==='detail_store'&&!ui.panelOpen,'#32 通常選択で閉じたパネルを開かない');
+  ctxForTask(buildIndex().get('detail_store')).find(it=>it?.label==='編集パネルで開く').fn();
+  assert(ui.panelOpen&&ui.selected.id==='detail_store'&&localStorage.getItem('otm:panel')==='1','#32 明示的な編集でパネルを開き設定を保存する');
+  }
   return report;
 }
 function execute(html,fixtures){
   const listeners={};
-  const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(t){const fs=Number(this.font.match(/[\d.]+(?=px)/)?.[0]||12.5);return {width:[...String(t)].reduce((w,c)=>w+fs*(c.charCodeAt(0)>255?1:0.6),0)};}};}};
+  const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{setProperty(k,v){this[k]=v;}},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(t){const fs=Number(this.font.match(/[\d.]+(?=px)/)?.[0]||12.5);return {width:[...String(t)].reduce((w,c)=>w+fs*(c.charCodeAt(0)>255?1:0.6),0)};}};}};
   const doc={querySelector(sel){if(sel==='#diagramHost'||sel==='#canvasWrap')return {...stub,addEventListener(name,fn){listeners[sel+':'+name]=fn;}};return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(){},body:stub};
   const cache=new Map(),storage={getItem(k){return cache.get(k)??null;},setItem(k,v){cache.set(k,v);},removeItem(k){cache.delete(k);}};
   const script=html.split('<script>')[1].split('</script>')[0];new Function(script);
   const code=script.split('/* ---------- 起動 ---------- */')[0];
   const run=new Function('document','location','localStorage','window','confirm','fixtures','listeners','CSS',code+'\nreturn ('+scenarios.toString()+')();');
-  return run(doc,{pathname:'/test'},storage,{addEventListener(){}},()=>true,fixtures,listeners,{escape:s=>String(s)});
+  return run(doc,{pathname:'/test'},storage,{innerWidth:1280,addEventListener(){}},()=>true,fixtures,listeners,{escape:s=>String(s)});
 }
 const fixtures=Object.fromEntries(Object.entries({city:'city-reorg',detail:'task-details',sticky:'sticky-notes',elbow:'elbow-arrows'}).map(([k,v])=>[k,JSON.parse(read('samples/sample-'+v+'.json'))]));
 const results=execute(read('org-transition-maker.html'),fixtures);

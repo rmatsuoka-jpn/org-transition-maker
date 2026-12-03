@@ -62,7 +62,7 @@ function scenarios(){
       const a=anchor(l.fromType,l.fromId),b=anchor(l.toType,l.toId);
       const split=links.filter(v=>v.fromId===l.fromId).length>1;
       const merge=links.filter(v=>v.toId===l.toId&&style(v)===style(l)).length>1;
-      const x1=a.x+3,y1=a.y,x2=b.x-3,y2=b.y,sx=x1+(split?12:0),ex=x2-(merge?20:10);
+      const x1=a.x+3,y1=a.y,x2=b.x-3,y2=b.y,sx=x1+(split?12:0),ex=x2-(merge?20:ARROW_HEAD);
       branches.push({l,a,b,split,merge,x1,y1,x2,y2,sx,ex});
     }
     const turn=branches.filter(b=>b.y1!==b.y2);
@@ -83,12 +83,12 @@ function scenarios(){
         assert(p.length===4&&p[0][1]===p[1][1]&&p[1][0]===p[2][0]&&p[2][1]===p[3][1]&&p[0][0]<p[1][0]&&p[2][0]<p[3][0],'水平・垂直・水平 '+l.id);
         actual.push({x:p[1][0],interval:[p[1][1],p[2][1]]});
       }
-      const head=x2+','+y2+' '+(x2-10)+','+(y2-5)+' '+(x2-10)+','+(y2+5);
+      const head=x2+','+y2+' '+(x2-ARROW_HEAD)+','+(y2-ARROW_HEAD/2)+' '+(x2-ARROW_HEAD)+','+(y2+ARROW_HEAD/2);
       assert(layout.svg.includes('<polygon points="'+head+'" fill="'+col+'"/>'),'矢じりは右向き '+l.id);
       if(merge){
         assert(layout.svg.includes('<circle cx="'+ex+'" cy="'+y2+'" r="3" fill="'+col+'"/>'),'合流点 '+l.id);
-        assert(x2-10-(ex+3)>=7,'合流点と矢じりの間隔7px以上 '+l.id);
-        assert(layout.svg.includes('<path d="M'+ex+','+y2+' L'+(x2-10)+','+y2+'" fill="none" stroke="'+col+'" stroke-width="2"'+dash+'/>'),'合流幹 '+l.id);
+        assert(x2-ARROW_HEAD-(ex+3)>=7,'合流点と矢じりの間隔7px以上 '+l.id);
+        assert(layout.svg.includes('<path d="M'+ex+','+y2+' L'+(x2-ARROW_HEAD)+','+y2+'" fill="none" stroke="'+col+'" stroke-width="2"'+dash+'/>'),'合流幹 '+l.id);
       }
       if(split)assert(layout.svg.includes('<circle cx="'+sx+'" cy="'+y1+'" r="3"'),'分岐点 '+l.id);
       for(const [type,v] of [[l.fromType,a],[l.toType,b]])if(type==='team'){
@@ -169,7 +169,7 @@ function scenarios(){
   }
   setState(densityFixture(34));
   const denseEdit=buildSvg('edit'),denseOut=buildSvg('export');
-  assert(denseEdit.centerGap===156&&denseOut.centerGap===156&&state.meta.settings.centerGap===80,'34本・80pxの再現：必要な156pxへ拡張');
+  assert(denseEdit.centerGap===155&&denseOut.centerGap===155&&state.meta.settings.centerGap===80,'34本・80pxの再現：必要な155pxへ拡張');
   for(const v of [denseEdit,denseOut]){
     assert(v.elbowSpacing>=4&&v.elbowRequiredGap===v.centerGap,'実効レーン間隔4px以上');
     inspect(v,v===denseEdit);
@@ -182,21 +182,23 @@ function scenarios(){
   const measured=hits(denseEdit.svg).map(m=>points(m[1])).filter(p=>p.length===4);
   assert(measured.length===34&&measured.every((p,i)=>measured.slice(0,i).every(q=>Math.abs(p[1][0]-q[1][0])>=4-1e-7)),'実際の34本の当たり判定中心間隔');
   const normalW=denseOut.W;
-  state.meta.settings.arrowStyle='curve';assert(buildSvg('export').W===normalW-76,'曲線に戻すと拡張を解除');
+  state.meta.settings.arrowStyle='curve';assert(buildSvg('export').W===normalW-75,'曲線に戻すと拡張を解除');
   state.meta.settings.arrowStyle='elbow';
   addNote(state.current[0].children[0].children[0].tasks[0].id);
   state.meta.settings.includeNotes=true;const withNote=buildSvg('export');
   assert(withNote.noteIds.length===1&&withNote.elbowSpacing>=4&&withNote.W>normalW,'付箋ありでも密集レーンを確保');
   inspect(withNote,false);
   state.meta.settings.includeNotes=false;
-  // 34行の高さがA4の最小帯の上限を超える場合は従来どおり中止する。
+  // 新デザインの20px行高では34行がA4にも収まる。
   const printLayout=buildSvg('export',{print:true});
   assert(printLayout.centerGap===170&&printLayout.elbowSpacing>=4,'34本は通常印刷幅で縦区間を分離');
   state.meta.settings.printPaper='A4';let reason='';
-  assert(makePrintPages(v=>{reason=v;})===null&&reason==='','A4の最小帯高さ超過は従来の中止を維持');
+  const compact=makePrintPages(v=>{reason=v;});assert(compact&&compact.every(p=>p.contentH+24<=p.H)&&reason==='','34本は新しい行高でA4に収まる');
   state.meta.settings.printPaper='A3';
   const large=makePrintPages();assert(large&&large.every(p=>p.centerGap===170&&p.elbowSpacing>=4),'34本のA3ページ生成');
   for(const p of large)inspect(p,false);
+  setState(densityFixture(42));state.meta.settings.arrowStyle='curve';state.meta.settings.printPaper='A4';
+  assert(makePrintPages()===null,'単独の係が用紙高さを超える場合は中止');
 
   // 40本の合流・分岐と独立した帯を組み合わせ、ページ間の倍率も確認する。
   const fan40=densityFixture(10,4);
