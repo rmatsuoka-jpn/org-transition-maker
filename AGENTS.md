@@ -44,7 +44,8 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 | データモデル | `mkNode()`、`mkTask()`、`mkDetail()`、`defaultState()`、`sampleState()`、`buildIndex()`、`walkTasks()`、`walkRows()`、`pathOf()` | 部・課・係（`children`）、業務（`tasks`）、詳細（`details`）。詳細は独立したIDと `kind: 'detail'` を持つ。`walkRows()` は詳細があれば詳細、なければ業務を走査する。`originId` は「現行のどれをコピーしたか」 |
 | リンクの判定 | `linkScope()`（部内／他部）、`linkColor()`、`displayLinks()`、`deriveDecor()` | ハイライトは保存せず、リンクから毎回計算する。詳細非表示時は `displayLinks()` が描画用に親へ集約する（保存リンクは変更しない） |
 | チェック | `runChecks()`（引き継ぎ漏れ／出所不明）、`changedDepts()`、`visibleDepts()` | |
-| 付箋 | `addNote()`、`updateNote()`、`deleteNote()`、`pruneNotes()`、`layoutNotes()`、`panelNotes()`、`revealNote()` | 対象IDに紐付くメモ、履歴確定前の孤立除去、SVGの外周配置、一覧・出力設定 |
+| 部の背景 | `deptBackgroundRuns()`、`drawDeptBackgrounds()` | 実際の対応行から左右独立の連続区間を描画。空欄を塗らず、中央の矢印領域に延ばさない。行揃え・高さは変更しない（#42） |
+| 付箋 | `addNote()`、`updateNote()`、`deleteNote()`、`pruneNotes()`、`layoutNotes()`、`panelNotes()`、`revealNote()` | 対象IDに紐付くメモ、履歴確定前の孤立除去、SVGの外周配置、一覧・出力設定、`noteLeaderAttrs()` による専用色の丸点（#39） |
 | 状態・履歴 | `ui`、`setState()`、`commit()`、`undo()`、`redo()`、`persist()`、`normalize()` | `commit()` が履歴・自動保存・再描画をまとめて行う |
 | 組織対応・行揃え | `makeBands()`、`bandRows()`、`nearbyOrgUnit()` | 直接の組織対応を優先。対応のない改正後の下位組織に既存親の対応がある場合は、別親からの移管リンクだけで行を移さず、所属内挿入を使う（#41・#48）。移管リンクの保存・描画は変えない |
 | 描画 | `buildSvg()`、`layoutSide()`（内部に `place()`、`drawOrgBox()`、`drawTaskBox()`）、`renderDiagram()` | 矢印の合流・分岐は `buildSvgLayout()` の「遷移矢印」のブロック。折れ線は `allocateElbowLanes()`、`elbowRoutes()`、`elbowVisiblePaths()` で縦・横経路と非接続交点の切れ目を計算。描画と連続した当たり判定経路を区別する。跨ページ参照は `printReferences()` と `makePrintPagesAtGap()` で業務／係箱内の専用行を予約する（#47・#35）。edit／preview／exportを区別 | 
