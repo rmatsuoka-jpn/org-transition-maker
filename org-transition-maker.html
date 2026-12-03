@@ -4945,7 +4945,19 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's'){ e.preventDefault(); saveJson(); return; }
   if ($('#diagramSizeDlg').classList.contains('open')){if(e.key==='Escape')closeDiagramSize();return;}
   if ($('#deptZipDlg').classList.contains('open')){if(e.key==='Escape')closeDeptZip();return;}
-  if ($('#importDlg').classList.contains('open')){ if (e.key === 'Escape') closeImport(); return; }
+  const importDlg=$('#importDlg');
+  if(importDlg.classList.contains('open')){
+    if(e.key==='Escape'){e.preventDefault();closeImport();}
+    if(e.key==='Tab'){
+      // 取り込みを閉じるまでは、背後の編集・案内にキーボードフォーカスを移さない。
+      const first=$('#impClose'),last=$('#impRun').disabled?$('#impCancel'):$('#impRun');
+      const active=document.activeElement;
+      if(!importDlg.contains(active)||active===(e.shiftKey?first:last)){
+        e.preventDefault();(e.shiftKey?last:first).focus();
+      }
+    }
+    return;
+  }
   if (e.key === 'Escape'){
     if (document.querySelector('.menu.open')){ closeMenus(); return; }
     if (ui.linkMode){ exitLinkMode(); return; }
