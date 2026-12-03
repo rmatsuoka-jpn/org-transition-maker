@@ -39,7 +39,7 @@ assert(rows.filter(r=>r[4]==='連絡').length===2,'CSV分割は移行先ごと�
 assert(rows.some(r=>r[4]==='旧帳票'&&r[5]==='廃止')&&rows.some(r=>r[10]==='電子署名'&&r[5]==='新設'),'CSV詳細の廃止・新設');
 assert(rows.some(r=>r[3]==='照会対応'&&!r[4]&&r[5]==='継続'),'詳細なし業務の継続');
 const loaded=normalize(JSON.parse(JSON.stringify(state)));
-assert(loaded.schemaVersion===4&&!loaded.meta.settings.showDetails&&loaded.links.length===8,'JSON詳細・リンク・設定を復元');
+assert(loaded.schemaVersion===5&&!loaded.meta.settings.showDetails&&loaded.links.length===8,'JSON詳細・リンク・設定を復元');
 const ch=changedDepts();
 assert(!ch.has('dept_d')&&!ch.has('dept_rd')&&ch.has('dept_a')&&ch.has('dept_rb'),'部の変更判定');
 const unchanged=unchangedTaskIds(I,runChecks());
@@ -227,10 +227,70 @@ for(const show of [true,false])for(const paper of ['A4','A3']){
   const sourcePage=pages.findIndex(p=>p.anchors.task[endpoint]);
   const other=pages.findIndex((p,i)=>i!==sourcePage&&p.svg.includes('#'));
   assert(sourcePage>=0&&other>=0&&pages[sourcePage].svg.includes('#'),'詳細跨ページ参照番号の両端 '+show+' '+paper);
+  assert(pages.every(p=>p.contentH+24<=p.H),'ページ番号を含めた印刷高さ '+show+' '+paper);
+  assert(pages.at(-1).svg.includes('ページをまたぐ移管（同じ番号）')&&
+    pages.slice(0,-1).every(p=>!p.svg.includes('diagram-legend')),'跨ページ参照の凡例は最終ページのみ '+show+' '+paper);
   const projected=displayLinks(buildIndex());
   const across=projected.filter(l=>pages.findIndex(p=>p.anchors.task[l.fromId])!==pages.findIndex(p=>p.anchors.task[l.toId]));
   assert(across.length>0&&across.every(l=>{const token='#'+l.number;const a=pages.find(p=>p.anchors.task[l.fromId]),b=pages.find(p=>p.anchors.task[l.toId]);return a?.svg.includes(token)&&b?.svg.includes(token); }),'同じ参照番号で追える '+show+' '+paper);
 }
+setState(normalize(fixture));
+const counts=transitionCounts(), csvRows=transitionRows().slice(1);
+assert(Object.entries(counts).every(([k,v])=>v===csvRows.filter(r=>r[5]===k).length)&&counts['統合']===2,'変更件数とCSVの統合・詳細行が一致');
+for(const style of ['curve','elbow','straight']){
+  state.meta.settings.arrowStyle=style;
+  const p=buildSvg('export');assert(p.legendUsed.has('inner')&&p.legendUsed.has('outer')&&p.legendUsed.has('merge')&&p.legendUsed.has('split'),'動的凡例 '+style);
+}
+state.meta.settings.showCounts=false;assert(!normalize(JSON.parse(JSON.stringify(state))).meta.settings.showCounts,'件数設定の保存');
+assert(!buildSvg('export').svg.includes('変更件数（全体'),'件数非表示');
+
+const review=make(),oldTeam=review.add('current','総務部','総務課','総務係'),
+  innerTeam=review.add('revised','総務部','総務課','管理係'),
+  outerTeam=review.add('revised','市民部','市民課','窓口係');
+for(const t of [oldTeam,innerTeam,outerTeam])t.tasks.push(mkTask('窓口業務'));
+review.d.links=[innerTeam,outerTeam].map(t=>({id:uid('link'),fromType:'team',fromId:oldTeam.id,toType:'team',toId:t.id,color:'#404040'}));
+setState(review.d);
+for(const style of ['curve','elbow','straight']){
+  state.meta.settings.arrowStyle=style;
+  const p=buildSvg('export'), box=p.anchors.box[oldTeam.id], rail=box.edge+box.dir*9;
+  const parts=[...p.svg.matchAll(/<path d="([^"]+)" fill="none" stroke="#404040" stroke-width="2\.2"([^>]*)\/>/g)]
+    .map(m=>({points:[...m[1].matchAll(/(-?[0-9.]+),(-?[0-9.]+)/g)].map(v=>[Number(v[1]),Number(v[2])]),dash:m[2].includes('6 4')}));
+  const atSource=parts.filter(p=>p.points.filter(([x])=>x===rail).length===2);
+  const solid=atSource.find(p=>!p.dash),dashed=atSource.find(p=>p.dash);
+  assert(atSource.length===2&&solid&&dashed&&Math.max(...solid.points.map(([,y])=>y))<Math.min(...dashed.points.map(([,y])=>y)),
+    '同色の部内・他部の係移管は括弧の実線と破線を上下に分離 '+style);
+  assert(p.legendUsed.has('team-inner')&&p.legendUsed.has('team-outer'),'混在する係移管の凡例 '+style);
+}
+const mergeCopy=make(),mc=mergeCopy.add('current','総務部','総務課','係'),mr=mergeCopy.add('revised','総務部','総務課','係');
+const reception=mkTask('受付'),dispatch=mkTask('発送'),revisedReception=cloneTask(reception,true);
+mc.tasks=[reception,dispatch];mr.tasks=[revisedReception];
+setState(mergeCopy.d);performLink({type:'task',id:dispatch.id},'task',revisedReception.id);
+let actual=transitionRows().slice(1);
+assert(actual.length===2&&actual.every(r=>r[5]==='統合'&&r[9]==='受付')&&transitionCounts()['統合']===2,
+  'コピー済み業務への統合はコピー元も含め2行');
+removeLink(state.links[0].id);
+assert(transitionCounts()['継続']===1&&transitionCounts()['統合']===0,'明示リンクを外すと通常の継続に戻る');
+performLink({type:'task',id:reception.id},'task',revisedReception.id);
+actual=transitionRows().slice(1);
+assert(actual.length===2&&actual.filter(r=>r[3]==='受付').length===1&&transitionCounts()['部内異動']===1,
+  '同じ組のコピー元と個別リンクを1件にまとめる');
+performLink({type:'task',id:dispatch.id},'task',revisedReception.id);
+actual=transitionRows().slice(1);
+assert(actual.length===2&&actual.every(r=>r[5]==='統合')&&transitionCounts()['統合']===2,'同じ対応を含む統合でも移行元は2件');
+{
+const dual=make(),dc=dual.add('current','総務部','総務課','係'),dr=dual.add('revised','総務部','総務課','係');
+const original=mkTask('文書管理');original.details=[mkDetail('受付')];
+const copied=cloneTask(original,true);dc.tasks=[original];dr.tasks=[copied];
+setState(dual.d);
+performLink({type:'team',id:dc.id},'team',dr.id);
+performLink({type:'detail',id:original.details[0].id},'detail',copied.details[0].id);
+actual=transitionRows().slice(1);
+assert(actual.length===1&&actual[0][4]==='受付'&&actual[0][10]==='受付'&&actual[0][5]==='部内異動'&&!actual[0][11],
+  '詳細のコピー・係移管・個別リンクが同じIDの組なら個別リンク1行');
+}
+
+
+setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
 
 function execute(html,city,currentCsv,revisedCsv,fixture){

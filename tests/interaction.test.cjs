@@ -11,7 +11,7 @@ function scenarios(){
   const cleanSvg=s=>!/(data-rel-|data-add-|data-kind=|data-id=|linkhit|context-add|rel-shared|rel-dim|add-visible)/.test(s);
   const groups=s=>[...s.matchAll(/<g class="context-add([^"]*)" data-add-owner="([^"]+)" data-add-forced="([^"]+)" data-add-selected="([^"]+)">([\s\S]*?)<\/g>/g)].map(m=>({visible:m[1].includes('add-visible'),id:m[2],forced:m[3]==='1',selected:m[4]==='1',content:m[5]}));
   const rects=s=>[...s.matchAll(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"[^>]*data-kind="([^"]+)" data-id="([^"]+)"[^>]*>/g)].map(m=>({x:+m[1],y:+m[2],w:+m[3],h:+m[4],kind:m[5],id:m[6],tag:m[0]}));
-  const paths=s=>[...s.matchAll(/<path d="([^"]+)" fill="none" stroke="([^"]+)" stroke-width="([^"]+)"[^>]*\/>/g)].map(m=>m[0]);
+  const paths=s=>[...s.replace(/<g class="diagram-legend">[\s\S]*?<\/g>/g,'').matchAll(/<path d="([^"]+)" fill="none" stroke="([^"]+)" stroke-width="([^"]+)"[^>]*\/>/g)].map(m=>m[0]);
   const compare=(e,p,o,label)=>{
     assert(same(e.anchors,p.anchors)&&same(e.anchors,o.anchors),'#8 箱・行・端点座標 '+label);
     assert(same(e.bandBounds,p.bandBounds)&&same(e.bandBounds,o.bandBounds),'#8 帯座標 '+label);
