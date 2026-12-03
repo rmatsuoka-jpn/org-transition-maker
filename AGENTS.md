@@ -47,7 +47,7 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 | 部の背景 | `deptBackgroundRuns()`、`drawDeptBackgrounds()` | 実際の対応行から左右独立の連続区間を描画。空欄を塗らず、中央の矢印領域に延ばさない。行揃え・高さは変更しない（#42） |
 | 付箋 | `addNote()`、`updateNote()`、`deleteNote()`、`pruneNotes()`、`layoutNotes()`、`panelNotes()`、`revealNote()` | 対象IDに紐付くメモ、履歴確定前の孤立除去、SVGの外周配置、一覧・出力設定、`noteLeaderAttrs()` による専用色の丸点（#39） |
 | 状態・履歴 | `ui`、`setState()`、`commit()`、`undo()`、`redo()`、`persist()`、`normalize()` | `commit()` が履歴・自動保存・再描画をまとめて行う |
-| 組織対応・行揃え | `makeBands()`、`bandRows()`、`nearbyOrgUnit()` | 直接の組織対応を優先。対応のない改正後の下位組織に既存親の対応がある場合は、別親からの移管リンクだけで行を移さず、所属内挿入を使う（#41・#48）。移管リンクの保存・描画は変えない |
+| 組織対応・行揃え | `makeBands()`、`bandRows()`、`nearbyOrgUnit()` | 直接の組織対応を優先。対応のない改正後の下位組織に既存親の対応がある場合は、別親からの移管リンクだけで行を移さず、所属内挿入を使う（#41・#48）。部自体の対応がない部では移管による帯対応を部単位で評価し、直接対応・部の連続性を優先する。直接対応のない組織の全業務移管による分割・統合は維持する（#55）。移管リンクの保存・描画は変えない |
 | 描画 | `buildSvg()`、`layoutSide()`（内部に `place()`、`drawOrgBox()`、`drawTaskBox()`）、`renderDiagram()` | 矢印の合流・分岐は `buildSvgLayout()` の「遷移矢印」のブロック。折れ線は `allocateElbowLanes()`、`elbowRoutes()`、`elbowVisiblePaths()` で縦・横経路と非接続交点の切れ目を計算。描画と連続した当たり判定経路を区別する。跨ページ参照は `printReferences()` と `makePrintPagesAtGap()` で業務／係箱内の専用行を予約する（#47・#35）。edit／preview／exportを区別 | 
 | 図の一時操作 | `buildConnectionIndex()`、`connectionFocus()`、`bindDiagramInteraction()`、`updateDiagramInteraction()`、`nearestArrowLinks()`、`addButtonVisible()` | 表示リンクの索引とイベント委譲による強調・追加ボタン。最近接の表示線で強調しクリックの当たり判定と分離。再描画時に初期化し保存や出力に含めない |
 | 操作ガイド | `panelHome()`、`guideSec()`、`guideTopic()`、`guideMore()`、`normalizeGuideOpen()` | 8分類・手順・キー・注意。ガイドの開閉はブラウザ設定のみ、図・保存・履歴とは独立（#38） |
