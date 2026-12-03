@@ -804,6 +804,41 @@ function scenarios(){
     const scoped=buildSvg('export',{deptScope:departmentExportPlan('revised','all').find(v=>v.focusId===b.id)}),pages=makePrintPages();
     assert(verify(scoped)&&pages?.length&&pages.every(verify),'#42 部別出力・印刷ページの部境界');
   }
+  // #38 見出しのSpaceはネイティブの開閉に渡し、図上のSpaceは画面移動に使う。
+  {
+    const keydown=listeners['document:keydown'];
+    let prevented=false;
+    const pressSpace=closest=>keydown({key:' ',code:'Space',target:{closest},preventDefault(){prevented=true;}});
+    pressSpace(selector=>selector.split(',').includes('summary')?{}:null);
+    assert(!prevented&&!spacePan,'#38 見出しでSpaceを押しても画面移動を開始しない');
+    pressSpace(()=>null);
+    assert(prevented&&spacePan,'#38 図上のSpaceでは従来どおり画面移動を準備');
+    listeners['document:keyup']({code:'Space'});
+  }
+  // #38 ガイドの8分類・開閉状態・操作導線のみ。図やデータ処理は既存テストを共用。
+  {
+    setState(sampleState());ui.mode='edit';
+    const snap=JSON.stringify(state),hist=JSON.stringify([undoStack,redoStack,lastSnap]),saved=localStorage.getItem(STORE_KEY),svg=buildSvg('export').svg;
+    const oldH=h,oldGuide=guideOpen,oldSaved=localStorage.getItem(GUIDE_KEY),oldImport=openImport,oldReveal=selectAndReveal;
+    try{
+      const migrated=normalizeGuideOpen({flow:false,details:true,link:true,ui:true,slides:true});
+      assert(migrated.version===2&&!migrated.flow&&migrated.edit&&migrated.transfer&&migrated.display&&migrated.output&&!migrated.notes&&normalizeGuideOpen('bad').flow,'#38 旧分類から移行し不正な設定は安全に初期化');
+      guideOpen=migrated;
+      h=(tag,props,...kids)=>({tag,props:props||{},kids:kids.flat(Infinity).filter(v=>v!==null&&v!==false&&v!==undefined)});
+      const nodes=tree=>tree.flatMap(v=>typeof v==='object'?[v,...nodes(v.kids||[])]:[]);
+      const all=panelHome().filter(Boolean),groups=all.filter(v=>v.props?.['data-guide-key']);
+      const titles=groups.map(v=>v.kids[0].kids[0].kids[0]);
+      assert(same(titles,['基本の流れ','取り込み','組織・業務の編集','業務の移管・チェック','画面操作・表示','付箋（メモ）','保存・出力','このアプリについて'])&&groups.at(-1)===all.at(-1),'#38 8分類・利用順・末尾のアプリ情報');
+      const textOf=v=>typeof v==='object'?(v.kids||[]).map(textOf).join(' '):String(v);
+      const text=groups.map(textOf).join(' ');
+      assert(['F2','Tab / Shift+Tab','Ctrl+F','Ctrl+Y / Ctrl+Shift+Z','取り込む','並び順を整える…','部を折りたたむ','図の文字サイズ・列幅…','画像を16:9で出力（余白追加）','部ごとにPNGで保存（ZIP）','印刷 / PDF','リンクを解除'].every(v=>text.includes(v))&&nodes(groups).some(v=>v.tag==='kbd')&&nodes(groups).some(v=>v.props.class==='guide-note'),'#38 主要な操作・キー・注意を構造化');
+      let calls=[];openImport=(ai)=>calls.push(ai);const quick=all.find(v=>v.props.class==='quick');quick.kids.forEach(v=>v.props.onclick());assert(same(calls,[false,true]),'#38 取り込み・AIプロンプトの既存導線');
+      const summary=groups[1],el={open:true};summary.props.ontoggle({target:el,currentTarget:el});
+      const nested=nodes(groups).find(v=>v.props.class==='guide-more'),sub={open:true};nested.props.ontoggle({target:sub,currentTarget:sub});summary.props.ontoggle({target:sub,currentTarget:el});
+      assert(guideOpen.import&&guideOpen['transfer-detail']&&same(normalizeGuideOpen(JSON.parse(localStorage.getItem(GUIDE_KEY))),guideOpen),'#38 開閉の保存と入れ子の独立性');
+      assert(JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===saved&&buildSvg('export').svg===svg,'#38 ガイド表示と開閉で図・保存・履歴不変');
+    }finally{h=oldH;guideOpen=oldGuide;openImport=oldImport;selectAndReveal=oldReveal;if(oldSaved===null)localStorage.removeItem(GUIDE_KEY);else localStorage.setItem(GUIDE_KEY,oldSaved);}
+  }
   return report;
 }
 function execute(html,fixtures){
