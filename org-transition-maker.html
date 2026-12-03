@@ -1246,6 +1246,7 @@ function buildSvgLayout(mode, options = {}){
     for(const {link,lines} of styles.values()){
       const y=startY+offset*PRINT_REF_LINE_H,col=linkColor(link,I),dash=linkScope(link,I)==='outer'?' stroke-dasharray="6 4"':'';
       ctx.legendUsed.add(linkScope(link,I));
+      ctx.legendUsed.add('reference');
       if(type==='team')addTeamBracket(anchor,{l:link,col});
       else if(outgoing)arrows.push(`<circle cx="${x}" cy="${startY}" r="2.8" fill="${col}"/>`);
       arrows.push(`<path d="M${x},${startY} L${end},${y}" fill="none" stroke="${col}" stroke-width="1.5"${dash}/>`);
@@ -1307,6 +1308,7 @@ function buildSvgLayout(mode, options = {}){
     item('new',mark('NEW',COL.newBadge),'新設');
     item('renamed',mark('名称変更',COL.renamed),'名称変更');
     item('partial',mark('一部','#6B6B6B'),'一部移管');
+    item('reference',(x,y)=>parts.push(txt(x,y-9,18,'#1',{fs:11,fill:COL.gray})),'ページをまたぐ移管（同じ番号）');
     item('note',(x,y)=>parts.push(rectS(x,y-8,24,16,{fill:NOTE_COLORS.yellow.fill,stroke:NOTE_COLORS.yellow.stroke,sw:1})),'付箋（メモ）');
     const h=cy-ly+17;
     legend.push('<g class="diagram-legend">',rectS(margin,ly,totalW-margin*2,h,{fill:'#FAFAFA',stroke:'#D0D0D0'}),...parts,'</g>');
@@ -2951,15 +2953,24 @@ function transitionRows(){
     const target=fields(b);
     if(a&&isRow(a)&&b?.kind==='node'&&kind!=='継続'){target[3]=rowParent(a).text;target[4]=a.kind==='detail'?a.task.text:'';}
     const row = [...fields(a),kind,...target,note];
-    rows.push(row);
-    // 対応先を特定できた明細だけを集約する。継続のコピー元や、係移管で特定できた行も含める。
+    // 特定できた業務・詳細の対応は、移行元と移行先のIDが同じ組を1行にまとめる。
     if (isRow(a) && !detailsOf(a.task).length && isRow(b) && !detailsOf(b.task).length &&
         ['継続','部内異動','他部移管'].includes(kind)){
-      if (!incoming.has(b.task.id)) incoming.set(b.task.id, { sources: new Set(), rows: [] });
-      const group = incoming.get(b.task.id);
-      group.sources.add(a.task.id);
-      group.rows.push(row);
+      if (!incoming.has(b.task.id)) incoming.set(b.task.id, new Map());
+      const sources = incoming.get(b.task.id);
+      // 同じ組にコピー・包括移管・個別リンクがあれば、個別の移管を優先する。
+      const priority = kind === '継続' ? 0 : note ? 1 : 2;
+      const previous = sources.get(a.task.id);
+      if (previous){
+        if (priority > previous.priority){
+          rows[previous.index] = row;
+          previous.priority = priority;
+        }
+        return;
+      }
+      sources.set(a.task.id, { index: rows.length, priority });
     }
+    rows.push(row);
   };
   const kindOf=l=>linkScope(l,I)==='inner'?'部内異動':'他部移管';
   const targets=(a,b)=>{
@@ -2996,8 +3007,8 @@ function transitionRows(){
       const a=I.get(l.fromId);append(a,b,kindOf(l),'包括移管（詳細対応未指定）');
     }
   });
-  for (const group of incoming.values()){
-    if (group.sources.size > 1) group.rows.forEach(row => { row[5] = '統合'; });
+  for (const sources of incoming.values()){
+    if (sources.size > 1) for (const { index } of sources.values()) rows[index][5] = '統合';
   }
   return rows;
 }
@@ -3010,8 +3021,8 @@ function exportCsv(){
   const csv=transitionRows().map(r=>r.map(v=>{const t=String(v??'');return /[",\r\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;}).join(',')).join('\r\n');
   download(safeFile(state.meta.title)+'_遷移サマリー.csv',new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
 }
-function paginatePrintBands(full, pageH, render){
-  const fit=(bands,lastPage)=>render(bands,lastPage).contentH+24<=pageH;
+function paginatePrintBands(full, pageH, render, footerReserve){
+  const fit=(bands,lastPage)=>render(bands,lastPage).contentH+24+(lastPage?footerReserve:0)<=pageH;
   const I=buildIndex(),changed=state.meta.settings.onlyChanged?changedDepts():new Set();
   const vis={current:visibleDepts('current',changed),revised:visibleDepts('revised',changed)};
   const lower=new Map();
@@ -3078,41 +3089,54 @@ function makePrintPagesAtGap(centerGap){
   const full = buildSvg('export', { print: true,centerGap }), paper = state.meta.settings.printPaper;
   const pageH = Math.floor(full.W * (paper === 'A3' ? 279 / 404 : 192 / 281));
   const printRefRows = new Map();
-  const noteOptions={legendUsed:full.legendUsed,centerGap,noteIds:full.noteIds,noteSides:full.noteSides,noteWidths:full.noteWidths};
-  const render = (bands, lastPage) => buildSvg('export', { print: true, bands, lastPage, printRefRows,...noteOptions });
-  let pages, printRefs, grew;
-  do {
-    pages = paginatePrintBands(full, pageH, render);
+  const estimatedLegend = new Set(full.legendUsed);
+  const noteOptions = { centerGap, noteSides: full.noteSides, noteWidths: full.noteWidths };
+  const render = (bands, lastPage) => buildSvg('export', { print: true, bands, lastPage, printRefRows,
+    ...noteOptions, noteIds: full.noteIds, legendUsed: estimatedLegend });
+  let footerReserve = 0;
+  while (true){
+    const pages = paginatePrintBands(full, pageH, render, footerReserve);
     if (!pages) return null;
 
     const linkPages = new Map();
     pages.forEach((bands, i) => {
-      const anchors = render(bands, i === pages.length - 1).anchors;
+      const anchors = render(bands, false).anchors;
       for (const id of [...Object.keys(anchors.task), ...Object.keys(anchors.box)]) linkPages.set(id, i + 1);
     });
-    printRefs = printReferences(linkPages);
+    const printRefs = printReferences(linkPages);
 
-    // 改ページで跨ページの移管が増えることがある。確保した高さを減らさず、ページ割りの往復を防ぐ。
-    grew = false;
+    // 改ページで参照番号が増えても、その高さと凡例用に確保した領域は減らさない。
+    let grew = false;
+    if (printRefs.size && !estimatedLegend.has('reference')){
+      estimatedLegend.add('reference');
+      grew = true;
+    }
     for (const [id, { type, rows }] of printRefs){
       const reserved = printRefRows.get(id) || (type !== 'team' ? 1 : 0);
       if (rows <= reserved) continue;
       printRefRows.set(id, rows);
       grew = true;
     }
-  } while (grew);
+    if (grew) continue;
 
-  // 上位組織の箱はページごとに再描画されるが、同じ付箋は最初のページにだけ出す。
-  const used=new Set(), probeRemaining=new Set(full.noteIds);
-  pages.forEach(bands=>{
-    const p=buildSvg('export',{print:true,centerGap,bands,lastPage:false,printRefRows,printRefs,noteSides:full.noteSides,noteWidths:full.noteWidths,noteIds:[...probeRemaining]});
-    p.legendUsed.forEach(key=>used.add(key));p.noteIds.forEach(id=>probeRemaining.delete(id));
-  });
-  const remaining=new Set(full.noteIds);
-  return pages.map((bands,i)=>{
-    const p=buildSvg('export',{print:true,centerGap,bands,lastPage:i===pages.length-1,pageNo:i+1,pageCount:pages.length,pageH,printRefRows,printRefs,legendUsed:used,noteSides:full.noteSides,noteWidths:full.noteWidths,noteIds:[...remaining]});
-    p.noteIds.forEach(id=>remaining.delete(id));return p;
-  });
+    // 上位組織が再掲されても付箋は最初の該当ページにだけ出し、凡例は実際に描いた表現を集める。
+    const remaining = new Set(full.noteIds), used = new Set();
+    const pageOptions = pages.map((bands, i) => {
+      const options = { print: true, bands, lastPage: i === pages.length - 1, pageNo: i + 1,
+        pageCount: pages.length, pageH, printRefRows, printRefs, ...noteOptions, noteIds: [...remaining] };
+      const probe = buildSvg('export', { ...options, lastPage: false });
+      probe.legendUsed.forEach(key => used.add(key));
+      probe.noteIds.forEach(id => remaining.delete(id));
+      return options;
+    });
+    const output = pageOptions.map(options => buildSvg('export', { ...options, legendUsed: used }));
+    const last = output.at(-1);
+    if (output.some((page, i) => i < output.length - 1 && page.contentH + 24 > pageH)) return null;
+    const overflow = last.contentH + 24 - pageH;
+    if (overflow <= 0) return output;
+    // 最終出力の凡例で余白を使い切った場合は、帯の境目でページを割り直す。
+    footerReserve += overflow;
+  }
 }
 function doPrint(){
   let failure='';

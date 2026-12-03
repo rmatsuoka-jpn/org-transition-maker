@@ -227,6 +227,9 @@ for(const show of [true,false])for(const paper of ['A4','A3']){
   const sourcePage=pages.findIndex(p=>p.anchors.task[endpoint]);
   const other=pages.findIndex((p,i)=>i!==sourcePage&&p.svg.includes('#'));
   assert(sourcePage>=0&&other>=0&&pages[sourcePage].svg.includes('#'),'詳細跨ページ参照番号の両端 '+show+' '+paper);
+  assert(pages.every(p=>p.contentH+24<=p.H),'ページ番号を含めた印刷高さ '+show+' '+paper);
+  assert(pages.at(-1).svg.includes('ページをまたぐ移管（同じ番号）')&&
+    pages.slice(0,-1).every(p=>!p.svg.includes('diagram-legend')),'跨ページ参照の凡例は最終ページのみ '+show+' '+paper);
   const projected=displayLinks(buildIndex());
   const across=projected.filter(l=>pages.findIndex(p=>p.anchors.task[l.fromId])!==pages.findIndex(p=>p.anchors.task[l.toId]));
   assert(across.length>0&&across.every(l=>{const token='#'+l.number;const a=pages.find(p=>p.anchors.task[l.fromId]),b=pages.find(p=>p.anchors.task[l.toId]);return a?.svg.includes(token)&&b?.svg.includes(token); }),'同じ参照番号で追える '+show+' '+paper);
@@ -267,6 +270,25 @@ assert(actual.length===2&&actual.every(r=>r[5]==='統合'&&r[9]==='受付')&&tra
   'コピー済み業務への統合はコピー元も含め2行');
 removeLink(state.links[0].id);
 assert(transitionCounts()['継続']===1&&transitionCounts()['統合']===0,'明示リンクを外すと通常の継続に戻る');
+performLink({type:'task',id:reception.id},'task',revisedReception.id);
+actual=transitionRows().slice(1);
+assert(actual.length===2&&actual.filter(r=>r[3]==='受付').length===1&&transitionCounts()['部内異動']===1,
+  '同じ組のコピー元と個別リンクを1件にまとめる');
+performLink({type:'task',id:dispatch.id},'task',revisedReception.id);
+actual=transitionRows().slice(1);
+assert(actual.length===2&&actual.every(r=>r[5]==='統合')&&transitionCounts()['統合']===2,'同じ対応を含む統合でも移行元は2件');
+{
+const dual=make(),dc=dual.add('current','総務部','総務課','係'),dr=dual.add('revised','総務部','総務課','係');
+const original=mkTask('文書管理');original.details=[mkDetail('受付')];
+const copied=cloneTask(original,true);dc.tasks=[original];dr.tasks=[copied];
+setState(dual.d);
+performLink({type:'team',id:dc.id},'team',dr.id);
+performLink({type:'detail',id:original.details[0].id},'detail',copied.details[0].id);
+actual=transitionRows().slice(1);
+assert(actual.length===1&&actual[0][4]==='受付'&&actual[0][10]==='受付'&&actual[0][5]==='部内異動'&&!actual[0][11],
+  '詳細のコピー・係移管・個別リンクが同じIDの組なら個別リンク1行');
+}
+
 
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
