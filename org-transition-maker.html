@@ -14,13 +14,13 @@
 <title>組織・業務遷移図メーカー</title>
 <style>
   :root{
-    --orange:#ED7D31; --accent:#E2701F; --accent-weak:#FFF1E6; --ink:#1B1F24; --muted:#6B7280; --line:#E5E7EB;
+    --accent:#E2701F; --accent-weak:#FFF1E6; --ink:#1B1F24; --muted:#6B7280; --line:#E5E7EB;
     --bg:#F5F6F8; --surface:#FFFFFF; --hover:#F2F4F7; --sel:#2F6FEB; --danger:#D92D20; --ok:#12B76A; --warn:#F79009;
-    --radius:8px; --panel-w:340px; --shadow:0 8px 24px rgba(16,24,40,.12),0 2px 6px rgba(16,24,40,.06);
+    --radius:8px; --panel-w:340px; --ui-size:14px; --ui-control:32px; --ui-small:28px; --ui-pad:8px; --shadow:0 8px 24px rgba(16,24,40,.12);
   }
   *{box-sizing:border-box}
   html,body{margin:0;height:100%}
-  body{font-family:"Yu Gothic UI","Segoe UI",Meiryo,"Hiragino Sans","Noto Sans CJK JP",sans-serif;color:var(--ink);background:var(--bg);font-size:13px;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+  body{font-family:"BIZ UDPGothic","BIZ UDPゴシック","Hiragino Sans",Meiryo,sans-serif;color:var(--ink);background:var(--bg);font-size:var(--ui-size);display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
   button,input,select,textarea{font:inherit;color:inherit}
   svg.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   /* ヘッダー */
@@ -30,11 +30,11 @@
   .tb-right{display:flex;align-items:center;gap:6px;flex:1;justify-content:flex-end}
   .logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#F59E57,#E2701F);display:grid;place-items:center;color:#fff;flex:none}
   .logo svg.i{width:17px;height:17px}
-  #titleInput{min-width:120px;width:100%;max-width:380px;font-weight:700;font-size:14px;padding:6px 8px;border:1px solid transparent;border-radius:6px;background:transparent;text-overflow:ellipsis}
+  #titleInput{min-width:120px;width:100%;max-width:380px;font-weight:700;font-size:var(--ui-size);padding:6px 8px;border:1px solid transparent;border-radius:6px;background:transparent;text-overflow:ellipsis}
   #titleInput:hover{background:var(--hover)}
   #titleInput:focus{outline:none;background:#fff;border-color:var(--line);box-shadow:0 0 0 3px rgba(226,112,31,.15)}
   .divider{width:1px;height:22px;background:var(--line);margin:0 4px}
-  .btn{display:inline-flex;align-items:center;gap:6px;height:32px;border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);padding:0 12px;cursor:pointer;white-space:nowrap;font-weight:600;font-size:12.5px;transition:background .12s,border-color .12s,box-shadow .12s}
+  .btn{display:inline-flex;align-items:center;gap:6px;height:var(--ui-control);border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);padding:0 12px;cursor:pointer;white-space:nowrap;font-weight:600;font-size:var(--ui-size);transition:background .12s,border-color .12s,box-shadow .12s}
   .btn:hover{background:var(--hover)}
   .btn:disabled{opacity:.35;cursor:default;background:transparent}
   .btn.ghost{border-color:transparent;background:transparent}
@@ -44,13 +44,13 @@
   .btn.on{background:var(--accent-weak);border-color:#F6C9A4;color:#B2520E}
   .btn.danger{color:var(--danger);border-color:#F4C7C3}
   .btn.danger:hover{background:#FEF3F2}
-  .btn.small{height:28px;padding:0 9px;font-size:12px;font-weight:600}
-  .btn.icon{width:32px;padding:0;justify-content:center}
+  .btn.small{height:var(--ui-small);padding:0 9px;font-size:var(--ui-size);font-weight:600}
+  .btn.icon{width:var(--ui-control);padding:0;justify-content:center}
   .btn .caret{width:12px;height:12px;opacity:.6}
   .seg{display:inline-flex;background:var(--hover);border-radius:9px;padding:3px;gap:2px}
-  .seg button{border:none;background:transparent;height:26px;padding:0 12px;border-radius:7px;cursor:pointer;font-weight:600;font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px}
+  .seg button{border:none;background:transparent;height:calc(var(--ui-control) - 6px);padding:0 12px;border-radius:7px;cursor:pointer;font-weight:600;font-size:var(--ui-size);color:var(--muted);display:inline-flex;align-items:center;gap:5px}
   .seg button.cur{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(16,24,40,.12)}
-  .pill{display:inline-flex;align-items:center;gap:5px;height:28px;border-radius:999px;padding:0 11px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid transparent;white-space:nowrap}
+  .pill{display:inline-flex;align-items:center;gap:5px;height:var(--ui-small);border-radius:999px;padding:0 11px;font-size:var(--ui-size);font-weight:600;cursor:pointer;border:1px solid transparent;white-space:nowrap}
   .pill.ok{color:#067647;background:#ECFDF3}
   .pill.ng{color:#fff;background:var(--danger)}
   .pill.warn{color:#93370D;background:#FFFAEB;border-color:#FEDF89}
@@ -58,17 +58,18 @@
   .menu-wrap{position:relative}
   .menu{display:none;position:absolute;top:calc(100% + 6px);right:0;min-width:230px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;z-index:30}
   .menu.open{display:block}
-  .mi{display:flex;align-items:center;gap:10px;width:100%;border:none;background:transparent;padding:8px 10px;border-radius:7px;cursor:pointer;text-align:left;font-size:13px}
+  .mi{display:flex;align-items:center;gap:10px;width:100%;border:none;background:transparent;padding:8px 10px;border-radius:7px;cursor:pointer;text-align:left;font-size:var(--ui-size)}
   .mi:hover{background:var(--hover)}
-  .mi .sub{margin-left:auto;color:var(--muted);font-size:11px}
+  .mi .sub{margin-left:auto;color:var(--muted);font-size:var(--ui-size)}
   .mi.danger{color:var(--danger)}
   .mi svg.i{color:var(--muted)}
   .mi.danger svg.i{color:var(--danger)}
   .menu hr{border:none;border-top:1px solid var(--line);margin:6px 4px}
-  .menu .mrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;font-size:13px}
-  .menu .mlabel{color:var(--muted);font-size:11px;font-weight:600;padding:6px 10px 2px;letter-spacing:.02em}
+  .menu .mrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;font-size:var(--ui-size)}
+  .menu .mlabel{color:var(--muted);font-size:var(--ui-size);font-weight:600;padding:6px 10px 2px;letter-spacing:.02em}
   .switch{position:relative;width:34px;height:20px;flex:none}
-  .switch input{opacity:0;width:0;height:0}
+  .switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+  .switch input:focus-visible+span{outline:2px solid var(--sel);outline-offset:2px}
   .switch span{position:absolute;inset:0;background:#D0D5DD;border-radius:999px;transition:.15s;cursor:pointer}
   .switch span::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;background:#fff;border-radius:50%;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:.15s}
   .switch input:checked+span{background:var(--accent)}
@@ -81,12 +82,12 @@
   #stage{flex:1;position:relative;min-width:0;display:flex}
   #canvasWrap{flex:1;overflow:auto;padding:24px}
   #canvasWrap svg{display:block;background:#fff;border-radius:10px;box-shadow:0 1px 3px rgba(16,24,40,.08),0 0 0 1px rgba(16,24,40,.04);margin:0 auto}
-  #linkHint{display:none;position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:10;background:#1B1F24;color:#fff;border-radius:10px;padding:9px 14px;font-weight:600;font-size:12.5px;box-shadow:var(--shadow);max-width:calc(100% - 40px);align-items:center;gap:10px}
-  #linkHint .x{border:none;background:rgba(255,255,255,.15);color:#fff;border-radius:6px;height:24px;padding:0 8px;cursor:pointer;font-size:12px;font-weight:600;white-space:nowrap}
+  #linkHint{display:none;position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:10;background:#1B1F24;color:#fff;border-radius:10px;padding:9px 14px;font-weight:600;font-size:var(--ui-size);box-shadow:var(--shadow);max-width:calc(100% - 40px);align-items:center;gap:10px}
+  #linkHint .x{border:none;background:rgba(255,255,255,.15);color:#fff;border-radius:6px;height:24px;padding:0 8px;cursor:pointer;font-size:var(--ui-size);font-weight:600;white-space:nowrap}
   body.linking #linkHint{display:flex}
   #zoomCtl{position:absolute;right:18px;bottom:18px;z-index:10;display:flex;align-items:center;gap:2px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:3px;box-shadow:0 4px 12px rgba(16,24,40,.10)}
-  #zoomCtl .btn{height:28px}
-  #zoomLabel{min-width:46px;text-align:center;font-size:12px;font-weight:600;color:var(--muted)}
+  #zoomCtl .btn{height:var(--ui-small)}
+  #zoomLabel{min-width:46px;text-align:center;font-size:var(--ui-size);font-weight:600;color:var(--muted)}
   #diagram text{pointer-events:none;user-select:none}
   #diagram *:not([data-kind]){pointer-events:none}
   #diagram [data-kind]{cursor:pointer;pointer-events:auto}
@@ -103,45 +104,49 @@
   body:not(.preview) #diagram .hitpad:hover + rect{stroke:#2F6FEB;stroke-width:2.5}
   #diagram .addbtn:hover{fill:#FFD9B8;stroke:#ED7D31}
   #diagram path.linkhit{pointer-events:stroke}
-  #panel{width:var(--panel-w);flex:none;background:#fff;border-left:1px solid var(--line);overflow:auto;padding:16px 16px 40px}
+  #panel{width:var(--panel-w);max-width:min(65vw,calc(100vw - 168px));min-width:0;flex:none;background:#fff;border-left:1px solid var(--line);overflow:auto;padding:16px 16px 40px;overflow-wrap:anywhere}
+  #panelResize{width:8px;flex:none;background:var(--line);cursor:col-resize;touch-action:none;z-index:13}
+  #panelResize:hover,#panelResize:focus-visible,body.resizing-panel #panelResize{background:var(--sel)}
+  body.resizing-panel{cursor:col-resize;user-select:none}
+  body.preview:not(.preview-notes-open) #panelResize,body:not(.preview).panel-closed #panelResize{display:none}
   body.preview:not(.preview-notes-open) #panel,body:not(.preview).panel-closed #panel{display:none}
   #panel{position:relative}
   .pclose{position:sticky;top:0;float:right;margin:-4px -6px 0 8px;z-index:2;background:#fff}
   body.preview .edit-only{display:none!important}
-  .p-head{font-weight:700;font-size:15px;margin:0 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
-  .p-sub{color:var(--muted);font-size:12px;margin:-6px 0 10px}
+  .p-head{font-weight:700;font-size:calc(var(--ui-size) + 2px);margin:0 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  .p-sub{color:var(--muted);font-size:var(--ui-size);margin:-6px 0 10px}
   .field{margin-bottom:10px}
-  .field>label{display:block;font-size:11px;color:var(--muted);margin-bottom:3px}
+  .field>label{display:block;font-size:var(--ui-size);color:var(--muted);margin-bottom:3px}
   .field input[type=text],.field textarea,.field select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff}
   .field input:focus,.field textarea:focus,.field select:focus,.tasks input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(226,112,31,.15)}
   .field textarea{resize:vertical;min-height:52px}
-  .chk{display:flex;gap:6px;align-items:center;margin-bottom:10px;font-size:12px}
+  .chk{display:flex;gap:6px;align-items:center;margin-bottom:10px;font-size:var(--ui-size)}
   .btns{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 12px}
-  .section-title{font-weight:bold;margin:16px 0 6px;font-size:12px;color:#444;display:flex;justify-content:space-between;align-items:center}
+  .section-title{font-weight:bold;margin:16px 0 6px;font-size:var(--ui-size);color:#444;display:flex;justify-content:space-between;align-items:center}
   .tasks .trow{display:flex;gap:3px;align-items:center;margin-bottom:4px}
   .tasks .trow input[type=text]{flex:1;min-width:0;padding:4px 6px;border:1px solid var(--line);border-radius:5px}
-  .tasks .trow select{width:62px;padding:3px 2px;border:1px solid var(--line);border-radius:5px;font-size:12px}
+  .tasks .trow select{width:4.5em;flex:none;padding:3px 2px;border:1px solid var(--line);border-radius:5px;font-size:var(--ui-size)}
   .tasks .trow.sel input[type=text]{border-color:var(--accent);box-shadow:0 0 0 2px rgba(47,111,235,.15)}
   .tasks .trow.warnrow input[type=text]{border-color:var(--danger)}
-  .icon-btn{border:1px solid var(--line);background:#fff;border-radius:5px;width:24px;height:26px;padding:0;cursor:pointer;font-size:12px}
+  .icon-btn{border:1px solid var(--line);background:#fff;border-radius:5px;width:calc(var(--ui-small) - 2px);height:var(--ui-small);flex:none;padding:0;cursor:pointer;font-size:var(--ui-size)}
   .icon-btn:hover{background:#f0f3f8}
-  .hint{color:var(--muted);font-size:11.5px;line-height:1.6;margin:6px 0}
+  .hint{color:var(--muted);font-size:var(--ui-size);line-height:1.6;margin:6px 0}
   .linklist{list-style:none;padding:0;margin:0}
-  .linklist li{display:flex;gap:6px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:6px;padding:5px 7px;margin-bottom:4px;font-size:12px}
+  .linklist li{display:flex;gap:6px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:6px;padding:5px 7px;margin-bottom:4px;font-size:var(--ui-size)}
   .linklist .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
   .issue-list{list-style:none;margin:0;padding:0}
-  .issue-list li{padding:4px 6px;border-radius:5px;cursor:pointer;font-size:12px}
+  .issue-list li{padding:4px 6px;border-radius:5px;cursor:pointer;font-size:var(--ui-size)}
   .issue-list li:hover{background:#f0f3f8}
   .help ol{padding-left:18px;margin:6px 0;line-height:1.7}
-  .help h4{margin:14px 0 4px;font-size:12px}
-  .kbd{display:inline-block;border:1px solid #ccc;border-bottom-width:2px;border-radius:4px;padding:0 4px;font-size:11px;background:#fafafa}
-  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#323232;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:80vw}
+  .help h4{margin:14px 0 4px;font-size:var(--ui-size)}
+  .kbd{display:inline-block;border:1px solid #ccc;border-bottom-width:2px;border-radius:4px;padding:0 4px;font-size:var(--ui-size);background:#fafafa}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#323232;color:#fff;padding:9px 16px;border-radius:8px;font-size:var(--ui-size);opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:80vw}
   #toast.show{opacity:1}
   #printArea{display:none}
   /* 右クリックメニュー */
-  #ctx{position:fixed;display:none;min-width:210px;max-width:300px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:5px;z-index:90;font-size:12.5px}
+  #ctx{position:fixed;display:none;min-width:210px;max-width:300px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:5px;z-index:90;font-size:var(--ui-size)}
   #ctx.open{display:block}
-  #ctx .ch{padding:6px 10px 4px;color:var(--muted);font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #ctx .ch{padding:6px 10px 4px;color:var(--muted);font-size:var(--ui-size);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #ctx button{display:flex;align-items:center;gap:8px;width:100%;border:none;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;text-align:left}
   #ctx button:hover{background:var(--hover)}
   #ctx button.danger{color:var(--danger)}
@@ -150,12 +155,12 @@
   #ctx hr{border:none;border-top:1px solid var(--line);margin:4px 2px}
   /* 折りたたみガイド */
   details.g{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:#fff;overflow:hidden}
-  details.g>summary{list-style:none;cursor:pointer;padding:9px 12px;font-weight:700;font-size:12.5px;display:flex;align-items:center;gap:8px;user-select:none}
+  details.g>summary{list-style:none;cursor:pointer;padding:9px 12px;font-weight:700;font-size:var(--ui-size);display:flex;align-items:center;gap:8px;user-select:none}
   details.g>summary::-webkit-details-marker{display:none}
   details.g>summary::before{content:"";width:6px;height:6px;border-right:2px solid #98A2B3;border-bottom:2px solid #98A2B3;transform:rotate(-45deg);transition:transform .15s;margin-right:2px}
   details.g[open]>summary::before{transform:rotate(45deg)}
   details.g>summary:hover{background:var(--hover)}
-  details.g .gbody{padding:2px 12px 10px;color:#475467;font-size:12px;line-height:1.7}
+  details.g .gbody{padding:2px 12px 10px;color:#475467;font-size:var(--ui-size);line-height:1.7}
   details.g .gbody ol,details.g .gbody ul{padding-left:18px;margin:4px 0}
   .quick{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:14px}
   .quick .btn{justify-content:center;height:34px}
@@ -163,12 +168,12 @@
   .dlg-back{position:fixed;inset:0;background:rgba(16,24,40,.45);display:none;align-items:center;justify-content:center;z-index:100;padding:20px}
   .dlg-back.open{display:flex}
   .dlg{background:#fff;border-radius:14px;box-shadow:var(--shadow);width:min(860px,100%);max-height:calc(100vh - 40px);display:flex;flex-direction:column}
-  .dlg-h{padding:16px 20px 10px;font-weight:700;font-size:16px;display:flex;justify-content:space-between;align-items:center}
-  .dlg-b{padding:0 20px;overflow:auto;font-size:12.5px;line-height:1.7;color:#344054}
+  .dlg-h{padding:16px 20px 10px;font-weight:700;font-size:calc(var(--ui-size) + 3px);display:flex;justify-content:space-between;align-items:center}
+  .dlg-b{padding:0 20px;overflow:auto;font-size:var(--ui-size);line-height:1.7;color:#344054}
   .dlg-f{padding:14px 20px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;justify-content:flex-end}
-  .dlg textarea{width:100%;min-height:200px;font-family:Consolas,"BIZ UDGothic",monospace;font-size:12.5px;padding:10px;border:1px solid var(--line);border-radius:8px;resize:vertical;white-space:pre;tab-size:12}
+  .dlg textarea{width:100%;min-height:200px;font-family:Consolas,"BIZ UDGothic",monospace;font-size:var(--ui-size);padding:10px;border:1px solid var(--line);border-radius:8px;resize:vertical;white-space:pre;tab-size:12}
   .dlg textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(226,112,31,.15)}
-  .dlg code,.dlg pre{background:#F7F7F8;border:1px solid var(--line);border-radius:6px;font-family:Consolas,"BIZ UDGothic",monospace;font-size:12px}
+  .dlg code,.dlg pre{background:#F7F7F8;border:1px solid var(--line);border-radius:6px;font-family:Consolas,"BIZ UDGothic",monospace;font-size:var(--ui-size)}
   .dlg code{padding:1px 5px}
   .dlg pre{padding:10px 12px;margin:6px 0;white-space:pre-wrap;max-height:260px;overflow:auto}
   .dlg .result{margin:8px 0 4px;padding:8px 10px;border-radius:8px;background:#F2F4F7;font-weight:600}
@@ -178,6 +183,57 @@
   .dlg .opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
   .dlg .caution{background:#FFFAEB;border:1px solid #FEDF89;border-radius:8px;padding:8px 10px;color:#7A2E0E;margin:8px 0}
   .dlg details.g{margin:10px 0}
+  /* 操作部分だけを拡大・縮小する。図のSVGの文字・座標は変更しない。 */
+  body[data-ui-size="small"]{--ui-size:12px;--ui-control:28px;--ui-small:24px;--ui-pad:6px}
+  body[data-ui-size="large"]{--ui-size:16px;--ui-control:36px;--ui-small:32px;--ui-pad:10px}
+  #toolbar{height:auto;min-height:56px;padding:var(--ui-pad) 12px;gap:8px;flex-wrap:wrap}
+  .tb-left{min-width:120px;flex:1 1 160px}
+  .tb-right{flex:0 1 auto;min-width:0;flex-wrap:wrap;justify-content:flex-end}
+  #titleInput{min-width:0}
+  #toolbar .btn,.seg button{padding-inline:var(--ui-pad)}
+  #toolbar .btn.icon{padding:0}
+  .menu{max-width:calc(100vw - 16px);max-height:calc(100vh - var(--menu-top,64px) - 12px);overflow:auto}
+  .menu .mrow{flex-wrap:wrap}
+  .menu .mi .sub{white-space:normal}
+  #ctx{max-width:min(300px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto}
+  .choices{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+  .choices label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;min-height:var(--ui-small);border:1px solid var(--line);border-radius:8px;padding:3px 8px}
+  .choices label:has(input:checked){border-color:var(--sel);background:#EFF6FF;font-weight:700}
+  .choices input{margin:0;accent-color:var(--sel)}
+  .swatch{display:inline-block;width:16px;height:16px;border:1px solid var(--line);border-radius:4px;flex:none}
+  .field input[type=text],.field textarea,.field select{padding:var(--ui-pad)}
+  .field>label{margin-bottom:4px}
+  .btns .btn,.quick .btn{white-space:normal;height:auto;min-height:var(--ui-small);padding:4px var(--ui-pad)}
+  .quick{grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr))}
+  .tasks .trow{flex-wrap:wrap}
+  .tasks .trow input[type=text]{flex:1 1 90px}
+  .linklist li{flex-wrap:wrap;overflow-wrap:anywhere}
+  .dlg-f{flex-wrap:wrap}
+  #toolbar .compact-only{display:none}
+  @media(max-width:1350px){
+    #toolbar .tb-right{flex:1 1 auto}
+    #toolbar .tb-left{flex:1 1 180px}
+    #toolbar .tb-center{flex:0 1 auto}
+  }
+  @media(max-width:1150px){
+    #toolbar .tb-right{justify-content:flex-start}
+    #toolbar .compact-only{display:block}
+    #toolbar #btnCopy,#toolbar #badgeLeak,#toolbar #badgeOrphan{display:none}
+    #toolbar .btn[data-menu]:not([data-menu="mMore"]),#toolbar #btnLink,#toolbar .tb-center .seg button{font-size:0;gap:0;padding:0;width:var(--ui-control);justify-content:center}
+    #toolbar .btn .caret{display:none}
+    #toolbar .divider{display:none}
+  }
+  @media(max-width:720px){
+    #toolbar .tb-left{flex:1 0 100%}
+    #toolbar .tb-center,#toolbar .tb-right{flex:0 1 auto;gap:4px}
+    #toolbar .menu{position:fixed;top:var(--menu-top,96px);right:8px;left:auto;width:min(340px,calc(100vw - 16px));min-width:0}
+  }
+  @media(max-width:520px){
+    #main{position:relative}
+    #panel{position:absolute;right:0;top:0;bottom:0;width:min(var(--panel-w),calc(100% - 32px));max-width:none;z-index:12;box-shadow:var(--shadow)}
+    #panelResize{position:absolute;right:min(var(--panel-w),calc(100% - 32px));top:0;bottom:0}
+    #canvasWrap{padding:12px}
+  }
   @media print{
     @page{size:A4 landscape;margin:8mm}
     @page printA3{size:A3 landscape;margin:8mm}
@@ -200,12 +256,12 @@
   </div>
   <div class="tb-center">
     <div class="seg" role="tablist">
-      <button id="segEdit" title="編集モード"><svg class="i" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>編集</button>
-      <button id="segPreview" title="編集用の表示を消して仕上がりを確認"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>プレビュー</button>
+      <button id="segEdit" title="編集モード" aria-label="編集モード"><svg class="i" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>編集</button>
+      <button id="segPreview" title="編集用の表示を消して仕上がりを確認" aria-label="プレビュー"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>プレビュー</button>
     </div>
     <span class="divider edit-only"></span>
     <button class="btn ghost edit-only" id="btnCopy" title="現行の組織と業務を改正後側へ複製"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>改正後へコピー</button>
-    <button class="btn ghost edit-only" id="btnLink" title="業務の移行を矢印でつなぐ"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h12"/><path d="m13 6 6 6-6 6"/></svg>リンク作成</button>
+    <button class="btn ghost edit-only" id="btnLink" title="業務の移行を矢印でつなぐ" aria-label="リンク作成"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h12"/><path d="m13 6 6 6-6 6"/></svg>リンク作成</button>
   </div>
   <div class="tb-right">
     <span class="pill edit-only" id="badgeLeak" title="クリックで次の該当業務へ移動"></span>
@@ -215,8 +271,16 @@
     <button class="btn ghost icon" id="btnRedo" title="やり直し（Ctrl+Y）"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
     <button class="btn ghost icon" id="btnPanel" title="右側の編集パネルを表示／非表示"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
     <span class="divider"></span>
+    <div class="menu-wrap compact-only edit-only">
+      <button class="btn ghost icon" data-menu="mMore" title="その他の操作" aria-label="その他の操作">…</button>
+      <div class="menu" id="mMore">
+        <button class="mi" id="moreCopy">改正後へコピー</button>
+        <button class="mi" id="moreLeak">引き継ぎ漏れ</button>
+        <button class="mi" id="moreOrphan">出所不明</button>
+      </div>
+    </div>
     <div class="menu-wrap">
-      <button class="btn ghost" data-menu="mFile"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>ファイル<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      <button class="btn ghost" data-menu="mFile" title="ファイル" aria-label="ファイル"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>ファイル<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="menu" id="mFile">
         <button class="mi" id="btnNew"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>新規作成</button>
         <button class="mi" id="btnSample"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg>サンプルを表示</button>
@@ -225,26 +289,29 @@
         <button class="mi" id="btnImport"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 15 3 3-3 3"/></svg>テキストで取り込む…<span class="sub">現行／改正後</span></button>
         <button class="mi" id="btnSave"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>保存<span class="sub">Ctrl+S</span></button>
         <hr>
-        <div class="mrow" title="ブラウザ内に自動保存します（共用端末ではOFF推奨）"><span>ブラウザに自動保存</span><label class="switch"><input type="checkbox" id="chkAutosave"><span></span></label></div>
+        <div class="mrow" title="ブラウザ内に自動保存します（共用端末ではOFF推奨）"><span>ブラウザに自動保存</span><label class="switch"><input type="checkbox" id="chkAutosave" aria-label="ブラウザに自動保存"><span></span></label></div>
         <button class="mi danger" id="btnClearStore"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>ブラウザの保存データを消去</button>
       </div>
     </div>
     <div class="menu-wrap">
-      <button class="btn ghost" data-menu="mView"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>表示<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      <button class="btn ghost" data-menu="mView" title="表示" aria-label="表示"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>表示<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="menu" id="mView">
-        <div class="mrow"><span>変更件数を表示</span><label class="switch"><input type="checkbox" id="chkCounts"><span></span></label></div>
-        <div class="mrow"><span>凡例を表示</span><label class="switch"><input type="checkbox" id="chkLegend"><span></span></label></div>
+        <div class="mlabel">操作画面の文字サイズ</div>
+        <div class="mrow"><div class="choices" id="uiSizeChoices" role="group" aria-label="操作画面の文字サイズ"><label><input type="radio" name="uiSize" value="small">小</label><label><input type="radio" name="uiSize" value="medium" checked>中</label><label><input type="radio" name="uiSize" value="large">大</label></div></div>
+        <hr>
+        <div class="mrow"><span>変更件数を表示</span><label class="switch"><input type="checkbox" id="chkCounts" aria-label="変更件数を表示"><span></span></label></div>
+        <div class="mrow"><span>凡例を表示</span><label class="switch"><input type="checkbox" id="chkLegend" aria-label="凡例を表示"><span></span></label></div>
         <div class="mlabel">矢印の形</div>
         <div class="mrow"><div class="seg" id="segArrow"><button data-v="curve">曲線</button><button data-v="elbow">折れ線</button><button data-v="straight">直線</button></div></div>
         <div class="mlabel">中央の幅</div>
         <div class="mrow"><input type="range" id="rngGap" min="80" max="420" step="10" style="width:100%"></div>
         <div class="mlabel" id="elbowDensity" hidden>折れ線の間隔を確保するため、中央の幅を自動で広げています。</div>
         <hr>
-        <div class="mrow"><span>変更のある部だけ表示</span><label class="switch"><input type="checkbox" id="chkOnlyChanged"><span></span></label></div>
-        <div class="mrow"><label for="alignLevel">揃える単位</label><select id="alignLevel"><option value="0">部ごと</option><option value="1">課ごと</option><option value="2">係ごと</option></select></div>
-        <div class="mrow"><span>変化のない帯をたたむ</span><label class="switch"><input type="checkbox" id="chkCollapse"><span></span></label></div>
-        <div class="mrow"><span>変化のない業務を省く</span><label class="switch"><input type="checkbox" id="chkOmitTasks"><span></span></label></div>
-        <div class="mrow"><span>詳細を表示する</span><label class="switch"><input type="checkbox" id="chkDetails"><span></span></label></div>
+        <div class="mrow"><span>変更のある部だけ表示</span><label class="switch"><input type="checkbox" id="chkOnlyChanged" aria-label="変更のある部だけ表示"><span></span></label></div>
+        <div class="mlabel">揃える単位</div><div class="mrow"><div class="choices" id="alignLevel" role="group" aria-label="揃える単位"><label><input type="radio" name="alignLevel" value="0">部</label><label><input type="radio" name="alignLevel" value="1">課</label><label><input type="radio" name="alignLevel" value="2">係</label></div></div>
+        <div class="mrow"><span>変化のない帯をたたむ</span><label class="switch"><input type="checkbox" id="chkCollapse" aria-label="変化のない帯をたたむ"><span></span></label></div>
+        <div class="mrow"><span>変化のない業務を省く</span><label class="switch"><input type="checkbox" id="chkOmitTasks" aria-label="変化のない業務を省く"><span></span></label></div>
+        <div class="mrow"><span>詳細を表示する</span><label class="switch"><input type="checkbox" id="chkDetails" aria-label="詳細を表示する"><span></span></label></div>
         <div class="mlabel">表示する部（出力にも反映）</div>
         <div id="deptList" style="max-height:220px;overflow:auto;padding:0 6px"></div>
         <hr>
@@ -253,7 +320,7 @@
       </div>
     </div>
     <div class="menu-wrap">
-      <button class="btn primary" data-menu="mExport"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>出力<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      <button class="btn primary" data-menu="mExport" title="出力" aria-label="出力"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>出力<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="menu" id="mExport">
         <button class="mi" id="btnClip"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>画像をコピー<span class="sub">PowerPointへ貼付</span></button>
         <button class="mi" id="btnPng"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>PNG画像で保存</button>
@@ -261,7 +328,7 @@
         <hr>
         <button class="mi" id="btnCsv"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>遷移サマリー（CSV）<span class="sub">Excel</span></button>
         <label class="mrow"><input type="checkbox" id="chkIncludeNotes"> 付箋を出力に含める</label>
-        <div class="mrow"><label for="printPaper">印刷用紙</label><select id="printPaper"><option value="A4">A4横</option><option value="A3">A3横</option></select></div>
+        <div class="mlabel">印刷用紙</div><div class="mrow"><div class="choices" id="printPaper" role="group" aria-label="印刷用紙"><label><input type="radio" name="printPaper" value="A4">A4横</label><label><input type="radio" name="printPaper" value="A3">A3横</label></div></div>
         <button class="mi" id="btnPrint"><svg class="i" viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>印刷 / PDF</button>
       </div>
     </div>
@@ -278,6 +345,7 @@
       <button class="btn ghost icon" id="btnZoomFit" title="幅に合わせる"><svg class="i" viewBox="0 0 24 24"><path d="M3 9V5a2 2 0 0 1 2-2h4M15 3h4a2 2 0 0 1 2 2v4M21 15v4a2 2 0 0 1-2 2h-4M9 21H5a2 2 0 0 1-2-2v-4"/></svg></button>
     </div>
   </div>
+  <div id="panelResize" role="separator" tabindex="0" aria-orientation="vertical" aria-label="編集パネルの幅" title="ドラッグで幅調整、ダブルクリックで標準幅。左右キーでも調整できます"></div>
   <aside id="panel"></aside>
 </div>
 <div class="dlg-back" id="importDlg">
@@ -316,7 +384,7 @@
       </details>
     </div>
     <div class="dlg-f">
-      <span style="margin-right:auto;color:var(--muted);font-size:12px">取り込み後も「元に戻す」で取り消せます</span>
+      <span style="margin-right:auto;color:var(--muted);font-size:var(--ui-size)">取り込み後も「元に戻す」で取り消せます</span>
       <button class="btn" id="impCancel">キャンセル</button>
       <button class="btn primary" id="impRun" disabled>取り込む</button>
     </div>
@@ -360,6 +428,7 @@ const ARROW_HEAD = 9;
 const ADD_H = 14; // 箱の下余白8pxと箱間の空き8pxを使う（計測には含めない）
 const STORE_KEY ='otm:v1:' + location.pathname;
 const AUTOSAVE_KEY = 'otm:autosave:' + location.pathname;
+const UI_SIZE_KEY='otm:ui-size', PANEL_WIDTH_KEY='otm:panel-width', PANEL_DEFAULT_WIDTH=340;
 
 /* ---------- ユーティリティ ---------- */
 const $ = s => document.querySelector(s);
@@ -1797,18 +1866,19 @@ function renderToolbar(){
   $('#chkLegend').checked = state.meta.settings.showLegend;
   $('#chkCounts').checked = state.meta.settings.showCounts;
   $('#chkOnlyChanged').checked = !!state.meta.settings.onlyChanged;
-  $('#alignLevel').value = String(state.meta.settings.alignLevel);
+  document.querySelectorAll('#alignLevel input').forEach(e=>e.checked=Number(e.value)===state.meta.settings.alignLevel);
   $('#chkCollapse').checked = state.meta.settings.collapseUnchanged;
   $('#chkOmitTasks').checked = state.meta.settings.omitUnchangedTasks;
   $('#chkDetails').checked = state.meta.settings.showDetails;
   $('#chkIncludeNotes').checked=state.meta.settings.includeNotes;
-  $('#printPaper').value = state.meta.settings.printPaper;
+  document.querySelectorAll('#printPaper input').forEach(e=>e.checked=e.value===state.meta.settings.printPaper);
   renderDeptList();
   const preview=ui.mode!=='edit';
   $('#btnPanel').classList.toggle('active',preview?!!ui.previewNotesOpen:ui.panelOpen);
+  $('#btnPanel').setAttribute('aria-pressed',String(preview?!!ui.previewNotesOpen:ui.panelOpen));
   $('#btnPanel').title=preview?'付箋の一覧を表示／非表示':'右側の編集パネルを表示／非表示';
   document.body.classList.toggle('preview-notes-open',preview&&!!ui.previewNotesOpen);
-  document.querySelectorAll('#segArrow button').forEach(b => b.classList.toggle('cur', b.dataset.v === state.meta.settings.arrowStyle));
+  document.querySelectorAll('#segArrow button').forEach(b => { const active=b.dataset.v===state.meta.settings.arrowStyle;b.classList.toggle('cur',active);b.setAttribute('aria-pressed',String(active)); });
   $('#rngGap').value = state.meta.settings.centerGap;
   $('#btnUndo').disabled = !undoStack.length;
   $('#btnRedo').disabled = !redoStack.length;
@@ -1844,6 +1914,8 @@ function renderToolbar(){
   bo.textContent = orphans.length ? `出所不明 ${orphans.length}` : '✓ 出所OK';
   bo.className = 'pill edit-only ' + (orphans.length ? 'warn' : 'ok');
   bo.title = orphans.length ? 'クリックで次の出所不明の業務へ移動' : '改正後の業務はすべて移行元か新設が決まっています';
+  $('#moreLeak').textContent=bl.textContent;$('#moreOrphan').textContent=bo.textContent;
+  $('#moreLeak').disabled=!leaks.length;$('#moreOrphan').disabled=!orphans.length;
 }
 
 function renderDeptList(){
@@ -1852,8 +1924,8 @@ function renderDeptList(){
   box.innerHTML = '';
   const group = (side) => {
     if (!state[side].length) return;
-    box.append(h('div', { style: 'font-size:11px;color:#98A2B3;margin:6px 4px 2px' }, sideName(side)));
-    state[side].forEach(d => box.append(h('label', { style: 'display:flex;gap:8px;align-items:center;padding:4px;border-radius:6px;cursor:pointer;font-size:12.5px' },
+    box.append(h('div', { style: 'font-size:var(--ui-size);color:#98A2B3;margin:6px 4px 2px' }, sideName(side)));
+    state[side].forEach(d => box.append(h('label', { style: 'display:flex;gap:8px;align-items:center;padding:4px;border-radius:6px;cursor:pointer;font-size:var(--ui-size)' },
       h('input', { type: 'checkbox', checked: !hidden.has(d.id), onchange: e => {
         const set = new Set(state.meta.settings.hidden || []); e.target.checked ? set.delete(d.id) : set.add(d.id);
         state.meta.settings.hidden = [...set]; commit({ panel: false });
@@ -1865,6 +1937,15 @@ function renderDeptList(){
 }
 
 /* ---------- 右パネル ---------- */
+// 少数選択肢はネイティブのラジオで操作・キーボード入力を共通化する。
+function choices(key,label,opts,value,change){
+  return h('div',{class:'choices',role:'group','aria-label':label},opts.map(([v,caption,color],i)=>{
+    const id='choice-'+key+'-'+i;
+    return h('label',null,h('input',{id,name:'choice-'+key,type:'radio',value:v,checked:value===v,onchange:()=>{
+      change(v);document.getElementById(id)?.focus();
+    }}),color?h('span',{class:'swatch',style:'background:'+color,'aria-hidden':'true'}):null,caption);
+  }));
+}
 function field(label, input){ return h('div', { class: 'field' }, h('label', null, label), input); }
 function btn(label, fn, cls = ''){ return h('button', { class: 'btn small ' + cls, onclick: fn }, label); }
 function textInput(obj, key, opts = {}){
@@ -1874,6 +1955,47 @@ function textInput(obj, key, opts = {}){
     onchange: () => commit({ panel: false }) });
 }
 
+// 操作画面の好みは state / commit / JSON から分離する。
+let uiSize='medium', panelWidth=PANEL_DEFAULT_WIDTH;
+function getUiPref(key){try{return localStorage.getItem(key);}catch(e){return null;}}
+function saveUiPref(key,value){try{localStorage.setItem(key,String(value));}catch(e){}}
+function setUiSize(size,save=true){
+  uiSize=['small','medium','large'].includes(size)?size:'medium';
+  document.body.setAttribute('data-ui-size',uiSize);
+  document.querySelectorAll('#uiSizeChoices input').forEach(e=>e.checked=e.value===uiSize);
+  if(save)saveUiPref(UI_SIZE_KEY,uiSize);
+}
+function panelWidthBounds(viewWidth){
+  const max=Math.max(0,Math.min(640,viewWidth<=520?viewWidth-32:Math.min(Math.floor(viewWidth*.65),viewWidth-168)));
+  return {min:Math.min(280,max),max};
+}
+function setPanelWidth(value,save=true){
+  const n=Number(value);
+  panelWidth=value!==null&&value!==''&&Number.isFinite(n)?Math.min(640,Math.max(280,Math.round(n))):PANEL_DEFAULT_WIDTH;
+  document.body.style.setProperty('--panel-w',panelWidth+'px');
+  const {min,max}=panelWidthBounds(window.innerWidth),el=$('#panelResize');
+  el.setAttribute('aria-valuemin',min);el.setAttribute('aria-valuemax',max);el.setAttribute('aria-valuenow',Math.min(panelWidth,max));
+  if(save)saveUiPref(PANEL_WIDTH_KEY,panelWidth);
+}
+function initPanelResize(){
+  const el=$('#panelResize');let drag=null;
+  el.addEventListener('pointerdown',e=>{
+    if(e.button!==0)return;e.preventDefault();
+    drag={id:e.pointerId,x:e.clientX,width:$('#panel').getBoundingClientRect().width};
+    el.setPointerCapture(e.pointerId);document.body.classList.add('resizing-panel');
+  });
+  const adjust=value=>{const {min,max}=panelWidthBounds(window.innerWidth);setPanelWidth(Math.min(max,Math.max(min,value)),false);};
+  el.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId)adjust(drag.width+drag.x-e.clientX);});
+  const end=e=>{if(drag?.id!==e.pointerId)return;drag=null;document.body.classList.remove('resizing-panel');saveUiPref(PANEL_WIDTH_KEY,panelWidth);};
+  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);el.addEventListener('lostpointercapture',end);
+  el.addEventListener('dblclick',()=>setPanelWidth(PANEL_DEFAULT_WIDTH));
+  el.addEventListener('keydown',e=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();
+    const {max}=panelWidthBounds(window.innerWidth),actual=$('#panel').getBoundingClientRect().width;
+    if(e.key==='Home')setPanelWidth(PANEL_DEFAULT_WIDTH);else{adjust(e.key==='End'?max:actual+(e.key==='ArrowLeft'?16:-16));saveUiPref(PANEL_WIDTH_KEY,panelWidth);}
+  });
+  window.addEventListener('resize',()=>{setPanelWidth(panelWidth,false);closeMenus();});
+}
 function setPanelOpen(open){
   ui.panelOpen = open;
   try { localStorage.setItem('otm:panel', open ? '1' : '0'); } catch (e) {}
@@ -1911,7 +2033,7 @@ function panelNote(n){
   const ta=h('textarea',{rows:5,value:n.text,'data-field':'text',
     oninput:e=>{n.text=cleanNoteText(e.target.value);renderDiagram();},
     onchange:e=>{updateNote(n.id,{text:e.target.value},{panel:false,diagram:false});const b=document.querySelector(`[data-note-list-id="${CSS.escape(n.id)}"]`);if(b)b.textContent=noteListLabel(n);}});
-  const color=h('select',{onchange:e=>updateNote(n.id,{color:e.target.value})},Object.entries(NOTE_COLORS).map(([v,c])=>h('option',{value:v,selected:v===n.color},c.label)));
+  const color=choices(n.id,'付箋の色',Object.entries(NOTE_COLORS).map(([v,c])=>[v,c.label,c.fill]),n.color,v=>updateNote(n.id,{color:v}));
   return [h('div',{class:'p-head'},'付箋（メモ）'),h('div',null,noteLabel(info)),field('文字',ta),field('色',color),btn('対象へ移動',()=>{const x=buildIndex().get(n.targetId);if(x){if(!lastNoteIds.includes(n.id))revealNote(n.id);selectAndReveal(isRow(x)?'task':'node',n.targetId);}}),btn('付箋を削除',()=>deleteNote(n.id),'danger')];
 }
 function renderPanel(){
@@ -1920,9 +2042,9 @@ function renderPanel(){
     if(ui.previewNotesOpen)p.append(h('button',{class:'btn ghost icon pclose',title:'付箋の一覧を閉じる',onclick:()=>{ui.previewNotesOpen=false;renderToolbar();renderPanel();}},'✕'),panelNotes(true));
     return;
   }
-  if (ui.selected && !ui.panelOpen) setPanelOpen(true);
+  if (!ui.panelOpen) return;
   const p = $('#panel'); p.innerHTML = '';
-  p.append(h('button', { class: 'btn ghost icon pclose', title: 'パネルを閉じる', onclick: () => { ui.selected = null; setPanelOpen(false); renderDiagram(); } }, '✕'));
+  p.append(h('button', { class: 'btn ghost icon pclose', title: 'パネルを閉じる', onclick: () => { setPanelOpen(false); } }, '✕'));
   const s = ui.selected;
   if(s?.kind==='note'){
     const n=state.notes.find(v=>v.id===s.id);
@@ -1974,6 +2096,7 @@ function panelHome(){
         h('li', null, '移った業務は、改正後の業務一覧の箱にマウスを合わせるか、係名・業務一覧の箱を選択し、［＋ 現行から移す］→ 現行側の業務をクリック'),
         h('li', null, '新しく始まる業務は［＋ 新設業務］で追加'),
         h('li', null, '右上のチェックが「漏れなし」「出所OK」になったら［出力］'))),
+    guideSec('ui','操作画面の設定','［表示］の操作画面の文字サイズは小・中・大から選べます。右パネルの境界をドラッグして幅を変え、ダブルクリックで標準幅に戻せます。文字サイズ・幅・開閉はこのブラウザに保存され、図やJSONには影響しません。通常のクリックではパネルの開閉を維持します。閉じているときは右クリックの［編集パネルで開く］または右上のパネルボタンを使います。狭い画面ではアイコンと［…］に操作を整理します。'),
     guideSec('edit', '編集のしかた',
       '編集・プレビューでは業務・詳細・係・矢印にマウスを合わせると直接の移管が強調されます。編集時は業務一覧の箱にマウスを合わせるか、係名・業務一覧の箱をクリックして選択すると、業務一覧の下端に追加ボタンが出ます。クリックすると、この欄で編集できます。業務の一覧では ', h('span', { class: 'kbd' }, 'Enter'), ' で次の行を追加、Excel等から複数行を貼り付けると一括登録されます。', h('br'),
       h('b', null, '右クリック'), 'で、その項目に使える操作のメニューが出ます。', h('br'),
@@ -2070,7 +2193,7 @@ function panelNode(info, I){
     h('div', { class: 'p-head' }, `${sideName(side)}｜${lvName(lv)}`),
     info.parent ? h('div', { class: 'p-sub' }, pathOf(info.level === 2 ? { dept: info.dept, section: info.section } : { dept: info.dept })) : null,
     field('名称', textInput(n, 'name')),
-    field('状態', h('select', { value: n.status, onchange: e => { n.status = e.target.value; commit(); } }, stOpts.map(([v, l]) => h('option', { value: v }, l)))),
+    field('状態', choices(n.id,'組織の状態',stOpts,n.status,v=>{n.status=v;commit();})),
     n.status === 'renamed' ? field('旧名称（「旧：○○」と表示）', textInput(n, 'prevName')) : null,
     field('注釈（箱の下に赤字で表示。例：「B部に移管」）', textInput(n, 'note', { multiline: true })),
     lv > 0 ? h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!n.skip, onchange: e => { n.skip = e.target.checked; commit(); } }),
@@ -2189,7 +2312,7 @@ function panelTask(info, I){
     orphans.includes(k.id) ? h('div', { class: 'hint', style: 'color:#8a5a00' }, '出所不明：移行元のリンクがありません。リンクを作るか、新設にしてください。') : null,
     ...((side === 'revised' ? orphans : leaks).includes(k.id) ? candidateBox(k, side) : []),
     field(detail?'詳細名':'業務名', textInput(k, 'text', { multiline: true })),
-    field('状態', h('select', { value: k.status, onchange: e => { setRowStatus(k,e.target.value); commit(); } }, stOpts.map(([v, l]) => h('option', { value: v }, l)))),
+    field('状態', choices(k.id,detail?'詳細の状態':'業務の状態',stOpts,k.status,v=>{setRowStatus(k,v);commit();})),
     isRow(origin) ? h('div', { class: 'hint' }, `コピー元：${origin.task.text}（${pathOf(origin)}）`) : null,
     h('div', { class: 'btns' },
       btn('↑ 上へ', () => moveIn(info.list, k, -1)), btn('↓ 下へ', () => moveIn(info.list, k, 1)),
@@ -2216,7 +2339,7 @@ function panelLink(l){
     field('移行元（現行）', h('div', null, desc(f))),
     field('移行先（改正後）', h('div', null, desc(t))),
     field('区分', h('div', null, (l.fromType === 'team' || l.toType === 'team' ? '係単位' : (l.fromType==='detail'||l.toType==='detail'?'詳細単位':'業務単位')) + '・' + (sc === 'inner' ? '部内の異動' : '他部への移管'))),
-    field('色', h('select', { value: l.color || '', onchange: e => { l.color = e.target.value; commit(); } }, LINK_COLORS.map(([v, lab]) => h('option', { value: v }, lab)))),
+    field('色', choices(l.id,'リンクの色',LINK_COLORS.map(([v,lab])=>[v,lab,v|| (sc==='inner'?COL.red:COL.blue)]),l.color||'',v=>{l.color=v;commit();})),
     h('div', { class: 'btns' }, btn('リンクを解除', () => removeLink(l.id), 'danger'), btn('閉じる', () => { ui.selected = null; renderAll(); }))
   ];
 }
@@ -2231,7 +2354,7 @@ function addChild(n, lv, side){
   const st = side === 'revised' ? 'new' : 'normal';
   const c = mkNode(lv + 1, '新しい' + lvName(lv + 1), st);
   if (lv + 1 === 1) c.children.push(mkNode(2, '新しい' + lvName(2), st));
-  n.children.push(c); ui.selected = { kind: 'node', id: c.id }; commit();
+  n.children.push(c); ui.selected = { kind: 'node', id: c.id }; setPanelOpen(true);commit();
 }
 function addSibling(info){
   const lv = info.level, st = info.side === 'revised' ? 'new' : 'normal';
@@ -2239,7 +2362,7 @@ function addSibling(info){
   if (lv === 0) c = mkDeptFull(info.side);
   else { c = mkNode(lv, '新しい' + lvName(lv), st); if (lv === 1) c.children.push(mkNode(2, '新しい' + lvName(2), st)); }
   info.list.splice(info.list.indexOf(info.node) + 1, 0, c);
-  ui.selected = { kind: 'node', id: c.id }; commit();
+  ui.selected = { kind: 'node', id: c.id }; setPanelOpen(true);commit();
 }
 function collectIds(n, lv, acc = new Set()){
   acc.add(n.id);
@@ -2532,7 +2655,7 @@ function statusItems(target, opts){
 function ctxForTask(x){
   const k = x.task, side = x.side, I = buildIndex(), detail=x.kind==='detail', type=rowType(x);
   const { leaks, orphans } = runChecks();
-  const items = [{label:'付箋を追加',fn:()=>addNote(k.id)},'-'];
+  const items = [{label:'編集パネルで開く',fn:()=>editField({kind:'task',id:k.id},'text')},{label:'付箋を追加',fn:()=>addNote(k.id)},'-'];
   if (side === 'current'){
     items.push({ label: '改正後へ移す…', fn: () => startMoveSelected([k.id]), disabled: k.status === 'abolished' });
     items.push(k.status === 'abolished' ? { label: '廃止を取り消す', fn: () => { setRowStatus(k,'normal'); commit(); } } : { label: '廃止にする', fn: () => { setRowStatus(k,'abolished'); commit(); } });
@@ -2556,6 +2679,7 @@ function ctxForTask(x){
 function ctxForMulti(ids){
   const I = buildIndex(); const side = I.get(ids[0]).side;
   return [
+    {label:'編集パネルで開く',fn:()=>{ui.multi=ids;ui.selected={kind:'multi'};setPanelOpen(true);renderAll();}},
     side === 'current' ? { label: `${ids.length}件を改正後へ移す…`, fn: () => startMoveSelected(ids) } : null,
     side === 'current' ? { label: 'まとめて廃止にする', fn: () => bulkStatus(ids, 'abolished') } : { label: 'まとめて新設にする', fn: () => bulkStatus(ids, 'new') },
     { label: 'まとめて通常に戻す', fn: () => bulkStatus(ids, 'normal') },
@@ -2566,7 +2690,7 @@ function ctxForMulti(ids){
 function ctxForNode(x){
   const n = x.node, lv = x.level, side = x.side;
   const stOpts = side === 'current' ? [['normal', '通常'], ['abolished', '廃止']] : [['normal', '通常'], ['new', '新設'], ['renamed', '名称変更']];
-  const items = [{label:'付箋を追加',fn:()=>addNote(n.id)},'-'];
+  const items = [{label:'編集パネルで開く',fn:()=>editField({kind:'node',id:n.id},'name')},{label:'付箋を追加',fn:()=>addNote(n.id)},'-'];
   if (lv === 2){
     items.push({ label: '業務を追加', fn: () => { const nk = mkTask('', side === 'revised' ? 'new' : 'normal'); n.tasks.push(nk); ui.selected = { kind: 'node', id: n.id }; ui.multi = []; ui.focusTask = nk.id; setPanelOpen(true); commit(); } });
     if (side === 'current') items.push({ label: '係ごと改正後へ移す…', fn: () => startLink({ type: 'team', id: n.id }) });
@@ -2589,8 +2713,9 @@ function ctxForNode(x){
 }
 function ctxForLink(l){
   const group=displayLinks(buildIndex()).find(g=>g.members.includes(l.id));
-  if(group?.members.length>1)return [{label:'まとめられた'+group.members.length+'本の個別リンクを編集',fn:()=>{ui.selected={kind:'link',id:l.id};renderAll();}}];
+  if(group?.members.length>1)return [{label:'まとめられた'+group.members.length+'本の個別リンクを編集',fn:()=>{ui.selected={kind:'link',id:l.id};setPanelOpen(true);renderAll();}}];
   return [
+    {label:'編集パネルで開く',fn:()=>{ui.selected={kind:'link',id:l.id};setPanelOpen(true);renderAll();}},
     ...LINK_COLORS.map(([v, lab]) => ({ label: `色：${lab}`, checked: (l.color || '') === v, fn: () => { l.color = v; commit(); } })),
     '-', { label: 'リンクを解除', danger: true, fn: () => removeLink(l.id) }
   ];
@@ -2632,14 +2757,14 @@ $('#canvasWrap').addEventListener('click', e => {
   const t = e.target.closest('[data-kind]');
   if (!t){ if (!ui.linkMode && (ui.selected || ui.multi.length)){ ui.selected = null; ui.multi = []; renderAll(); } return; }
   const kind = t.dataset.kind, id = t.dataset.id;
-  if(kind==='note'){revealNote(id);return;}
-  if (kind === 'addDept'){ const d = mkDeptFull(t.dataset.side); state[t.dataset.side].push(d); ui.selected = { kind: 'node', id: d.id }; commit(); return; }
+  if(kind==='note'){ui.selected={kind:'note',id};ui.multi=[];renderAll();return;}
+  if (kind === 'addDept'){ const d = mkDeptFull(t.dataset.side); state[t.dataset.side].push(d); ui.selected = { kind: 'node', id: d.id }; setPanelOpen(true);commit(); return; }
   if (kind === 'title' || kind === 'header'){ ui.selected = { kind: 'header' }; renderAll(); return; }
   if (kind === 'addTask' || kind === 'addNew'){
     const x = buildIndex().get(id); if (!x) return;
     if (ui.linkMode){ ui.linkMode = false; ui.linkSource = null; ui.pendingTarget = null; }
     const nk = mkTask('', kind === 'addNew' ? 'new' : 'normal');
-    x.node.tasks.push(nk); ui.selected = { kind: 'node', id }; ui.focusTask = nk.id; commit();
+    x.node.tasks.push(nk); ui.selected = { kind: 'node', id }; ui.focusTask = nk.id; setPanelOpen(true);commit();
     return;
   }
   if (kind === 'addFrom'){ startAddFrom(id); return; }
@@ -2652,6 +2777,7 @@ $('#canvasWrap').addEventListener('click', e => {
   renderAll();
 });
 function selectAndReveal(kind, id){
+  setPanelOpen(true);
   if(buildIndex().get(id)?.kind==='detail'&&!state.meta.settings.showDetails){state.meta.settings.showDetails=true;commit({panel:false});}
   ui.selected = { kind, id }; ui.multi = kind === 'task' ? [id] : []; ui.anchor = kind === 'task' ? id : null; renderAll();
   const el = document.querySelector(`#diagram [data-id="${CSS.escape(id)}"]`);
@@ -3190,29 +3316,36 @@ function togglePanel(){
   setPanelOpen(!ui.panelOpen);if(ui.panelOpen)renderPanel();
 }
 $('#btnPanel').onclick = togglePanel;
-$('#btnHeaders').onclick = () => { if (ui.mode !== 'edit') setMode('edit'); ui.selected = { kind: 'header' }; renderAll(); };
+$('#btnHeaders').onclick = () => { if (ui.mode !== 'edit') setMode('edit'); ui.selected = { kind: 'header' }; setPanelOpen(true);renderAll(); };
 document.querySelectorAll('#segArrow button').forEach(b => b.onclick = e => { e.stopPropagation(); state.meta.settings.arrowStyle = b.dataset.v; commit({ panel: false }); });
 /* ドロップダウンメニュー */
 function closeMenus(){ document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open')); document.querySelectorAll('[data-menu].active').forEach(b => b.classList.remove('active')); }
 document.querySelectorAll('[data-menu]').forEach(b => b.addEventListener('click', e => {
   e.stopPropagation(); const m = document.getElementById(b.dataset.menu); const willOpen = !m.classList.contains('open');
-  closeMenus(); if (willOpen){ m.classList.add('open'); b.classList.add('active'); }
+  closeMenus(); if (willOpen){
+    m.style.setProperty('--menu-top',$('#toolbar').getBoundingClientRect().bottom+6+'px');
+    m.classList.add('open'); b.classList.add('active');
+  }
 }));
 document.addEventListener('click', e => { if (!e.target.closest('.menu')) closeMenus(); });
 document.querySelectorAll('.menu .mi').forEach(b => b.addEventListener('click', () => closeMenus()));
 $('#btnCopy').onclick = copyToRevised;
+$('#moreCopy').onclick=copyToRevised;
+$('#moreLeak').onclick=()=>cycleIssue('leak');
+$('#moreOrphan').onclick=()=>cycleIssue('orphan');
+document.querySelectorAll('#uiSizeChoices input').forEach(e=>e.onchange=()=>{if(e.checked)setUiSize(e.value);});
 $('#btnLink').onclick = () => ui.linkMode ? exitLinkMode() : startLink(null);
 $('#btnPng').onclick = exportPng;
 $('#btnClip').onclick = copyPng;
 $('#btnSvg').onclick = exportSvg;
 $('#btnCsv').onclick = exportCsv;
 $('#btnPrint').onclick = doPrint;
-$('#alignLevel').onchange = e => { state.meta.settings.alignLevel = Number(e.target.value); commit({panel:false}); };
+document.querySelectorAll('#alignLevel input').forEach(e=>e.onchange=()=>{if(e.checked){state.meta.settings.alignLevel=Number(e.value);commit({panel:false});}});
 $('#chkCollapse').onchange = e => { state.meta.settings.collapseUnchanged = e.target.checked; commit({panel:false}); };
 $('#chkDetails').onchange = e => { state.meta.settings.showDetails = e.target.checked; ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null; commit(); };
 $('#chkOmitTasks').onchange = e => { state.meta.settings.omitUnchangedTasks = e.target.checked; commit({panel:false}); };
 $('#chkIncludeNotes').onchange=e=>{state.meta.settings.includeNotes=e.target.checked;commit();};
-$('#printPaper').onchange = e => { state.meta.settings.printPaper = e.target.value; commit({panel:false}); };
+document.querySelectorAll('#printPaper input').forEach(e=>e.onchange=()=>{if(e.checked){state.meta.settings.printPaper=e.value;commit({panel:false});}});
 $('#chkCounts').onchange = e => { state.meta.settings.showCounts = e.target.checked; commit({ panel: false }); };
 $('#chkLegend').onchange = e => { state.meta.settings.showLegend = e.target.checked; commit({ panel: false }); };
 $('#chkOnlyChanged').onchange = e => { state.meta.settings.onlyChanged = e.target.checked; commit({ panel: false }); toast(e.target.checked ? '変更のない部を省略して表示しています（出力にも反映されます）' : 'すべての部を表示しています'); };
@@ -3272,11 +3405,15 @@ window.addEventListener('beforeunload', e => { if (!ui.autosave && dirty){ e.pre
     if (raw && ui.autosave) saved = normalize(JSON.parse(raw));
   } catch (e) { saved = null; }
   let pOpen = null; try { pOpen = localStorage.getItem('otm:panel'); } catch (e) {}
+  setUiSize(getUiPref(UI_SIZE_KEY),false);
+  setPanelWidth(getUiPref(PANEL_WIDTH_KEY),false);
+  initPanelResize();
   setPanelOpen(pOpen === null ? window.innerWidth >= 1280 : pOpen === '1');
   setState(saved || sampleState());
   renderAll();
   const avail = $('#canvasWrap').clientWidth - 48;
-  if (lastSize.W > avail && avail > 300) setZoom(avail / lastSize.W);
+  if (lastSize.W > avail && avail > 0) setZoom(avail / lastSize.W);
+  $('#canvasWrap').scrollTop=0;$('#canvasWrap').scrollLeft=0;
   if (!saved) toast('サンプルを表示しています。「新規」で白紙から作成できます', 4000);
 })();
 </script>
