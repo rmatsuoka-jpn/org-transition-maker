@@ -530,9 +530,9 @@ function scenarios(){
     confirm=msg=>{message=msg;return false;};optimizeOrder();confirm=oldConfirm;
     assert(message.includes(plan.before+' → '+plan.after)&&state===live&&JSON.stringify(state)===before&&!undoStack.length,'#16 事前に交差数を表示・キャンセルは無変更');
     const current=JSON.stringify(state.current),links=JSON.stringify(state.links),notes=JSON.stringify(state.notes);
-    const detailIds=ar.details.map(v=>v.id),beforeParent=Object.fromEntries([...buildIndex()].map(([id,x])=>[id,x.parent?.id||null]));
+    const detailIds=ar.details.map(v=>v.id),beforeParent=Object.fromEntries([...buildIndex()].map(([id,x])=>[id,x.parent?.id||null]).sort(([a],[b])=>a.localeCompare(b)));
     assert(applyOrderOptimization(plan)&&undoStack.length===1&&countOrderCrossings(orderEdges(buildSvg('edit')))===plan.after,'#16 適用結果と予告数の一致・Undo1回');
-    assert(JSON.stringify(state.current)===current&&JSON.stringify(state.links)===links&&JSON.stringify(state.notes)===notes&&same(ar.details.map(v=>v.id),detailIds)&&rt.tasks[1]===idle&&same(Object.fromEntries([...buildIndex()].map(([id,x])=>[id,x.parent?.id||null])),beforeParent),'#16 現行・所属・詳細順・リンクなしの位置・付箋を維持');
+    assert(JSON.stringify(state.current)===current&&JSON.stringify(state.links)===links&&JSON.stringify(state.notes)===notes&&same(ar.details.map(v=>v.id),detailIds)&&rt.tasks[1]===idle&&same(Object.fromEntries([...buildIndex()].map(([id,x])=>[id,x.parent?.id||null]).sort(([a],[b])=>a.localeCompare(b))),beforeParent),'#16 現行・所属・詳細順・リンクなしの位置・付箋を維持');
     const after=JSON.stringify(state);
     const second=planOrderOptimization();
     assert(second.before===0&&second.after===0&&!second.orders.length&&!applyOrderOptimization(second)&&undoStack.length===1,'#16 改善なしでは変更しない');
