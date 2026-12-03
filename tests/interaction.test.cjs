@@ -618,13 +618,13 @@ function scenarios(){
     removeLink(link.id);assert(checkPosition(c,1)&&!state.links.some(l=>l.id===link.id),'#48 リンク解除でも位置を維持');
     // 係揃えでは既存課直下の新設係も、他課からの個別移管・詳細・係移管に引き寄せられない。
     setState(sampleState());ui.mode='edit';const sec=state.revised[0].children[0],last=sec.children.at(-1),source=state.current[1].children[0].children[1];
-    addSibling(buildIndex().get(last.id));const newTeam=buildIndex().get(ui.selected.id).node;
+    addSibling(buildIndex().get(last.id));const newTeam=buildIndex().get(ui.selected.id).node,teamOrder=order(2,'revised');
     const parent=mkTask('架空詳細');parent.details=[mkDetail('架空項目')];source.tasks.push(parent);commit();
     performLink({type:'detail',id:parent.details[0].id},'team',newTeam.id);
-    const revOrder=()=>order(2,'revised'),next=state.revised[0].children[1].children[0].id;
-    assert(revOrder().indexOf(newTeam.id)===revOrder().indexOf(last.id)+1&&revOrder().indexOf(newTeam.id)<revOrder().indexOf(next),'#48 既存課の新設係に詳細を紐づけても同じ課内');
+    const revOrder=()=>order(2,'revised');
+    assert(same(revOrder(),teamOrder)&&revOrder().indexOf(newTeam.id)===revOrder().indexOf(last.id)+1,'#48 既存課の新設係に詳細を紐づけても同じ課内');
     performLink({type:'team',id:source.id},'team',newTeam.id);
-    assert(revOrder().indexOf(newTeam.id)===revOrder().indexOf(last.id)+1&&state.links.some(l=>l.fromId===source.id&&l.toId===newTeam.id),'#48 係移管でも既存親を優先');
+    assert(same(revOrder(),teamOrder)&&revOrder().indexOf(newTeam.id)===revOrder().indexOf(last.id)+1&&state.links.some(l=>l.fromId===source.id&&l.toId===newTeam.id),'#48 係移管でも既存親を優先');
     // 取り込みで自動生成された移管リンクも同じ配置規則。組織のコピー元がない同名親を扱う。
     const d=setup();delete d.dept.originId;
     d.team.tasks.push(mkTask(d.source.tasks[0].text));const m=autoMatchRevised();commit();
