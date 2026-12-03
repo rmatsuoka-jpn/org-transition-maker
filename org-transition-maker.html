@@ -1238,7 +1238,7 @@ function structurePaths(groups,pi,co,noteGap,extra){
       const rad=Math.min(3,t.x-lo,hi-t.x);
       // 背景色で塗りつぶさず、交差する縦幹自体を切る。印刷・帯の色に依存しない。
       d+=' L'+(t.x-rad)+','+y+' Q'+t.x+','+(y-2*rad)+' '+(t.x+rad)+','+y;
-      t.cuts.push([y-rad-1,y+2]);
+      t.cuts.push([y-rad-2,y+2]);
     }
     paths.push(d+' L'+hi+','+y);
   };
@@ -1296,7 +1296,7 @@ function buildSvgLayout(mode, options = {}){
     const ids=new Set([...vis[reveal.side].map(d=>d.id),reveal.dept.id]);
     vis[reveal.side]=state[reveal.side].filter(d=>ids.has(d.id));
   }
-  const ctx = { legendUsed: new Set(), vis, lines: [], shapes: [], overlay: [], anchors: { task: {}, box: {} }, noteAnchors:Object.create(null), decor, editing, interactive,
+  const ctx = { legendUsed: new Set(), vis, lines: [], shapes: [], emptyBandBackgrounds: [], overlay: [], anchors: { task: {}, box: {} }, noteAnchors:Object.create(null), decor, editing, interactive,
     leak: new Set(chk.leaks), orphan: new Set(chk.orphans), unchanged: unchangedTaskIds(I,chk), partial:partialTaskIds(I) };
   // 印刷時は列幅・列間を詰め、業務名12.5pxの物理的な文字サイズを確保する。
   // A4横約7.5pt、A3横約10.8pt（8mm余白）。
@@ -1556,7 +1556,7 @@ const contentH=Math.ceil(bottom+(options.print?20:LY.margin));
   const svgW=totalW+notes.left+notes.right;
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${totalH}" viewBox="${-notes.left} 0 ${svgW} ${totalH}" font-family="${esc(FONT)}">`);
   out.push(`<rect x="${-notes.left}" y="0" width="${svgW}" height="${totalH}" fill="#FFFFFF"/>`);
-  out.push(...head, ...backgrounds, ...notes.leaders, ...ctx.lines, ...ctx.shapes, ...arrows, ...ctx.overlay, ...notes.boxes, ...legend);
+  out.push(...head, ...backgrounds, ...ctx.emptyBandBackgrounds, ...notes.leaders, ...ctx.lines, ...ctx.shapes, ...arrows, ...ctx.overlay, ...notes.boxes, ...legend);
   out.push('</svg>');
   return { svg: out.join(''), W: svgW, H: totalH, contentH, bands, bandBounds, anchors:ctx.anchors, legendUsed:ctx.legendUsed,noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,structureWidths,structureRequired:mergeStructureWidths(structureWidths,ctx.structureNeeded),elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:G+lanes.extraWidth, ...(interactive?{interactionLinks:items.map(o=>o.l)}:{}) };
 }
@@ -1785,7 +1785,9 @@ function layoutSide(side, X, dir, ctx){
     const xs=dir>0?X[0]:X[3],wAll=dir>0?X[3]+W[3]-X[0]:X[0]+W[0]-X[3];
     if(!units.length){
       const msg=filtered?'（表示対象外）':continuation?'（別の帯・ページに対応組織）':side==='current'?'（新設のため現行なし）':'（廃止）';
-      ctx.shapes.push(rectS(xs,top,wAll,36,{fill:'#FFFFFF',stroke:'#8C8C8C',sw:1,dash:'3 3'}),txt(xs+wAll/2,top,36,msg,{fs:13,fill:'#6B6B6B',anchor:'middle'}));
+      // 対応なしの帯をまたぐ既存の縦幹を、空欄の白い背景で隠さない。
+      ctx.emptyBandBackgrounds.push(rectS(xs,top,wAll,36,{fill:'#FFFFFF',stroke:'#8C8C8C',sw:1,dash:'3 3'}));
+      ctx.shapes.push(txt(xs+wAll/2,top,36,msg,{fs:13,fill:'#6B6B6B',anchor:'middle'}));
       return;
     }
     for(const {u,y} of units){
