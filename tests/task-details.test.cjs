@@ -240,6 +240,34 @@ for(const style of ['curve','elbow','straight']){
 }
 state.meta.settings.showCounts=false;assert(!normalize(JSON.parse(JSON.stringify(state))).meta.settings.showCounts,'件数設定の保存');
 assert(!buildSvg('export').svg.includes('変更件数（全体'),'件数非表示');
+
+const review=make(),oldTeam=review.add('current','総務部','総務課','総務係'),
+  innerTeam=review.add('revised','総務部','総務課','管理係'),
+  outerTeam=review.add('revised','市民部','市民課','窓口係');
+for(const t of [oldTeam,innerTeam,outerTeam])t.tasks.push(mkTask('窓口業務'));
+review.d.links=[innerTeam,outerTeam].map(t=>({id:uid('link'),fromType:'team',fromId:oldTeam.id,toType:'team',toId:t.id,color:'#404040'}));
+setState(review.d);
+for(const style of ['curve','elbow','straight']){
+  state.meta.settings.arrowStyle=style;
+  const p=buildSvg('export'), box=p.anchors.box[oldTeam.id], rail=box.edge+box.dir*9;
+  const parts=[...p.svg.matchAll(/<path d="([^"]+)" fill="none" stroke="#404040" stroke-width="2\.2"([^>]*)\/>/g)]
+    .map(m=>({points:[...m[1].matchAll(/(-?[0-9.]+),(-?[0-9.]+)/g)].map(v=>[Number(v[1]),Number(v[2])]),dash:m[2].includes('6 4')}));
+  const atSource=parts.filter(p=>p.points.filter(([x])=>x===rail).length===2);
+  const solid=atSource.find(p=>!p.dash),dashed=atSource.find(p=>p.dash);
+  assert(atSource.length===2&&solid&&dashed&&Math.max(...solid.points.map(([,y])=>y))<Math.min(...dashed.points.map(([,y])=>y)),
+    '同色の部内・他部の係移管は括弧の実線と破線を上下に分離 '+style);
+  assert(p.legendUsed.has('team-inner')&&p.legendUsed.has('team-outer'),'混在する係移管の凡例 '+style);
+}
+const mergeCopy=make(),mc=mergeCopy.add('current','総務部','総務課','係'),mr=mergeCopy.add('revised','総務部','総務課','係');
+const reception=mkTask('受付'),dispatch=mkTask('発送'),revisedReception=cloneTask(reception,true);
+mc.tasks=[reception,dispatch];mr.tasks=[revisedReception];
+setState(mergeCopy.d);performLink({type:'task',id:dispatch.id},'task',revisedReception.id);
+let actual=transitionRows().slice(1);
+assert(actual.length===2&&actual.every(r=>r[5]==='統合'&&r[9]==='受付')&&transitionCounts()['統合']===2,
+  'コピー済み業務への統合はコピー元も含め2行');
+removeLink(state.links[0].id);
+assert(transitionCounts()['継続']===1&&transitionCounts()['統合']===0,'明示リンクを外すと通常の継続に戻る');
+
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
 
