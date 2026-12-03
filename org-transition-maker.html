@@ -2599,28 +2599,29 @@ function suggestListOrder(list,weights,method){
 function planOrderOptimization(){
   const live=state,snapshot=JSON.stringify(live);
   const measure=()=>{const edges=orderEdges(buildSvg('edit'));return {edges,count:countOrderCrossings(edges),ids:JSON.stringify(edges.map(e=>e.id).sort())};};
-  let initial,best,bestSnapshot=snapshot,orders=[];
+  const original=optimizationLists(live);
+  const cost=()=>[...optimizationLists()].reduce((n,[key,{list}])=>n+list.filter((v,i)=>v.id!==original.get(key).list[i].id).length,0);
+  let initial,best,bestSnapshot=snapshot,bestCost=0,orders=[];
   try{
     state=JSON.parse(snapshot);initial=measure();best=initial;
     for(let pass=0;pass<2&&best.count>0;pass++){
       const start=bestSnapshot,weights=orderWeights(best.edges,buildIndex(JSON.parse(start)));
       let improved=false;
-      for(const scope of ['both','tasks','teams'])for(const method of ['median','mean']){
-        if(!best.count)break;
+      for(const scope of ['tasks','teams','both'])for(const method of ['median','mean']){
         state=JSON.parse(start);let changed=false;
         for(const {kind,list} of optimizationLists().values()){
           if(scope==='both'||scope===kind)changed=setListOrder(list,suggestListOrder(list,weights[kind],method))||changed;
         }
         if(!changed)continue;
-        const candidate=measure();
+        const candidate=measure(),candidateCost=cost();
         // 表示対象の変化で交差が減ったように見える候補は採用しない。
-        if(candidate.ids===initial.ids&&candidate.count<best.count){
-          best=candidate;bestSnapshot=JSON.stringify(state);improved=true;
+        // 同じ改善数なら変更箇所が少ない案を優先し、行揃えで無効な変更を避ける。
+        if(candidate.ids===initial.ids&&(candidate.count<best.count||(candidate.count===best.count&&candidateCost<bestCost))){
+          best=candidate;bestSnapshot=JSON.stringify(state);bestCost=candidateCost;improved=true;
         }
       }
       if(!improved)break;
     }
-    const original=optimizationLists(live);
     for(const [key,{list}] of optimizationLists(JSON.parse(bestSnapshot))){
       const ids=list.map(v=>v.id);
       if(ids.some((id,i)=>id!==original.get(key).list[i].id))orders.push({key,ids});
@@ -3318,12 +3319,13 @@ function openSearch(){
   if(panDrag||objectDrag)resetPan();
   closeMenus();closeCtx();
   if(!ui.search){const w=$('#canvasWrap');ui.search={query:'',ids:[],index:-1,left:w.scrollLeft,top:w.scrollTop};$('#searchQuery').value='';$('#searchBar').hidden=false;refreshSearch();}
+  $('#btnOptimizeOrder').disabled=true;
   $('#searchQuery').focus();$('#searchQuery').select();
 }
 function closeSearch(render=true){
   if(!ui.search)return;
   if(ui.linkMode&&render)return;
-  const q=ui.search;ui.search=null;$('#searchBar').hidden=true;
+  const q=ui.search;ui.search=null;$('#searchBar').hidden=true;$('#btnOptimizeOrder').disabled=ui.linkMode;
   if(render){renderDiagram();const w=$('#canvasWrap');w.scrollLeft=q.left;w.scrollTop=q.top;}
 }
 function updateSearch(query){
