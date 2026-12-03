@@ -3716,7 +3716,7 @@ function updateImportPreview(){
   r.className='result '+(warns.length?'ng':'ok');
   r.textContent='読み取り結果：'+summarize(rows)+(warns.length?' ／ 警告 '+warns.length+'件':'');
   tree.append(h('div',{class:'imp-tree-heading'},'取り込み内容の確認：'+sideName(side)+(mode==='append'?'に追加':'を置き換え')),
-    h('p',{class:'imp-tree-hint'},side==='revised'?'業務・詳細の対応予測です。新設は指定した状態、未対応は取り込み後に確認が必要です。追加時は既存データとの対応も考慮します。':'入力された階層と業務・詳細を確認してください。'),
+    h('p',{class:'imp-tree-hint'},side==='revised'?'業務・詳細の対応予測です。新設は指定した状態、未対応は取り込み後に確認が必要です。追加時は既存データとの対応を考慮し、入力外の未対応業務も自動対応づけの対象になります。':'入力された階層と業務・詳細を確認してください。'),
     renderImportTree(importTree(plan)));
   $('#impRun').disabled=false;
 }
