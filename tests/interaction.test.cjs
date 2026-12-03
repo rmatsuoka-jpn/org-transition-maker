@@ -3,6 +3,11 @@ const fs=require('node:fs');
 const path=require('node:path');
 const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 function scenarios(){
+  // 架空の2業務を必要とする既存テスト専用のフィクスチャ。白紙の仕様とは分離する。
+  const populatedFixture=()=>{
+    const s=defaultState(),d=mkNode(0,'A部'),sec=mkNode(1,'○○課'),tm=mkNode(2,'○○係');
+    tm.tasks=[mkTask('業務1'),mkTask('業務2')];sec.children=[tm];d.children=[sec];s.current=[d];return s;
+  };
   let renders=0;const originalPanel=renderPanel;
   renderDiagram=()=>{renders++;};renderToolbar=()=>{};renderPanel=()=>{};toast=()=>{};
   const report=[],assert=(cond,msg)=>{if(!cond)throw Error(msg);report.push(msg);};
@@ -163,7 +168,7 @@ function scenarios(){
     assert(!arrow.classes.has('rel-dim')&&!arrow2.classes.has('rel-dim'),'#6 交差から図外で解除 '+mode+' '+zoom);
   }
   // レビュー手順と同じ並び・逆順リンクを実際に描画し、枝のパスを利用して再現する。
-  setState(blankState());state.revised.push(mkDeptFull('revised'));
+  setState(populatedFixture());state.revised.push(mkDeptFull('revised'));
   const left=state.current[0].children[0].children[0],right=state.revised[0].children[0].children[0];
   left.tasks[0].text='受付';left.tasks[1].text='発送';right.tasks=[mkTask('受付'),mkTask('発送')];
   state.links=[{id:'cross_a',fromId:left.tasks[0].id,toId:right.tasks[1].id,fromType:'task',toType:'task',color:''},{id:'cross_b',fromId:left.tasks[1].id,toId:right.tasks[0].id,fromType:'task',toType:'task',color:''}];
@@ -185,7 +190,7 @@ function scenarios(){
     assert(cleanSvg(buildSvg('export').svg),'#6 レビュー再現：出力に当たり判定なし '+mode);
   }
   // 追加ボタンの既存クリック処理とリンク作成候補。
-  setState(blankState());state.revised.push(mkDeptFull('revised'),mkDeptFull('revised'));
+  setState(populatedFixture());state.revised.push(mkDeptFull('revised'),mkDeptFull('revised'));
   const ct=state.current[0].children[0].children[0],rt=state.revised[0].children[0].children[0],rt2=state.revised[1].children[0].children[0];
   ui.mode='edit';ui.selected={kind:'node',id:ct.id};layout=buildSvg('edit');
   assert(groups(layout.svg).filter(b=>b.visible).map(b=>b.id).join()===ct.id,'#8 選択箱だけ初期表示');
@@ -265,7 +270,7 @@ function scenarios(){
   }
   // #4: 保存順・移管の既存処理と履歴、およびドラッグの判定・解除を代表確認する。
   {
-    const d=blankState(),dept=d.current[0],section=dept.children[0],team=section.children[0];
+    const d=populatedFixture(),dept=d.current[0],section=dept.children[0],team=section.children[0];
     const extra=mkTask('業務3');team.tasks.push(extra);
     const dept2=mkDeptFull('current'),section2=mkDeptFull('current').children[0],team2=mkNode(2,'別係');
     d.current.push(dept2);dept.children.push(section2);section.children.push(team2);
@@ -922,6 +927,43 @@ function scenarios(){
       assert(JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===saved&&buildSvg('export').svg===svg,'#38 ガイド表示と開閉で図・保存・履歴不変');
     }finally{h=oldH;guideOpen=oldGuide;openImport=oldImport;selectAndReveal=oldReveal;if(oldSaved===null)localStorage.removeItem(GUIDE_KEY);else localStorage.setItem(GUIDE_KEY,oldSaved);}
   }
+  // #57/#56: データ保護・初回判定・手動進行を重点確認。実DOMとフォーカスは実ブラウザで確認する。
+  {
+    assert(same(panelButtonInfo(false,true),{label:'編集パネル',open:true,description:'編集パネルを閉じる'})&&same(panelButtonInfo(true,false),{label:'付箋一覧',open:false,description:'付箋一覧を開く'}),'#57 パネルの役割と開閉状態');
+    const oldWelcome=localStorage.getItem(WELCOME_KEY),oldConfirm=confirm;
+    const oldRender=renderAll,oldClose=closeProjectDialog;
+    try{
+      localStorage.removeItem(WELCOME_KEY);
+      assert(shouldShowWelcome(null)&&!shouldShowWelcome(sampleState()),'#56 初回のみ、復元済み図は対象外');
+      saveUiPref(WELCOME_KEY,'invalid');assert(shouldShowWelcome(null),'#56 既読の不正値は未読扱い');
+      openProjectDialog(true);
+      assert($('#newProjectDlg').open&&welcomeDialog&&shouldShowWelcome(null),'#56 初回ダイアログ表示中は未読');
+      closeProjectDialog();
+      assert(!$('#newProjectDlg').open&&!welcomeDialog&&!shouldShowWelcome(null),'#56 閉じると既読のみ保存');
+      openProjectDialog(false);assert($('#newProjectDlg').open&&!welcomeDialog,'#56 通常新規作成は初回扱いにしない');
+      closeProjectDialog();
+      saveUiPref(WELCOME_KEY,'1');assert(!shouldShowWelcome(null),'#56 既読は自動保存から独立');
+      const blank=blankState(),sample=sampleState(),template=sampleState(true);
+      assert(blank.meta.title===template.meta.title&&sample.meta.title===template.meta.title+'（サンプル）'&&[blank.current,blank.revised,blank.links,blank.notes].every(a=>a.length===0)&&template.current.length&&template.links.length,'#56 見本と作業用ひな形のタイトル・完全白紙');
+      assert(buildSvg('edit').svg&&normalize({...sample,meta:{...sample.meta,title:'利用者の図'}}).meta.title==='利用者の図','#56 利用者のタイトルを変更しない');
+      setState(sample);ui.mode='edit';commit();
+      const snap=JSON.stringify(state),hist=JSON.stringify([undoStack,redoStack,lastSnap]),save=localStorage.getItem(STORE_KEY),svg=buildSvg('export').svg;
+      confirm=()=>false;assert(!createNewProject('blank')&&JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===save,'#56 上書き取消でデータ・保存・履歴不変');
+      startTutorial();
+      assert(tutorial.step===0&&TUTORIAL_STEPS.length===7,'#56 7ステップを開始');
+      tutorialMove(1);tutorialMove(-1);assert(tutorial.step===0,'#56 手動で次へ・戻る');
+      for(let i=0;i<7;i++)tutorialMove(1);
+      assert(tutorial.step===7&&JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===save&&buildSvg('export').svg===svg,'#56 完了・強調・進行は図と保存・履歴に混入しない');
+      endTutorial();assert(tutorial===null&&!tutorialTargets.length,'#56 終了で強調を解除');
+      startTutorial();setState(normalize(sample));assert(tutorial===null,'#56 JSON復元時に終了');
+      closeProjectDialog=()=>{};renderAll=()=>{};let calls=0;confirm=()=>{calls++;return true;};
+      assert(createNewProject('sample',true)&&calls===0&&state.current.length&&state.meta.title===template.meta.title&&!undoStack.length&&!redoStack.length,'#56 初回ひな形は直接作成・履歴初期化');
+      assert(createNewProject('blank')&&calls===1&&!state.current.length&&!state.revised.length&&!state.links.length&&!state.notes.length&&JSON.parse(localStorage.getItem(STORE_KEY)).current.length===0,'#56 通常白紙は確認と保存・履歴初期化');
+      const empty=buildSvg('edit');assert((empty.svg.match(/data-kind="addDept"/g)||[]).length===2,'#56 完全白紙でも両側の部追加導線');
+      const plan=importPlan(parseImport('架空部,架空課,架空係,架空業務').rows,'current','append');
+      assert(plan.next.current.length===1&&state.current.length===0,'#56 白紙からの取り込み計画は確定前に非破壊');
+    }finally{endTutorial();renderAll=oldRender;closeProjectDialog=oldClose;confirm=oldConfirm;if(oldWelcome===null)localStorage.removeItem(WELCOME_KEY);else localStorage.setItem(WELCOME_KEY,oldWelcome);}
+  }
   return report;
 }
 function execute(html,fixtures){
@@ -933,7 +975,8 @@ function execute(html,fixtures){
     setPointerCapture(id){captures.add(id);},hasPointerCapture(id){return captures.has(id);},releasePointerCapture(id){captures.delete(id);},
     addEventListener(name,fn){listeners['#canvasWrap:'+name]=fn;}
   };
-  const doc={querySelector(sel){if(sel==='#canvasWrap')return canvas;if(sel==='#diagramHost')return {...stub,addEventListener(name,fn){listeners[sel+':'+name]=fn;}};return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(name,fn){listeners['document:'+name]=fn;},body:stub};
+  const projectDialog={...stub,open:false,showModal(){this.open=true;},close(){this.open=false;}};
+  const doc={querySelector(sel){if(sel==='#newProjectDlg')return projectDialog;if(sel==='#canvasWrap')return canvas;if(sel==='#diagramHost')return {...stub,addEventListener(name,fn){listeners[sel+':'+name]=fn;}};return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(name,fn){listeners['document:'+name]=fn;},body:stub};
   const cache=new Map(),storage={getItem(k){return cache.get(k)??null;},setItem(k,v){cache.set(k,v);},removeItem(k){cache.delete(k);}};
   const script=html.split('<script>')[1].split('</script>')[0];new Function(script);
   const code=script.split('/* ---------- 起動 ---------- */')[0];
