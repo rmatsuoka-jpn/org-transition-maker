@@ -704,6 +704,49 @@ function scenarios(){
     const htmlInput=importPlan(parseImport(head+'<img src=x>,課,係,<script>alert(1)</script>,,').rows,'current','append');
     assert(flatten(importTree(htmlInput)).some(n=>n.name==='<script>alert(1)</script>'),'#11 HTML風の業務名を文字列として保持');
   }
+  // #15: 図の設定と操作画面の設定を分離し、出力と保存を共通化する。
+  {
+    setState(normalize(fixtures.sticky));ui.mode='edit';state.meta.settings.includeNotes=true;commit();
+    const baseline=buildSvg('export'),base=JSON.stringify(state),baseHist=undoStack.length;
+    const defaultMetrics=diagramMetrics(),defaultPrint=diagramMetrics(state,true);
+    assert(same(defaultMetrics.colW,LY.colW)&&same(defaultPrint.colW,[92,104,104,204])&&defaultMetrics.tfs===12.5,'#15 標準値と既存印刷寸法を維持');
+    const oldLinks=JSON.stringify(state.links),oldNotes=JSON.stringify(state.notes),oldRows=JSON.stringify([state.current,state.revised]),oldCsv=JSON.stringify(transitionRows()),oldUi=uiSize;
+    const draft={diagramSize:'large',diagramWidths:[180,200,210,400],autoTaskWidth:false};
+    assert(applyDiagramDimensions(draft)&&undoStack.length===baseHist+1&&uiSize===oldUi,'#15 まとめて適用し履歴1件、操作文字サイズとは独立');
+    const e=buildSvg('edit'),p=buildSvg('preview'),o=buildSvg('export'),metrics=diagramMetrics(),I=buildIndex();
+    assert(e.W>baseline.W&&same(metrics.colW,draft.diagramWidths)&&metrics.tfs===14.5&&o.svg.includes('font-size="14.5"'),'#15 大の文字サイズと個別列幅が描画へ反映');
+    assert(rects(e.svg).filter(v=>v.kind==='node'&&!v.tag.includes('hitpad')&&I.get(v.id)?.level!==undefined).every(v=>v.w===metrics.colW[I.get(v.id).level])&&rects(e.svg).filter(v=>v.kind==='taskbox'&&!v.tag.includes('hitpad')).every(v=>v.w===400),'#15 左右各階層の箱幅を個別に反映');
+    assert(same(e.anchors,p.anchors)&&same(e.anchors,o.anchors)&&same(e.notePositions,o.notePositions)&&e.W===p.W&&e.W===o.W&&cleanSvg(o.svg),'#15 編集・プレビュー・出力の寸法と端点が一致');
+    assert(JSON.stringify(state.links)===oldLinks&&JSON.stringify(state.notes)===oldNotes&&JSON.stringify([state.current,state.revised])===oldRows&&JSON.stringify(transitionRows())===oldCsv,'#15 設定だけを変更しリンク・所属・付箋・CSVは不変');
+    const after=JSON.stringify(state);
+    assert(!applyDiagramDimensions(draft)&&undoStack.length===baseHist+1&&JSON.stringify(normalize(JSON.parse(after)).meta.settings)===JSON.stringify(state.meta.settings),'#15 同じ設定では履歴追加なし・JSON再読込');
+    undo();assert(JSON.stringify(state)===base&&buildSvg('export').svg===baseline.svg,'#15 Undoで標準寸法と保存内容を復元');
+    redo();assert(JSON.stringify(state)===after&&buildSvg('export').svg===o.svg,'#15 Redoで寸法を復元');
+    const printed=makePrintPages(),pm=diagramMetrics(state,true);
+    assert(printed?.length&&printed.every(v=>v.W===printed[0].W&&v.H===printed[0].H&&v.svg.includes('font-size="14.5"')&&cleanSvg(v.svg))&&pm.colW[3]>204,'#15 印刷の文字サイズ・列幅・全ページ共通倍率');
+    const scope=departmentExportPlan('revised','all')[0],scoped=buildSvg('export',{deptScope:scope});
+    assert(scoped.svg.includes('font-size="14.5"')&&scoped.svg.includes('部別出力')&&cleanSvg(scoped.svg)&&JSON.stringify(state)===after,'#15 部別出力と描画の非破壊性');
+    // 長い名前を持つ詳細を含む左右全体から幅を決定する。表示対象で寸法を変えない。
+    setState(sampleState());const team=state.current[0].children[0].children[0],k=mkTask('架空の長い業務名'.repeat(3));team.tasks.push(k);commit();
+    const fixed=buildSvg('edit'),manual=diagramWidths([112,130,130,236]);
+    applyDiagramDimensions({diagramSize:'medium',diagramWidths:manual,autoTaskWidth:true});
+    const aw=diagramMetrics().colW[3],wide=buildSvg('edit');
+    const rowH=v=>rects(v.svg).find(r=>r.kind==='task'&&r.id===k.id)?.h;
+    assert(aw>236&&aw<480&&rowH(wide)<rowH(fixed)&&state.meta.settings.diagramWidths[3]===236,'#15 自動幅で業務名の折り返しを減らし手動値は保持');
+    k.details=[mkDetail('非常に長い詳細の名称'.repeat(60))];state.meta.settings.showDetails=false;state.meta.settings.hidden=[state.current[0].id];commit();
+    assert(diagramMetrics().colW[3]===480,'#15 非表示部・詳細も対象、上限480px');
+    applyDiagramDimensions({diagramSize:'small',diagramWidths:manual,autoTaskWidth:false});state.meta.settings.hidden=[];state.meta.settings.showDetails=true;commit();
+    const small=buildSvg('edit');assert(diagramMetrics().colW[3]===236&&small.svg.includes('font-size="11"')&&small.anchors.task[k.details[0].id]&&small.anchors.task[k.id],'#15 手動幅の復元・小文字と長い詳細の描画');
+    const widths=[112,130,130,275];
+    Object.assign(state.meta.settings,{diagramWidths:widths,autoTaskWidth:false});
+    // DOMスタブは各欄の値を共用するため、空欄で隠れた手動値の代替を確認する。
+    $('#diagramWidth3').value='';$('#diagramAuto').checked=true;
+    assert(diagramSizeDraft().diagramWidths[3]===275,'#15 自動幅の適用で空欄が手動幅を上書きしない');
+    const lines=wrap('漢漢漢漢）',14.5,58,true,true);
+    assert(same(lines,['漢漢漢','漢）']),'#15 バッジ横の禁則処理が幅を超えない');
+    const bad=JSON.parse(JSON.stringify(state));Object.assign(bad.meta.settings,{diagramSize:'unknown',diagramWidths:[-10,9999,null,'300'],autoTaskWidth:'yes'});
+    const norm=normalize(bad).meta.settings;assert(norm.diagramSize==='medium'&&same(norm.diagramWidths,[96,260,130,236])&&!norm.autoTaskWidth,'#15 不正値の正規化と幅の上下限');
+  }
   return report;
 }
 function execute(html,fixtures){

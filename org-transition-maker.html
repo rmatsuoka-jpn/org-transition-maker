@@ -205,6 +205,9 @@
   .imp-tree-label{display:inline-flex;align-items:baseline;gap:6px;flex-wrap:wrap;max-width:95%}.imp-level,.imp-skip{color:var(--muted)}.imp-level{font-size:calc(var(--ui-size) - 1px)}
   .imp-status{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:calc(var(--ui-size) - 1px);font-weight:600}.imp-unmatched{color:#B42318;border-color:#FECACA}
   #impWarnings{color:#B42318;max-height:160px;overflow:auto}#impWarnings summary{cursor:pointer;font-weight:600}#impWarnings ul{padding-left:22px;margin:4px 0}
+  .dimension-fields{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px 12px;margin:12px 0}
+  .diagram-dimension{font-size:var(--ui-size);padding:6px;border:1px solid var(--line);border-radius:6px;max-width:100%}
+  .dimension-fields input{width:100px}.dimension-fields label{overflow-wrap:anywhere}
   .dlg .opts{display:flex;gap:16px;margin:8px 0;flex-wrap:wrap}
   .dlg .opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
   .dlg .caution{background:#FFFAEB;border:1px solid #FEDF89;border-radius:8px;padding:8px 10px;color:#7A2E0E;margin:8px 0}
@@ -332,6 +335,7 @@
         <div class="mlabel">操作画面の文字サイズ</div>
         <div class="mrow"><div class="choices" id="uiSizeChoices" role="group" aria-label="操作画面の文字サイズ"><label><input type="radio" name="uiSize" value="small">小</label><label><input type="radio" name="uiSize" value="medium" checked>中</label><label><input type="radio" name="uiSize" value="large">大</label></div></div>
         <hr>
+        <button class="mi" id="btnDiagramSize">図の文字サイズ・列幅…</button>
         <div class="mrow"><span>変更件数を表示</span><label class="switch"><input type="checkbox" id="chkCounts" aria-label="変更件数を表示"><span></span></label></div>
         <div class="mrow"><span>凡例を表示</span><label class="switch"><input type="checkbox" id="chkLegend" aria-label="凡例を表示"><span></span></label></div>
         <div class="mlabel">矢印の形</div>
@@ -430,6 +434,21 @@
     </div>
   </div>
 </div>
+<div class="dlg-back" id="diagramSizeDlg">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="diagramSizeTitle" style="max-width:480px">
+    <div class="dlg-h"><span id="diagramSizeTitle">図の文字サイズ・列幅</span><button class="btn ghost icon" id="diagramSizeClose" aria-label="閉じる">✕</button></div>
+    <div class="dlg-b">
+      <p>図と画像・印刷の設定です。操作画面の文字サイズや拡大率とは別に、保存データに記録します。</p>
+      <label for="diagramFont">図の文字サイズ</label>
+      <select id="diagramFont" class="diagram-dimension"><option value="small">小</option><option value="medium">中（標準）</option><option value="large">大</option></select>
+      <div class="dimension-fields" id="diagramWidthFields"></div>
+      <label class="opts"><input id="diagramAuto" type="checkbox"> 業務欄の幅を自動で決める（上限480px）</label>
+      <p id="diagramAutoInfo" class="result" aria-live="polite"></p>
+      <p>自動幅は非表示の部・詳細も含む全業務名で計算します。印刷では従来の印刷用列幅の比率に調整し、用紙に合わせて縮小します。幅を広げると印刷文字が小さくなる場合があります。</p>
+    </div>
+    <div class="dlg-f"><button class="btn" id="diagramSizeReset">標準値に戻す</button><button class="btn" id="diagramSizeCancel">キャンセル</button><button class="btn primary" id="diagramSizeApply">適用</button></div>
+  </div>
+</div>
 <div class="dlg-back" id="deptZipDlg">
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="deptZipTitle" style="max-width:560px">
     <div class="dlg-h"><span id="deptZipTitle">部ごとにPNGで保存（ZIP）</span><button class="btn ghost icon" id="deptZipClose" aria-label="閉じる">✕</button></div>
@@ -476,6 +495,30 @@ const LY = {
   fs:13, lh:18, tfs:12.5, tlh:20, rowPad:0, nfs:11, nlh:14,
   deptGap:24, top:132, margin:48
 };
+// #15: 図の寸法は保存設定から計算。操作文字サイズ・ズームとは独立。
+const DIAGRAM_SIZES={small:{fs:11,lh:16,tfs:11,tlh:17,nfs:10,nlh:13,titleFs:16,headerFs:11,scale:.88},medium:{fs:13,lh:18,tfs:12.5,tlh:20,nfs:11,nlh:14,titleFs:18,headerFs:13,scale:1},large:{fs:15,lh:21,tfs:14.5,tlh:23,nfs:13,nlh:17,titleFs:21,headerFs:15,scale:1.16}};
+const COL_MIN=[96,110,110,200],COL_MAX=[220,260,260,480],PRINT_COL_W=[92,104,104,204];
+function diagramWidths(v){
+  return LY.colW.map((d,i)=>Array.isArray(v)&&typeof v[i]==='number'&&Number.isFinite(v[i])?Math.round(Math.max(COL_MIN[i],Math.min(COL_MAX[i],v[i]))):d);
+}
+function diagramMetrics(s=state,print=false){
+  const st=s.meta.settings,m={...LY,...(DIAGRAM_SIZES[st.diagramSize]||DIAGRAM_SIZES.medium),colW:diagramWidths(st.diagramWidths)};
+  m.bullet=Math.max(13,Math.ceil(m.tfs));m.indent=Math.max(16,Math.ceil(m.tfs+3));
+  if(st.autoTaskWidth){
+    let w=LY.colW[3];
+    for(const side of ['current','revised'])walkTasks(side,k=>{
+      for(const row of [k,...detailsOf(k)]){
+        const text=row.text||'（未入力）';
+        for(const line of text.split('\n')){
+          w=Math.max(w,textW(line,m.tfs,true)+m.padX*2+m.bullet+(row===k?0:m.indent)+(row.status==='new'?34:0)+(row===k&&detailsOf(k).length?32:0));
+        }
+      }
+    },s);
+    m.colW[3]=Math.min(COL_MAX[3],Math.ceil(w));
+  }
+  if(print)m.colW=m.colW.map((w,i)=>Math.round(w*PRINT_COL_W[i]/LY.colW[i]));
+  return m;
+}
 const PRINT_CENTER_GAP = 170;
 const PRINT_ELBOW_MAX_GAP = PRINT_CENTER_GAP + 48; // 印刷の文字サイズを保つため、拡張は最大48px
 const ELBOW_MIN_SPACING = 4, ELBOW_SPLIT_GAP = 12, ELBOW_MERGE_GAP = 20;
@@ -520,8 +563,8 @@ const safeFile = s => (String(s || '業務遷移図').replace(/[\\/:*?"<>|\r\n]/
 const measCtx = document.createElement('canvas').getContext('2d');
 const wrapCache = new Map();
 function textW(s, fs, bold){ measCtx.font = `${bold ? 'bold ' : ''}${fs}px ${FONT}`; return measCtx.measureText(s).width; }
-function wrap(text, fs, maxW, bold){
-  const key = `${fs}|${maxW}|${bold ? 1 : 0}|${text}`;
+function wrap(text, fs, maxW, bold, keepWithinWidth=false){
+  const key = `${fs}|${maxW}|${bold ? 1 : 0}|${keepWithinWidth ? 1 : 0}|${text}`;
   if (wrapCache.has(key)) return wrapCache.get(key);
   measCtx.font = `${bold ? 'bold ' : ''}${fs}px ${FONT}`;
   const out = [];
@@ -530,8 +573,14 @@ function wrap(text, fs, maxW, bold){
     for (const ch of [...para]){
       const t = line + ch;
       if (line && measCtx.measureText(t).width > maxW){
-        // 行頭禁則（句読点・閉じ括弧を前の行へ）
-        if (/[、。，．）」』】〕・ー!?！？]/.test(ch) && line.length > 1){ out.push(line + ch); line = ''; continue; }
+        // 状態バッジがある行では、句読点の直前の文字も次の行へ移す。
+        if (/[、。，．）」』】〕・ー!?！？]/.test(ch) && line.length > 1){
+          if (!keepWithinWidth){ out.push(t); line = ''; continue; }
+          const chars = [...line], tail = chars.pop() + ch;
+          if (chars.length && measCtx.measureText(tail).width <= maxW){
+            out.push(chars.join('')); line = tail; continue;
+          }
+        }
         out.push(line); line = ch;
       } else line = t;
     }
@@ -591,7 +640,7 @@ function defaultState(){
     meta: {
       title: '令和○年度 組織改正に伴う業務遷移図',
       headers: ['部名', '課名', '係名', '業務内容'],
-      settings: { centerGap: 170, arrowStyle: 'curve', showLegend: true, showCounts: true, onlyChanged: false, hidden: [], alignLevel: 1, collapseUnchanged: false, omitUnchangedTasks: false, showDetails: true, printPaper: 'A4', includeNotes: false }
+      settings: { diagramSize:'medium',diagramWidths:[...LY.colW],autoTaskWidth:false,centerGap: 170, arrowStyle: 'curve', showLegend: true, showCounts: true, onlyChanged: false, hidden: [], alignLevel: 1, collapseUnchanged: false, omitUnchangedTasks: false, showDetails: true, printPaper: 'A4', includeNotes: false }
     },
     current: [], revised: [], links: [], notes: []
   };
@@ -879,6 +928,9 @@ function normalize(obj){
     if (obj.meta.title != null) s.meta.title = String(obj.meta.title);
     if (Array.isArray(obj.meta.headers) && obj.meta.headers.length === 4) s.meta.headers = obj.meta.headers.map(String);
     const st = obj.meta.settings || {};
+    if(Object.hasOwn(DIAGRAM_SIZES,st.diagramSize))s.meta.settings.diagramSize=st.diagramSize;
+    s.meta.settings.diagramWidths=diagramWidths(st.diagramWidths);
+    if(typeof st.autoTaskWidth==='boolean')s.meta.settings.autoTaskWidth=st.autoTaskWidth;
     if (Number.isFinite(+st.centerGap)) s.meta.settings.centerGap = Math.min(420, Math.max(80, +st.centerGap));
     if (['curve','elbow','straight'].includes(st.arrowStyle)) s.meta.settings.arrowStyle = st.arrowStyle;
     if (typeof st.includeNotes === 'boolean') s.meta.settings.includeNotes = st.includeNotes;
@@ -1223,7 +1275,7 @@ function planNoteRoutes(groups,bandBounds,baseGap){
   return {padding,widths};
 }
 function layoutNotes(ctx,I,enabled,options,totalW,margin,bandBounds,baseGap,widths){
-  const noteW=options.print?112:176,pad=8,fs=11,lh=16;
+  const noteW=options.print?112:176,pad=8,fs=ctx.dimensions.nfs,lh=Math.ceil(16*ctx.dimensions.scale);
   const result={sides:[],ids:[],leaders:[],boxes:[],bottom:0,left:0,right:0,positions:Object.create(null),plan:null};
   if(!enabled)return result;
   const allowed=options.noteIds?new Set(options.noteIds):null;
@@ -1248,7 +1300,7 @@ function layoutNotes(ctx,I,enabled,options,totalW,margin,bandBounds,baseGap,widt
     result[left?'left':'right']=extra;
     const x=left?margin-extra:totalW-margin+gap;
     const edge=left?x+noteW:x,bend=edge-dir*8;
-    let nextY=bandBounds[0]?.top??(options.print?96:LY.top);
+    let nextY=bandBounds[0]?.top??(options.print?96:ctx.dimensions.top);
     const bandTracks=new Map();
     for(const {n,a,band,lines} of entries){
       if(!bandTracks.has(band))bandTracks.set(band,{row:0,cols:[0,0,0,0]});
@@ -1340,6 +1392,7 @@ function structurePaths(groups,pi,co,noteGap,extra){
   return {paths,required};
 }
 function buildSvg(mode, options = {}){
+  options={...options,dimensions:options.dimensions||diagramMetrics(state,!!options.print)};
   // まず実際に表示される対象を調べ、必要な帯・列間の余白だけを確保して再描画する。
   // 出力オフや表示対象の付箋がない場合は従来の描画をそのまま返す。
   const render=opts=>{
@@ -1363,6 +1416,7 @@ function buildSvg(mode, options = {}){
   return result;
 }
 function buildSvgLayout(mode, options = {}){
+  const LY=options.dimensions||diagramMetrics(state,!!options.print);
   const editing = mode === 'edit', interactive = editing || mode === 'preview';
   const I=buildIndex(), search=interactive&&!options.print?options.search:null, reveal=search&&I.get(search.id);
   const showDetail=x=>state.meta.settings.showDetails||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id);
@@ -1378,9 +1432,9 @@ function buildSvgLayout(mode, options = {}){
     leak: new Set(chk.leaks), orphan: new Set(chk.orphans), unchanged: unchangedTaskIds(I,chk), partial:partialTaskIds(I) };
   // 印刷時は列幅・列間を詰め、業務名12.5pxの物理的な文字サイズを確保する。
   // A4横約7.5pt、A3横約10.8pt（8mm余白）。
-  const W=options.print?[92,104,104,204]:LY.colW, g=options.print?20:LY.colGap;
+  const W=LY.colW, g=options.print?20:LY.colGap;
   const G=options.centerGap??(options.print?PRINT_CENTER_GAP:state.meta.settings.centerGap), margin=options.print?16:LY.margin;
-  ctx.colW=W;ctx.showDetail=showDetail;ctx.reveal=reveal;ctx.search=search;
+  ctx.colW=W;ctx.dimensions=LY;ctx.showDetail=showDetail;ctx.reveal=reveal;ctx.search=search;
   ctx.searchMark=(id,x,y,w,h)=>{if(search?.hits.has(id))ctx.overlay.push(rectS(x,y,w,h,{fill:'none',stroke:COL.orange,sw:search.id===id?3:1.5,dash:search.id===id?null:'4 2',cls:'search-hit'}));};
   ctx.printRefRows = options.printRefRows;
   const widths=options.noteWidths||{current:[16,g,g,g],revised:[16,g,g,g]};
@@ -1398,7 +1452,11 @@ function buildSvgLayout(mode, options = {}){
   const L=layoutSide('current',XL,1,ctx),R=layoutSide('revised',XR,-1,ctx);
   const backgrounds=[],bandBounds=[];
   const headerTop=options.print?12:LY.margin;
-  let y=options.print?96:LY.top;
+  const titleLH=Math.ceil(26*LY.scale),sideH=Math.ceil(24*LY.scale),headerLH=Math.ceil(16*LY.scale);
+  const titleLines=wrap(state.meta.title||'（タイトル未入力）',LY.titleFs,totalW-margin*2-24,true);
+  const headerLines=state.meta.headers.map((v,i)=>wrap(v,LY.nfs,W[i]-12,false));
+  const sideTop=headerTop+titleLH*titleLines.length+6,colsTop=sideTop+sideH+4,colsH=headerLH*Math.max(...headerLines.map(v=>v.length));
+  let y=colsTop+colsH+8;
   bands.forEach((b,i)=>{
     const containsReveal=reveal&&[...b.current,...b.revised].some(u=>[reveal.dept,reveal.section,reveal.team].some(n=>n?.id===u.n.id)||u.parents.some(n=>n.id===search.id));
     const collapsed=!containsReveal&&!b.noCollapse&&state.meta.settings.collapseUnchanged&&unchangedBand(b.unchangedSource||b,ctx.unchanged);
@@ -1422,20 +1480,18 @@ function buildSvgLayout(mode, options = {}){
   const bL=L.finish(y),bR=R.finish(y);
   let bottom=Math.max(bL,bR)+10;
 
-  // 見出し
-  const head = [];
-  head.push(txt(totalW / 2, headerTop, 26, state.meta.title || '（タイトル未入力）', { fs: 18, bold: true, anchor: 'middle', data: editing ? { kind: 'title' } : null }));
-  head.push(rectS(XL[0], headerTop+32, leftEnd - XL[0], 24, { fill: COL.header, stroke: 'none' }));
-  head.push(txt((XL[0] + leftEnd) / 2, headerTop+32, 24, '現行', { fs: 13, bold: true, fill: '#fff', anchor: 'middle' }));
-  head.push(rectS(XR[3], headerTop+32, XR[0] + W[0] - XR[3], 24, { fill: COL.header, stroke: 'none' }));
-  head.push(txt((XR[3] + XR[0] + W[0]) / 2, headerTop+32, 24, '改正後', { fs: 13, bold: true, fill: '#fff', anchor: 'middle' }));
-  for (let c = 0; c < 4; c++){
-    for (const X of [XL, XR]){
-      head.push(txt(X[c] + W[c] / 2, headerTop+60, 16, state.meta.headers[c], { fs: 11, fill: COL.muted, anchor: 'middle' }));
-      if (interactive) head.push(rectS(X[c], headerTop+60, W[c], 16, { fill: 'transparent', stroke: 'none', data: { kind: 'header' } }));
-    }
+  // 見出し。文字サイズ・列幅に合わせて折り返し、帯の開始位置も調整。
+  const head=[];
+  titleLines.forEach((v,i)=>head.push(txt(totalW/2,headerTop+i*titleLH,titleLH,v,{fs:LY.titleFs,bold:true,anchor:'middle',data:editing?{kind:'title'}:null})));
+  head.push(rectS(XL[0],sideTop,leftEnd-XL[0],sideH,{fill:COL.header,stroke:'none'}));
+  head.push(txt((XL[0]+leftEnd)/2,sideTop,sideH,'現行',{fs:LY.headerFs,bold:true,fill:'#fff',anchor:'middle'}));
+  head.push(rectS(XR[3],sideTop,XR[0]+W[0]-XR[3],sideH,{fill:COL.header,stroke:'none'}));
+  head.push(txt((XR[3]+XR[0]+W[0])/2,sideTop,sideH,'改正後',{fs:LY.headerFs,bold:true,fill:'#fff',anchor:'middle'}));
+  for(let c=0;c<4;c++)for(const X of [XL,XR]){
+    headerLines[c].forEach((v,i)=>head.push(txt(X[c]+W[c]/2,colsTop+i*headerLH,headerLH,v,{fs:LY.nfs,fill:COL.muted,anchor:'middle'})));
+    if(interactive)head.push(rectS(X[c],colsTop,W[c],colsH,{fill:'transparent',stroke:'none',data:{kind:'header'}}));
   }
-  if (interactive) head.push(rectS(totalW / 2 - 260, headerTop-4, 520, 30, { fill: 'transparent', stroke: 'none', data: { kind: 'title' } }));
+  if(interactive)head.push(rectS(margin,headerTop-4,totalW-margin*2,titleLH*titleLines.length+4,{fill:'transparent',stroke:'none',data:{kind:'title'}}));
 
   // 遷移矢印（同じ先へ向かう複数の矢印は合流、同じ元から出る複数の矢印は分岐）
   const arrows = [];
@@ -1580,13 +1636,13 @@ function buildSvgLayout(mode, options = {}){
   const used=options.legendUsed||ctx.legendUsed;
   const legend=[];
   if(state.meta.settings.showLegend && options.lastPage!==false && used.size){
-    let lx=margin+12, ly=bottom+14, cy=ly+17;
+    let lx=margin+12, ly=bottom+14, cy=ly+17;const legendLH=Math.ceil(18*LY.scale),legendRow=Math.ceil(24*LY.scale);
     const parts=[];
     const item=(key,draw,label)=>{
       if(!used.has(key))return;
-      const w=key==='renamed'?56:32, width=w+12+textW(label,11)+16;
-      if(lx+width>totalW-margin-12){lx=margin+12;cy+=24;}
-      draw(lx,cy);parts.push(txt(lx+w+6,cy-9,18,label,{fs:11,fill:COL.muted}));lx+=width;
+      const w=key==='renamed'?56:32, width=w+12+textW(label,LY.nfs)+16;
+      if(lx+width>totalW-margin-12){lx=margin+12;cy+=legendRow;}
+      draw(lx,cy);parts.push(txt(lx+w+6,cy-legendLH/2,legendLH,label,{fs:LY.nfs,fill:COL.muted}));lx+=width;
     };
     const line=(col,dash=false,team=false)=>(x,y)=>{
       parts.push(`<path d="M${x},${y} H${x+23}${team?' M'+x+','+(y-7)+' h5 v14 h-5':''}" fill="none" stroke="${col}" stroke-width="2"${dash?' stroke-dasharray="6 4"':''}/>`);
@@ -1594,7 +1650,7 @@ function buildSvgLayout(mode, options = {}){
     };
     const mark=(label,col)=>(x,y)=>parts.push(badge(x,y-7,label,col));
     const junction=split=>(x,y)=>parts.push(`<path d="M${x},${y} H${x+16} M${x+16},${y} L${x+32},${y-7} M${x+16},${y} L${x+32},${y+7}" transform="${split?'':'translate('+(2*x+32)+' 0) scale(-1 1)'}" fill="none" stroke="${COL.gray}" stroke-width="2"/><circle cx="${x+16}" cy="${y}" r="3" fill="${COL.gray}"/>`);
-    parts.push(txt(lx,cy-9,18,'凡例',{fs:11,bold:true}));lx+=40;
+    parts.push(txt(lx,cy-legendLH/2,legendLH,'凡例',{fs:LY.nfs,bold:true}));lx+=Math.max(40,textW('凡例',LY.nfs,true)+12);
     item('inner',line(COL.red),'実線：部内異動');
     item('outer',line(COL.blue,true),'破線：他部移管');
     item('team-inner',line(COL.red,false,true),'括弧：部内の係移管');
@@ -1607,26 +1663,26 @@ function buildSvgLayout(mode, options = {}){
     item('partial',mark('一部','#6B6B6B'),'一部移管');
     item('reference',(x,y)=>parts.push(txt(x,y-9,18,'#1',{fs:11,fill:COL.gray})),'ページをまたぐ移管（同じ番号）');
     item('note',(x,y)=>parts.push(rectS(x,y-8,24,16,{fill:NOTE_COLORS.yellow.fill,stroke:NOTE_COLORS.yellow.stroke,sw:1})),'付箋（メモ）');
-    const h=cy-ly+17;
+    const h=cy-ly+Math.max(17,legendLH-1);
     legend.push('<g class="diagram-legend">',rectS(margin,ly,totalW-margin*2,h,{fill:'#FFFFFF',stroke:COL.gray}),...parts,'</g>');
     bottom=ly+h;
   }
   if(scope){
     const dept=I.get(scope.focusId)?.node;
     const title='部別出力：'+sideName(scope.side)+' '+(dept?.name||'（名称未入力）')+(scope.supplement?'（補足）':'');
-    const labels=wrap(title,11,totalW-margin*2,false);
-    labels.forEach((line,i)=>legend.push(txt(margin,bottom+8+i*18,18,line,{fs:11})));
-    bottom+=labels.length*18+10;
+    const labels=wrap(title,LY.nfs,totalW-margin*2,false);
+    labels.forEach((line,i)=>legend.push(txt(margin,bottom+8+i*Math.ceil(18*LY.scale),Math.ceil(18*LY.scale),line,{fs:LY.nfs})));
+    bottom+=labels.length*Math.ceil(18*LY.scale)+10;
   }
   if(state.meta.settings.showCounts && options.lastPage!==false){
     const counts=transitionCounts(scope?.focusId);
-    legend.push(txt(margin,bottom+8,18,(scope?'変更件数（基準部・CSV行単位）：':'変更件数（全体・CSV行単位）：')+Object.entries(counts).map(([k,v])=>k+' '+v+'件').join(' ／ '),{fs:11}));
-    bottom+=28;
+    const lines=wrap((scope?'変更件数（基準部・CSV行単位）：':'変更件数（全体・CSV行単位）：')+Object.entries(counts).map(([k,v])=>k+' '+v+'件').join(' ／ '),LY.nfs,totalW-margin*2-12,false),lh=Math.ceil(18*LY.scale);
+    lines.forEach((v,i)=>legend.push(txt(margin,bottom+8+i*lh,lh,v,{fs:LY.nfs})));bottom+=lines.length*lh+10;
   }
   const omitC = state.current.length - vis.current.length, omitR = state.revised.length - vis.revised.length;
   if ((omitC || omitR) && options.lastPage !== false){
     const parts = []; if (omitC) parts.push(`現行 ${omitC}${lvName(0)}`); if (omitR) parts.push(`改正後 ${omitR}${lvName(0)}`);
-    legend.push(txt(margin, bottom + 6, 18, `※ 表示を絞り込んでいます（${parts.join('・')}を省略）`, { fs: 11, fill: COL.muted }));
+    legend.push(txt(margin, bottom + 6, 18, `※ 表示を絞り込んでいます（${parts.join('・')}を省略）`, { fs: LY.nfs, fill: COL.muted }));
     bottom += 24;
   }
 const contentH=Math.ceil(bottom+(options.print?20:LY.margin));
@@ -1664,6 +1720,7 @@ function badge(x, y, label, col){
 }
 
 function layoutSide(side, X, dir, ctx){
+  const LY=ctx.dimensions;
   const W = ctx.colW, M = new Map(), editing = ctx.editing, interactive = ctx.interactive;
   const sel = (kind, id) => editing && ui.selected && ui.selected.kind === kind && ui.selected.id === id;
   const isSrc = (type, id) => {
@@ -1689,13 +1746,13 @@ function layoutSide(side, X, dir, ctx){
     return { name, prev, note, boxH, noteH, ownH: boxH + noteH };
   };
   const measureTasks = team => {
-    const iw = W[3] - LY.padX * 2 - 13;
+    const iw = W[3] - LY.padX * 2 - LY.bullet;
     const shown=state.meta.settings.omitUnchangedTasks?team.tasks.filter(k=>!ctx.unchanged.has(k.id)||k.id===(ctx.reveal?.parentTask||ctx.reveal?.task)?.id):team.tasks;
     const omitted=team.tasks.length-shown.length;
-    const rows = shown.flatMap(k=>[{k,indent:0},...(ctx.showDetail({parentTask:k})?detailsOf(k).map(v=>({k:v,indent:16})):[])]).map(({k,indent}) => {
+    const rows = shown.flatMap(k=>[{k,indent:0},...(ctx.showDetail({parentTask:k})?detailsOf(k).map(v=>({k:v,indent:LY.indent})):[])]).map(({k,indent}) => {
       const partial=!ctx.showDetail({parentTask:k})&&ctx.partial.has(k.id);
-      const lines = wrap(k.text || '（未入力）', LY.tfs, iw - indent - (k.status === 'new' ? 34 : 0) - (partial?32:0), true);
-      const bodyH = Math.max(20,lines.length * LY.tlh + LY.rowPad * 2);
+      const lines = wrap(k.text || '（未入力）', LY.tfs, iw - indent - (k.status === 'new' ? 34 : 0) - (partial?32:0), true, k.status === 'new' || partial);
+      const bodyH = Math.max(LY.tlh,lines.length * LY.tlh + LY.rowPad * 2);
       const refRows = ctx.printRefRows?.get(k.id) || 1;
       return { k, lines, bodyH, indent, partial, h: bodyH + (refRows - 1) * PRINT_REF_LINE_H };
     });
@@ -1770,7 +1827,7 @@ function layoutSide(side, X, dir, ctx){
         if (inMulti(k.id)) ctx.overlay.push(rectS(x + 1, y, w - 2, r.h, { fill: 'rgba(47,111,235,.10)', stroke: COL.sel, sw: 1.5, rx: 2 }));
         if (sel('task', k.id) || isSrc('task', k.id)) ctx.overlay.push(rectS(x + 1, y - 1, w - 2, r.h + 2, { fill: 'none', stroke: isSrc('task', k.id) ? COL.orange : COL.sel, sw: 2.2, dash: isSrc('task', k.id) ? '5 3' : null, rx: 2 }));
       }
-      const tx = x + LY.padX + 13 + r.indent;
+      const tx = x + LY.padX + LY.bullet + r.indent;
       ctx.shapes.push(txt(x + LY.padX + r.indent, y + LY.rowPad, LY.tlh, '・', { fs: LY.tfs, fill, bold }));
       r.lines.forEach((ln, i) => {
         const ly = y + LY.rowPad + i * LY.tlh;
@@ -1785,7 +1842,7 @@ function layoutSide(side, X, dir, ctx){
       wrapRelation(ctx.shapes,start,interactive,'row',k.id);
       y += r.h;
     });
-    if(tm.omitted){const start=ctx.shapes.length;ctx.shapes.push(txt(x+LY.padX,y,20,`ほか${tm.omitted}件`,{fs:11,fill:'#6B6B6B'}));wrapRelation(ctx.shapes,start,interactive,'box',team.id);y+=20;}
+    if(tm.omitted){const start=ctx.shapes.length;ctx.shapes.push(txt(x+LY.padX,y,20,`ほか${tm.omitted}件`,{fs:LY.nfs,fill:'#6B6B6B'}));wrapRelation(ctx.shapes,start,interactive,'box',team.id);y+=20;}
     // 編集モード：箱内の下余白から箱間へ重ねる。中央の矢印や業務行には重ねない。
     if (editing){
       const src = ui.linkMode && ui.linkSource;
@@ -1882,7 +1939,7 @@ function layoutSide(side, X, dir, ctx){
       const msg=filtered?'（表示対象外）':continuation?'（別の帯・ページに対応組織）':side==='current'?'（新設のため現行なし）':'（廃止）';
       // 対応なしの帯をまたぐ既存の縦幹を、空欄の白い背景で隠さない。
       ctx.emptyBandBackgrounds.push(rectS(xs,top,wAll,36,{fill:'#FFFFFF',stroke:'#8C8C8C',sw:1,dash:'3 3'}));
-      ctx.shapes.push(txt(xs+wAll/2,top,36,msg,{fs:13,fill:'#6B6B6B',anchor:'middle'}));
+      ctx.shapes.push(txt(xs+wAll/2,top,36,msg,{fs:LY.fs,fill:'#6B6B6B',anchor:'middle'}));
       return;
     }
     for(const {u,y} of units){
@@ -1898,11 +1955,11 @@ function layoutSide(side, X, dir, ctx){
         const x=dir>0?X[u.lv]:X[3], w=dir>0?X[3]+W[3]-x:X[u.lv]+W[u.lv]-x;
         const label=unitSummary(u), at=label.lastIndexOf('　変更なし');
         const suffix=label.slice(at);let name=label.slice(0,at);
-        if(textW(label,13,false)>w-16){
-          while(name&&textW(name+'…'+suffix,13,false)>w-16)name=name.slice(0,-1);
+        if(textW(label,LY.fs,false)>w-16){
+          while(name&&textW(name+'…'+suffix,LY.fs,false)>w-16)name=name.slice(0,-1);
           name+='…';
         }
-        ctx.shapes.push(rectS(x,y,w,36,{fill:'#FFFFFF',stroke:'#8C8C8C',sw:1,dash:'3 3',tip:label,data:(editing||ctx.search)?{kind:'node',id:u.n.id}:null}),txt(x+8,y,36,name+suffix,{fs:13,fill:'#6B6B6B'}));
+        ctx.shapes.push(rectS(x,y,w,36,{fill:'#FFFFFF',stroke:'#8C8C8C',sw:1,dash:'3 3',tip:label,data:(editing||ctx.search)?{kind:'node',id:u.n.id}:null}),txt(x+8,y,36,name+suffix,{fs:LY.fs,fill:'#6B6B6B'}));
         ctx.searchMark(u.n.id,x,y,w,36);
         ctx.noteAnchors[u.n.id]={x:dir>0?x:x+w,y:y+18,col:u.lv};
         if(parent)parent.children.push(y+18);
@@ -2371,6 +2428,7 @@ function panelHome(){
       '・複数の業務 → 改正後の1つの業務：統合（すべてがその業務につながる）', h('br'),
       '色は自動で部内は赤、他部は青です。部内は実線、他部は破線で、手動の色変更でも線種は変わりません。［表示］で変更件数（全体のCSV行単位）と凡例を切り替えられます。', h('br'),
       '［表示］の「矢印の形」で曲線（既定）／折れ線／直線を切り替えられます。折れ線は縦区間を4px以上離し、必要な場合だけ中央の幅を自動で広げます。印刷では文字サイズを保つため拡張を制限し、収まらない場合は表示する部を絞るか矢印の形を変えてください。'),
+    guideSec('dimensions','図の文字サイズ・列幅','［表示］→［図の文字サイズ・列幅…］で小・中・大と部・課・係・業務の左右共通幅を調整できます。自動幅は非表示も含む全業務・詳細名から236～480pxで計算します。適用で図と出力に反映し、保存・Undo/Redoに対応します。印刷は印刷専用列幅の比率で調整して用紙に収めるため、幅を広げると文字が小さく印刷される場合があります。操作画面の文字サイズ・ズームとは別です。'),
     guideSec('alignment', '左右の行揃え・印刷',
       '［表示］の「揃える単位」で部・課・係を切り替えます。分割・統合・移管は帯の対応の手がかりになります。組織の直接対応を優先し、既存の親に対応がある新設課・係は別の親からの業務移管だけで所属を越えて配置しないようにします。', h('br'),
       '「変化のない帯をたたむ」「変化のない業務を省く」で図を短くできます。隠れた業務を編集する場合は設定をオフにしてください。', h('br'),
@@ -3346,7 +3404,7 @@ function positionInlineName(){
   const height=Math.min(w.height,Math.max(25,r.height)),top=Math.max(w.top,Math.min(r.top,w.bottom-height));
   input.style.left=(left-stage.left)+'px';input.style.top=(top-stage.top)+'px';
   input.style.width=Math.max(1,right-left)+'px';input.style.height=height+'px';
-  input.style.fontSize=Math.max(12,(inlineName.kind==='task'?LY.tfs:LY.fs)*ui.zoom)+'px';
+  const metrics=DIAGRAM_SIZES[state.meta.settings.diagramSize]||DIAGRAM_SIZES.medium;input.style.fontSize=Math.max(12,(inlineName.kind==='task'?metrics.tfs:metrics.fs)*ui.zoom)+'px';
   // フォーカスを失わずに、画面外にある入力欄だけを不可視にする。
   const outside=r.bottom<=w.top||r.top>=w.bottom||r.right<=w.left||r.left>=w.right;
   input.style.opacity=outside?'0':'1';input.style.pointerEvents=outside?'none':'auto';
@@ -3957,6 +4015,51 @@ function updateDeptZipInfo(){
   $('#deptZipInfo').textContent=plan.length?plan.length+'枚のPNG（補足 '+supplemental+'枚）／'+(ui.slideExport?'16:9':'図の比率')+(plan.length>MAX_ZIP_FILES?'：上限200枚を超えています':''):'出力対象の部がありません';
   $('#deptZipRun').disabled=!plan.length||plan.length>MAX_ZIP_FILES||!!ui.zipBusy;
 }
+function diagramDraftWidth(i){
+  const v=$('#diagramWidth'+i).value,n=Number(v);
+  if(String(v).trim()!==''&&Number.isInteger(n)&&n>=COL_MIN[i]&&n<=COL_MAX[i])return n;
+}
+function diagramSizeDraft(){
+  const widths=diagramWidths(state.meta.settings.diagramWidths).map((saved,i)=>diagramDraftWidth(i)??saved);
+  return {diagramSize:$('#diagramFont').value,diagramWidths:widths,autoTaskWidth:$('#diagramAuto').checked};
+}
+function syncDiagramSize(){
+  const draft=diagramSizeDraft(),m=diagramMetrics({...state,meta:{...state.meta,settings:{...state.meta.settings,...draft}}});
+  $('#diagramWidth3').disabled=draft.autoTaskWidth;
+  if(draft.autoTaskWidth&&diagramDraftWidth(3)===undefined)$('#diagramWidth3').value=draft.diagramWidths[3];
+  const valid=[0,1,2,3].every(i=>(i===3&&draft.autoTaskWidth)||diagramDraftWidth(i)!==undefined);
+  $('#diagramSizeApply').disabled=!valid;
+  $('#diagramAutoInfo').textContent=!valid?'列幅は各欄の範囲内の整数で入力してください。':draft.autoTaskWidth?'現在の自動幅：'+m.colW[3]+'px'+(m.colW[3]===COL_MAX[3]?'（上限。長い名前は折り返します）':''):'業務欄：'+m.colW[3]+'px（手動）';
+}
+function setDiagramDraft(st){
+  $('#diagramFont').value=st.diagramSize||'medium';$('#diagramAuto').checked=!!st.autoTaskWidth;
+  diagramWidths(st.diagramWidths).forEach((w,i)=>{$('#diagramWidth'+i).value=w;});
+  syncDiagramSize();
+}
+function openDiagramSize(){
+  closeMenus();closeCtx();resetPan();
+  const box=$('#diagramWidthFields');box.textContent='';
+  for(let i=0;i<4;i++){
+    const id='diagramWidth'+i;
+    box.append(h('label',{for:id},lvName(i)+'欄（'+COL_MIN[i]+'～'+COL_MAX[i]+'px）'),h('input',{id,type:'number',min:COL_MIN[i],max:COL_MAX[i],step:1,class:'diagram-dimension',oninput:syncDiagramSize}));
+  }
+  setDiagramDraft(state.meta.settings);
+  $('#diagramSizeDlg').classList.add('open');$('#diagramFont').focus();
+}
+function closeDiagramSize(){$('#diagramSizeDlg').classList.remove('open');}
+function applyDiagramDimensions(draft){
+  const st=state.meta.settings;
+  const next={diagramSize:Object.hasOwn(DIAGRAM_SIZES,draft.diagramSize)?draft.diagramSize:'medium',diagramWidths:diagramWidths(draft.diagramWidths),autoTaskWidth:!!draft.autoTaskWidth};
+  if(st.diagramSize===next.diagramSize&&JSON.stringify(st.diagramWidths)===JSON.stringify(next.diagramWidths)&&st.autoTaskWidth===next.autoTaskWidth)return false;
+  Object.assign(st,next);commit();return true;
+}
+$('#btnDiagramSize').onclick=openDiagramSize;
+$('#diagramSizeClose').onclick=closeDiagramSize;
+$('#diagramSizeCancel').onclick=closeDiagramSize;
+$('#diagramSizeReset').onclick=()=>setDiagramDraft({diagramSize:'medium',diagramWidths:LY.colW,autoTaskWidth:false});
+$('#diagramFont').onchange=$('#diagramAuto').onchange=syncDiagramSize;
+$('#diagramSizeApply').onclick=()=>{if($('#diagramSizeApply').disabled)return;applyDiagramDimensions(diagramSizeDraft());closeDiagramSize();};
+$('#diagramSizeDlg').addEventListener('click',e=>{if(e.target.id==='diagramSizeDlg')closeDiagramSize();});
 function openDeptZip(){
   if(ui.zipBusy)return;
   closeMenus();closeCtx();resetPan();updateDeptZipInfo();
@@ -4208,7 +4311,7 @@ function doPrint(){
   let failure='';
   const pages=makePrintPages(reason=>{failure=reason;});
   if(!pages){
-    alert(failure==='elbow'?'印刷用の中央幅では折れ線の間隔を確保できません。表示する部を絞るか、矢印の形を変更してから印刷してください。':'最小の組織単位でも用紙1枚に収まりません。変化のない業務を省く設定をオンにするなど、表示内容を減らすか、付箋を出力に含めない設定にしてください。');
+    alert(failure==='elbow'?'印刷用の中央幅では折れ線の間隔を確保できません。表示する部を絞るか、矢印の形を変更してから印刷してください。':'最小の組織単位でも用紙1枚に収まりません。図の文字サイズ・列幅を調整するか、変化のない業務を省くなど表示内容を減らすか、付箋を出力に含めない設定にしてください。');
     return;
   }
   const pa=$('#printArea');
@@ -4328,6 +4431,7 @@ document.addEventListener('keydown', e => {
   const inField=isTypingTarget(e.target);
   if(panDrag||objectDrag){if(e.key==='Escape'){e.preventDefault();resetPan();}return;}
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's'){ e.preventDefault(); saveJson(); return; }
+  if ($('#diagramSizeDlg').classList.contains('open')){if(e.key==='Escape')closeDiagramSize();return;}
   if ($('#deptZipDlg').classList.contains('open')){if(e.key==='Escape')closeDeptZip();return;}
   if ($('#importDlg').classList.contains('open')){ if (e.key === 'Escape') closeImport(); return; }
   if (e.key === 'Escape'){
