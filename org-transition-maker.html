@@ -197,6 +197,14 @@
   .dlg .result{margin:8px 0 4px;padding:8px 10px;border-radius:8px;background:#F2F4F7;font-weight:600}
   .dlg .result.ok{background:#ECFDF3;color:#067647}
   .dlg .result.ng{background:#FEF3F2;color:#B42318}
+  #impTree:empty,#impWarnings:empty{display:none}
+  #impTree{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0;max-height: min(40vh,360px);overflow:auto;overflow-wrap:anywhere}
+  .imp-tree-heading{font-weight:700}.imp-tree-hint{color:var(--muted);margin:4px 0 8px}
+  #impTree ul{list-style:none;padding-left:18px;margin:3px 0}#impTree>ul{padding-left:0}
+  #impTree li{margin:3px 0}#impTree summary{cursor:pointer}#impTree details>ul{border-left:1px solid var(--line);margin-left:6px}
+  .imp-tree-label{display:inline-flex;align-items:baseline;gap:6px;flex-wrap:wrap;max-width:95%}.imp-level,.imp-skip{color:var(--muted)}.imp-level{font-size:calc(var(--ui-size) - 1px)}
+  .imp-status{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:calc(var(--ui-size) - 1px);font-weight:600}.imp-unmatched{color:#B42318;border-color:#FECACA}
+  #impWarnings{color:#B42318;max-height:160px;overflow:auto}#impWarnings summary{cursor:pointer;font-weight:600}#impWarnings ul{padding-left:22px;margin:4px 0}
   .dlg .opts{display:flex;gap:16px;margin:8px 0;flex-wrap:wrap}
   .dlg .opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
   .dlg .caution{background:#FFFAEB;border:1px solid #FEDF89;border-radius:8px;padding:8px 10px;color:#7A2E0E;margin:8px 0}
@@ -398,11 +406,13 @@
         <li>「状態」は省略できます。「廃止」と書くと、廃止予定の業務として取り込みます。</li>
       </ul>
       <textarea id="impText" placeholder="ここに貼り付け（例：総務部,総務課,総務係,文書の収受・発送）" spellcheck="false"></textarea>
-      <div class="result" id="impResult">テキストを貼り付けると、読み取り結果がここに表示されます。</div>
       <div class="opts">
         <label><input type="radio" name="impMode" value="replace" checked><span class="impSideName">現行</span>を<b>置き換える</b></label>
         <label><input type="radio" name="impMode" value="append"><span class="impSideName">現行</span>に<b>追加する</b>（同じ名前の部・課・係にまとめる）</label>
       </div>
+      <div class="result" id="impResult" aria-live="polite">テキストを貼り付けると、読み取り結果がここに表示されます。</div>
+      <div id="impWarnings"></div>
+      <div id="impTree" aria-label="取り込み内容の確認" tabindex="0"></div>
       <details class="g" id="impAi">
         <summary>AIで取り込み用テキストを作る（プロンプト）</summary>
         <div class="gbody">
@@ -546,18 +556,18 @@ const rowType = x => x.kind === 'detail' ? 'detail' : 'task';
 const rowParent = x => x.kind === 'detail' ? x.parentTask : x.task;
 const leavesOf = k => detailsOf(k).length ? detailsOf(k) : [k];
 const canMove = k => k.status !== 'abolished' && leavesOf(k).some(v=>v.status!=='abolished');
-function setRowStatus(k,st){
+function setRowStatus(k,st,s=state){
   k.status=st;detailsOf(k).forEach(v=>v.status=st);
   // 詳細を新設・廃止とする場合、明示的な移管と矛盾しないようその詳細の対応を解除する。
   if(st!=='new'&&st!=='abolished')return;
-  const I=buildIndex(),ids=new Set([k,...detailsOf(k)].filter(v=>I.get(v.id)?.kind==='detail').map(v=>v.id));
+  const I=buildIndex(s),ids=new Set([k,...detailsOf(k)].filter(v=>I.get(v.id)?.kind==='detail').map(v=>v.id));
   if(!ids.size)return;
   if(st==='new'){
     for(const id of ids)delete I.get(id).task.originId;
-    state.links=state.links.filter(l=>!ids.has(l.toId));
+    s.links=s.links.filter(l=>!ids.has(l.toId));
   }else{
-    state.links=state.links.filter(l=>!ids.has(l.fromId));
-    walkAllRows('revised',v=>{if(ids.has(v.originId))delete v.originId;});
+    s.links=s.links.filter(l=>!ids.has(l.fromId));
+    walkAllRows('revised',v=>{if(ids.has(v.originId))delete v.originId;},s);
   }
 }
 function cloneTask(k, copied = false){
@@ -654,10 +664,10 @@ function buildIndex(s = state){
   }
   return m;
 }
-function walkTasks(side, fn){ state[side].forEach(d => d.children.forEach(s => s.children.forEach(t => t.tasks.forEach(k => fn(k, t, s, d))))); }
+function walkTasks(side, fn, s=state){ s[side].forEach(d => d.children.forEach(s => s.children.forEach(t => t.tasks.forEach(k => fn(k, t, s, d))))); }
 // チェック・CSVの単位は末端。親業務も必要な処理では全行を明示して使う。
-function walkRows(side,fn){ walkTasks(side,(k,t,s,d)=>leavesOf(k).forEach(v=>fn(v,t,s,d,k))); }
-function walkAllRows(side,fn){ walkTasks(side,(k,t,s,d)=>[k,...detailsOf(k)].forEach(v=>fn(v,t,s,d,k))); }
+function walkRows(side,fn,s=state){ walkTasks(side,(k,t,s,d)=>leavesOf(k).forEach(v=>fn(v,t,s,d,k)),s); }
+function walkAllRows(side,fn,s=state){ walkTasks(side,(k,t,s,d)=>[k,...detailsOf(k)].forEach(v=>fn(v,t,s,d,k)),s); }
 function pathOf(info){
   const nm = n => (n.skip ? '' : n.name);
   return [info.dept && nm(info.dept), info.section && nm(info.section), info.team && nm(info.team), info.parentTask && info.parentTask.text].filter(Boolean).join(' / ');
@@ -759,9 +769,9 @@ function inheritedDetail(x,other,I){
   const same=matches.filter(v=>normText(v.text)===normText(x.task.text)&&v.status!==(other.side==='current'?'abolished':'new'));
   return same.length===1?I.get(same[0].id):null;
 }
-function rowLinkIndex(){
+function rowLinkIndex(s=state){
   const out=new Map(),incoming=new Map();
-  for(const l of state.links){
+  for(const l of s.links){
     if(!out.has(l.fromId))out.set(l.fromId,[]);
     if(!incoming.has(l.toId))incoming.set(l.toId,[]);
     out.get(l.fromId).push(l);incoming.get(l.toId).push(l);
@@ -2369,6 +2379,7 @@ function panelHome(){
       '・引き継ぎ漏れ：現行の業務で、改正後への行き先（コピー・リンク）がなく「廃止」でもないもの', h('br'),
       '・出所不明：改正後の業務で、移行元がなく「新設」でもないもの'),
     guideSec('import', 'テキスト取り込み・AIの活用',
+      '取り込み前のツリーで部・課・係・業務・詳細を確認できます。空欄の課・係は「なし」と表示し、警告は行番号付きで一覧表示します。改正後の業務・詳細は継続・移動・未対応・新設の予測を示します。取り込み先や追加／置換を変えると再計算され、確定までは保存内容を変えません。', h('br'),
       '［ファイル］→［テキストで取り込む］から、「部,課,係,業務,詳細,状態」形式（詳細なしは空欄）のテキストやExcelの表を一括で取り込めます。', h('br'),
       '改正後側にも取り込むと、同じ業務名は自動で「継続」「移動」としてつながり、残った業務だけを手で処理すれば済みます。名前が少し違う業務は、業務をクリックすると「候補」が表示されます。', h('br'),
       '事務分掌規則などをAIで変換するためのプロンプトも、取り込み画面に入っています。'),
@@ -3580,7 +3591,7 @@ function parseImport(text){
   return {rows,warns};
 }
 const importParentKey=r=>JSON.stringify([r.dept,r.sec,r.team,r.task]);
-function buildFromRows(rows,base){
+function buildFromRows(rows,base,s=state,touched=null){
   const find=(arr,name,lv)=>{
     let n=arr.find(x=>name?(!x.skip&&x.name===name):(lv>0&&x.skip));
     if(!n){n=mkNode(lv,name);if(lv>0&&!name)n.skip=true;arr.push(n);}
@@ -3590,6 +3601,7 @@ function buildFromRows(rows,base){
   const parents=new Map(),withDetails=new Set(rows.filter(r=>r.detail).map(importParentKey));
   rows.forEach(r=>{
     const D=find(base,r.dept,0),S=find(D.children,r.sec,1),T=find(S.children,r.team,2);
+    for(const n of [D,S,T])touched?.add(n.id);
     if(!r.task)return;
     const key=importParentKey(r),st=r.isNew?'new':r.abolished?'abolished':'normal';
     if(withDetails.has(key)){
@@ -3600,17 +3612,19 @@ function buildFromRows(rows,base){
         else{k=mkTask(r.task);T.tasks.push(k);tasks++;}
         parents.set(key,k);
       }
-      if(r.detail)k.details.push(mkDetail(r.detail,st));
+      touched?.add(k.id);
+      if(r.detail){const v=mkDetail(r.detail,st);k.details.push(v);touched?.add(v.id);}
       else k.status=st;
     }else{
-      T.tasks.push(mkTask(r.task,st));tasks++;
+      const k=mkTask(r.task,st);T.tasks.push(k);touched?.add(k.id);tasks++;
     }
   });
   // 親の廃止・新設は全行の読み込み後に反映し、CSVの行順に依存させない。
   // 通常の親では詳細ごとの状態を維持する。追加取り込み時は既存の対応も画面編集と同様に解除する。
   for(const k of parents.values()){
     if(k.status!=='new'&&k.status!=='abolished')continue;
-    if(base===state.current||base===state.revised)setRowStatus(k,k.status);
+    detailsOf(k).forEach(v=>touched?.add(v.id));
+    if(s&&(base===s.current||base===s.revised))setRowStatus(k,k.status,s);
     else detailsOf(k).forEach(v=>v.status=k.status);
   }
   return tasks;
@@ -3628,12 +3642,14 @@ function summarize(rows){
   return lvName(0)+' '+d.size+'・'+lvName(1)+' '+sc.size+'・'+lvName(2)+' '+t.size+'・業務 '+n+'件'+(details?'・詳細 '+details+'件':'');
 }
 function impSide(){ return document.querySelector('input[name=impSide]:checked').value; }
+function impMode(){ return document.querySelector('input[name=impMode]:checked').value; }
 function syncImpSide(){
   const sd = impSide();
   document.querySelectorAll('.impSideName').forEach(e => e.textContent = sideName(sd));
   $('#impRevNote').style.display = sd === 'revised' ? 'block' : 'none';
 }
-document.querySelectorAll('input[name=impSide]').forEach(r => r.addEventListener('change', syncImpSide));
+document.querySelectorAll('input[name=impSide]').forEach(r => r.addEventListener('change',()=>{syncImpSide();updateImportPreview();}));
+document.querySelectorAll('input[name=impMode]').forEach(r=>r.addEventListener('change',updateImportPreview));
 function openImport(showAi, side){
   if (side) document.querySelector(`input[name=impSide][value=${side}]`).checked = true;
   syncImpSide();
@@ -3644,91 +3660,128 @@ function openImport(showAi, side){
   updateImportPreview();
   setTimeout(() => (showAi ? $('#impCopyPrompt') : $('#impText')).focus(), 50);
 }
-function closeImport(){ $('#importDlg').classList.remove('open'); }
+function closeImport(){ $('#importDlg').classList.remove('open'); $('#impTree').textContent=''; $('#impWarnings').textContent=''; }
+// 入力した組織・業務・詳細だけを確認する。追加時は親の状態変更で影響する既存詳細も表示する。
+function importPlan(rows,side,mode,source=state){
+  const next=JSON.parse(JSON.stringify(source)),touched=new Set();
+  const input=rows.map(r=>({...r,isNew:side==='current'?false:r.isNew,abolished:side==='revised'?false:r.abolished}));
+  if(mode==='replace'){
+    next[side]=[];next.links=[];
+    if(side==='current')next.revised.forEach(d=>{(function strip(x,lv){delete x.originId;if(lv<2)x.children.forEach(c=>strip(c,lv+1));else x.tasks.forEach(k=>[k,...detailsOf(k)].forEach(v=>delete v.originId));})(d,0);});
+  }
+  const count=buildFromRows(input,next[side],next,touched);
+  const match=side==='revised'?autoMatchRevised(next):{cont:0,moved:0};
+  pruneNotes(next);
+  return {next,touched,count,match,side};
+}
+function importTree(plan){
+  const {next,touched,side}=plan,I=buildIndex(next),links=rowLinkIndex(next);
+  const forecast=k=>{
+    if(side==='current')return k.status==='abolished'?'廃止':'';
+    if(k.status==='new')return '新設';
+    const x=I.get(k.id);
+    if(rowLinks(x,I,links).length)return '移動';
+    const a=I.get(k.originId);
+    return isRow(a)&&a.side==='current'&&a.task.status!=='abolished'&&!detailsOf(a.task).length?'継続':'未対応';
+  };
+  const row=k=>{
+    const details=detailsOf(k).filter(v=>touched.has(v.id)).map(v=>({id:v.id,name:v.text,kind:'detail',status:forecast(v),children:[]}));
+    const status=detailsOf(k).length?([...new Set(detailsOf(k).map(forecast).filter(Boolean))].join('・')):forecast(k);
+    return {id:k.id,name:k.text,kind:'task',status,children:details};
+  };
+  const org=(n,lv)=>({id:n.id,name:n.skip?'（'+lvName(lv)+'なし）':n.name,kind:'org',level:lv,skip:n.skip,children:lv<2?n.children.filter(v=>touched.has(v.id)).map(v=>org(v,lv+1)):n.tasks.filter(v=>touched.has(v.id)).map(row)});
+  return next[side].filter(v=>touched.has(v.id)).map(v=>org(v,0));
+}
+function renderImportTree(tree){
+  const list=nodes=>h('ul',{},nodes.map(n=>{
+    const status=n.status?h('span',{class:'imp-status'+(n.status.includes('未対応')?' imp-unmatched':'')},n.status):null;
+    const name=h('span',{class:n.skip?'imp-skip':''},n.name||'（未入力）');
+    const label=h('span',{class:'imp-tree-label'},n.kind==='org'?h('span',{class:'imp-level'},lvName(n.level)):n.kind==='detail'?h('span',{class:'imp-level'},'詳細'):null,name,status);
+    return h('li',{},n.children.length?h('details',{open:true},h('summary',{},label),list(n.children)):label);
+  }));
+  return list(tree);
+}
 function updateImportPreview(){
-  const txt = $('#impText').value, r = $('#impResult');
-  if (!txt.trim()){ r.className = 'result'; r.textContent = 'テキストを貼り付けると、読み取り結果がここに表示されます。'; $('#impRun').disabled = true; return; }
-  const { rows, warns } = parseImport(txt);
-  if (!rows.length){ r.className = 'result ng'; r.textContent = '読み取れる行がありません。「部,課,係,業務,詳細,状態」の順になっているか確認してください。'; $('#impRun').disabled = true; return; }
-  r.className = 'result ' + (warns.length ? 'ng' : 'ok');
-  r.textContent = `読み取り結果：${summarize(rows)}` + (warns.length ? `　／　⚠ ${warns.slice(0, 3).join('、')}${warns.length > 3 ? ` ほか${warns.length - 3}件` : ''}（この行は取り込みません）` : '');
-  $('#impRun').disabled = false;
+  const txt=$('#impText').value,r=$('#impResult'),tree=$('#impTree'),warnings=$('#impWarnings');
+  tree.textContent='';warnings.textContent='';$('#impRun').disabled=true;
+  if(!txt.trim()){r.className='result';r.textContent='テキストを貼り付けると、読み取り結果がここに表示されます。';return;}
+  const {rows,warns}=parseImport(txt);
+  if(warns.length)warnings.append(h('details',{open:true},h('summary',{},'読み取れなかった行：'+warns.length+'件（取り込み対象外）'),h('ul',{},warns.map(w=>h('li',{},w)))));
+  if(!rows.length){r.className='result ng';r.textContent='読み取れる行がありません。「部,課,係,業務,詳細,状態」の順になっているか確認してください。';return;}
+  const side=impSide(),mode=impMode(),plan=importPlan(rows,side,mode);
+  r.className='result '+(warns.length?'ng':'ok');
+  r.textContent='読み取り結果：'+summarize(rows)+(warns.length?' ／ 警告 '+warns.length+'件':'');
+  tree.append(h('div',{class:'imp-tree-heading'},'取り込み内容の確認：'+sideName(side)+(mode==='append'?'に追加':'を置き換え')),
+    h('p',{class:'imp-tree-hint'},side==='revised'?'業務・詳細の対応予測です。新設は指定した状態、未対応は取り込み後に確認が必要です。追加時は既存データとの対応も考慮します。':'入力された階層と業務・詳細を確認してください。'),
+    renderImportTree(importTree(plan)));
+  $('#impRun').disabled=false;
 }
 /* 業務名の正規化（自動対応づけ・候補表示に使用） */
 function normText(t){
   return String(t || '').replace(/に関すること|に関する事務|に係る事務|の事務|事務$/g, '').replace(/[\s　・、，,。．.（）()「」『』\-－ー]/g, '').toLowerCase();
 }
 /* 改正後の組織・業務を、現行と名前で自動対応づけ */
-function autoMatchRevised(){
+function autoMatchRevised(s=state){
   const nm = n => n ? (n.skip ? '' : n.name) : '';
   // 組織：同名があれば originId、なければ新設
   const curByLv = [new Map(), new Map(), new Map()];
-  state.current.forEach(d => { curByLv[0].set(d.name, d); d.children.forEach(sc => { if (!sc.skip) curByLv[1].set(sc.name, sc); sc.children.forEach(t => { if (!t.skip) curByLv[2].set(t.name, t); }); }); });
+  s.current.forEach(d => { curByLv[0].set(d.name, d); d.children.forEach(sc => { if (!sc.skip) curByLv[1].set(sc.name, sc); sc.children.forEach(t => { if (!t.skip) curByLv[2].set(t.name, t); }); }); });
   const markOrg = (n, lv) => {
     if (!n.originId && n.status === 'normal' && !n.skip){ const c = curByLv[lv].get(n.name); if (c) n.originId = c.id; else n.status = 'new'; }
     if (lv < 2) n.children.forEach(c => markOrg(c, lv + 1));
   };
-  state.revised.forEach(d => markOrg(d, 0));
+  s.revised.forEach(d => markOrg(d, 0));
   // 親業務は同じ場所・同じ名前が一意のときだけコピー元を補う。
-  const I=buildIndex(),linkIndex=rowLinkIndex(),samePlace=(a,b)=>['dept','section','team'].every(p=>nm(a[p])===nm(b[p]));
+  const I=buildIndex(s),linkIndex=rowLinkIndex(s),samePlace=(a,b)=>['dept','section','team'].every(p=>nm(a[p])===nm(b[p]));
   const currentParents=[...I.values()].filter(x=>x.kind==='task'&&x.side==='current'&&detailsOf(x.task).length);
   for(const x of I.values()){
     if(x.kind!=='task'||x.side!=='revised'||x.task.originId||!detailsOf(x.task).length)continue;
     const matches=currentParents.filter(a=>samePlace(a,x)&&normText(a.task.text)===normText(x.task.text));
     if(matches.length===1)x.task.originId=matches[0].task.id;
   }
-  const cur=[];
-  walkRows('current',(k)=>{if(k.status!=='abolished')cur.push(I.get(k.id));});
-  const used=new Set(),linked=new Set(state.links.map(l=>l.toId));
-  walkRows('revised',k=>{if(k.originId)used.add(k.originId);});
-  state.links.forEach(l=>used.add(l.fromId));
+  // 同名候補を索引化し、500行程度の取り込みでも毎回全行を走査しない。
+  const cur=new Map(),key=(kind,text)=>kind+'|'+normText(text);
+  walkRows('current',k=>{if(k.status==='abolished')return;const a=I.get(k.id),id=key(a.kind,k.text);if(!cur.has(id))cur.set(id,[]);cur.get(id).push(a);},s);
+  const used=new Set(),linked=new Set(s.links.map(l=>l.toId));
+  walkRows('revised',k=>{if(k.originId)used.add(k.originId);},s);
+  s.links.forEach(l=>used.add(l.fromId));
   let cont=0,moved=0;
   walkRows('revised',k=>{
     const x=I.get(k.id);
     if(k.originId||k.status==='new'||linked.has(k.id)||rowLinks(x,I,linkIndex).length)return;
     const n=normText(k.text);if(!n)return;
-    const cands=cur.filter(a=>a.kind===x.kind&&normText(a.task.text)===n);
+    const cands=[...(cur.get(key(x.kind,k.text))||[])];
     if(!cands.length)return;
     const score=a=>(nm(a.dept)===nm(x.dept)?4:0)+(nm(a.section)===nm(x.section)?2:0)+(nm(a.team)===nm(x.team)?1:0)+(a.kind==='detail'&&normText(a.parentTask.text)===normText(x.parentTask.text)?8:0)-(used.has(a.task.id)?10:0);
     cands.sort((a,b)=>score(b)-score(a));
     if(x.kind==='detail'&&cands.length>1&&score(cands[0])===score(cands[1]))return;
     const a=cands[0];used.add(a.task.id);
     if(samePlace(a,x)&&(x.kind!=='detail'||normText(a.parentTask.text)===normText(x.parentTask.text))){k.originId=a.task.id;cont++;}
-    else{state.links.push({id:uid('link'),fromType:rowType(a),fromId:a.task.id,toType:rowType(x),toId:k.id,color:''});moved++;}
-  });
+    else{s.links.push({id:uid('link'),fromType:rowType(a),fromId:a.task.id,toType:rowType(x),toId:k.id,color:''});moved++;}
+  },s);
   return { cont, moved };
 }
 function runImport(){
-  const { rows } = parseImport($('#impText').value);
-  if (!rows.length) return;
-  const side = impSide();
-  const mode = document.querySelector('input[name=impMode]:checked').value;
-  if (side === 'current'){
-    if (rows.some(r => r.isNew)) rows.forEach(r => r.isNew = false);
-    if (mode === 'replace'){
-      const hasLinks = state.links.length > 0, hasRev = state.revised.length > 0;
-      if ((state.current.length || hasRev) && !confirm('現行側を取り込んだ内容で置き換えます。' + (hasLinks || hasRev ? '\n改正後側との対応（コピー元・矢印）は外れます。改正後側を作り直す場合は、取り込み後に［改正後へコピー］を実行するか、改正後もテキストで取り込んでください。' : '') + '\n（元に戻す で復元できます）')) return;
-      const fresh = []; const n = buildFromRows(rows, fresh);
-      state.current = fresh; state.links = [];
-      state.revised.forEach(d => { (function strip(x, lv){ delete x.originId; if (lv < 2) x.children.forEach(c => strip(c, lv + 1)); else x.tasks.forEach(k => [k,...detailsOf(k)].forEach(v=>delete v.originId)); })(d, 0); });
-      ui.selected = null; commit(); toast(`現行を置き換えました（業務 ${n}件）`);
-    } else {
-      const n = buildFromRows(rows, state.current);
-      ui.selected = null; commit(); toast(`現行に追加しました（業務 ${n}件）`);
-    }
-  } else {
-    rows.forEach(r => r.abolished = false);
-    if (mode === 'replace'){
-      if (state.revised.length && !confirm('改正後側を取り込んだ内容で置き換えます。\n改正後側の内容と矢印はすべて削除されます。（元に戻す で復元できます）')) return;
-      state.revised = []; state.links = [];
-    }
-    const n = buildFromRows(rows, state.revised);
-    const m = autoMatchRevised();
-    ui.selected = null; commit();
-    const { leaks, orphans } = runChecks();
-    toast(`改正後に業務 ${n}件を取り込みました。継続 ${m.cont}件・移動 ${m.moved}件を自動で対応づけ、未処理は漏れ ${leaks.length}件・出所不明 ${orphans.length}件です`, 7000);
+  const {rows}=parseImport($('#impText').value);
+  if(!rows.length)return;
+  const side=impSide(),mode=impMode();
+  if(mode==='replace'){
+    if(side==='current'){
+      const hasLinks=state.links.length>0,hasRev=state.revised.length>0;
+      if((state.current.length||hasRev)&&!confirm('現行側を取り込んだ内容で置き換えます。'+(hasLinks||hasRev?'\n改正後側との対応（コピー元・矢印）は外れます。改正後側を作り直す場合は、取り込み後に［改正後へコピー］を実行するか、改正後もテキストで取り込んでください。':'')+'\n（元に戻す で復元できます）'))return;
+    }else if(state.revised.length&&!confirm('改正後側を取り込んだ内容で置き換えます。\n改正後側の内容と矢印はすべて削除されます。（元に戻す で復元できます）'))return;
   }
-  closeImport(); $('#impText').value = '';
+  // 予測と同一の計画処理。確定時だけstateに反映して履歴を1件作る。
+  const plan=importPlan(rows,side,mode);
+  state=plan.next;
+  if(mode==='replace'||side==='revised')ui.selected=null;
+  commit();
+  if(side==='current')toast(`現行${mode==='replace'?'を置き換え':'に追加し'}ました（業務 ${plan.count}件）`);
+  else{
+    const {leaks,orphans}=runChecks(),m=plan.match;
+    toast(`改正後に業務 ${plan.count}件を取り込みました。継続 ${m.cont}件・移動 ${m.moved}件を自動で対応づけ、未処理は漏れ ${leaks.length}件・出所不明 ${orphans.length}件です`,7000);
+  }
+  closeImport();$('#impText').value='';
 }
 async function copyText(text){
   try { await navigator.clipboard.writeText(text); return true; }
