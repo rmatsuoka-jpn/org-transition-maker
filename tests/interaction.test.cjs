@@ -648,6 +648,51 @@ function scenarios(){
     assert(shared(find('current','法制契約課'),find('revised','法制課'))&&shared(find('current','法制契約課'),find('revised','契約課'))&&shared(find('current','市民税課'),find('revised','課税課'))&&shared(find('current','資産税課'),find('revised','課税課')),'#48 既存部内の分割・統合を維持');
     assert(shared(find('current','子育て支援課'),find('revised','こども政策課'))&&shared(find('current','子育て支援課'),find('revised','こども相談課'))&&pairs(1).some(([a,b])=>a===find('current','市民生活安全課')&&b===find('revised','市民生活安全課')),'#48 新設部への分割と明示組織移管を維持');
   }
+  // #55: 新設部は継続する複数部の個別業務リンクだけで分断されない。
+  {
+    const data=sampleState(),d=mkNode(0,'架空新設部','new');
+    for(let i=0;i<2;i++){
+      const c=mkNode(1,'架空課'+i,'new');
+      for(let j=0;j<3;j++)c.children.push(mkNode(2,'架空係'+i+j,'new'));
+      d.children.push(c);
+    }
+    data.revised.push(d);setState(data);ui.mode='edit';
+    const ids=d.children.flatMap(c=>c.children.map(t=>t.id));
+    const srcs=[state.current[1].children[0].children[0].tasks[1].id,state.current[0].children[0].children[0].tasks[1].id];
+    const rows=lv=>makeBands(lv,buildIndex(),state).flatMap(b=>bandRows(b));
+    const direct=lv=>rows(lv).filter(r=>r.current&&r.revised&&(r.revised.parents[0]||r.revised.n).id!==d.id).map(r=>[r.current.n.id,r.revised.n.id]);
+    const initial=[0,1,2].map(direct);
+    const contiguous=()=>{
+      for(const lv of [0,1,2])for(const side of ['current','revised']){
+        const order=rows(lv).flatMap(r=>r[side]?[(r[side].parents[0]||r[side].n).id]:[]);
+        const runs=order.filter((id,i)=>!i||id!==order[i-1]);
+        if(new Set(runs).size!==runs.length)return false;
+      }
+      return true;
+    };
+    const position=()=>contiguous()&&[0,1,2].every(lv=>same(direct(lv),initial[lv]))&&
+      same(rows(2).filter(r=>r.revised?.parents[0]?.id===d.id).map(r=>r.revised.n.id),ids);
+    assert(position(),'#55 新設直後の部・課・係のまとまり');
+    performLink({type:'task',id:srcs[0]},'team',ids[0]);
+    assert(position(),'#55 一部からの個別業務移管で部を分断しない');
+    const before=JSON.stringify(state);
+    performLink({type:'task',id:srcs[1]},'team',ids[3]);
+    const link=state.links.find(l=>l.fromId===srcs[1]&&buildIndex().get(l.toId)?.dept.id===d.id);
+    assert(link&&position()&&state.links.some(l=>l.fromType==='team'),'#55 複数部からの業務移管・既存係移管を保持');
+    const after=JSON.stringify(state),hist=JSON.stringify([undoStack,redoStack,lastSnap]),saved=localStorage.getItem(STORE_KEY);
+    const e=buildSvg('edit'),p=buildSvg('preview'),o=buildSvg('export');
+    assert(same(e.anchors,p.anchors)&&same(e.anchors,o.anchors)&&e.interactionLinks.some(l=>l.members.includes(link.id)),'#55 編集・プレビュー・出力・移管端点');
+    const scoped=buildSvg('export',{deptScope:departmentExportPlan('revised','all').find(v=>v.focusId===d.id)}),pages=makePrintPages();
+    assert(ids.every(id=>scoped.anchors.box[id]&&pages?.some(v=>v.anchors.box[id]))&&JSON.stringify(state)===after&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===saved,'#55 部別・印刷で欠落せず保存・履歴を変更しない');
+    undo();assert(JSON.stringify(state)===before&&position(),'#55 紐づけUndo');
+    redo();assert(JSON.stringify(state)===after&&position(),'#55 紐づけRedo');
+    removeLink(link.id);assert(position()&&!state.links.some(l=>l.id===link.id),'#55 リンク解除');
+    // 既存部からの個別業務リンクだけでも、既存部の中に割り込まない。
+    performLink({type:'task',id:srcs[1]},'team',ids[3]);
+    const first=state.links.find(l=>l.fromId===srcs[0]&&buildIndex().get(l.toId)?.dept.id===d.id);
+    removeLink(first.id);
+    assert(position(),'#55 一部からの移管だけに戻しても分断しない');
+  }
   // #11: 取り込み計画をプレビューと確定で共用し、保存中の状態を触らない。
   {
     const head='部,課,係,業務,詳細,状態\n';
