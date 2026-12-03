@@ -479,7 +479,10 @@
 
 const APP_VERSION = '0.1.0'; // リリースのたびに更新する（docs/RELEASE.md）
 const SCHEMA_VERSION = 5;
-const NOTE_COLORS = Object.freeze({yellow:{label:'黄',fill:'#FFF3B0',stroke:'#E8CF5A',text:'#4A3F00'},blue:{label:'青',fill:'#E3F0FF',stroke:'#9CC3F0',text:'#0B3A6B'},pink:{label:'ピンク',fill:'#FDE4EC',stroke:'#F0A8BF',text:'#6B1534'}});
+const NOTE_COLORS = Object.freeze({yellow:{label:'黄',fill:'#FFF3B0',stroke:'#E8CF5A',leader:'#80630C',text:'#4A3F00'},blue:{label:'青',fill:'#E3F0FF',stroke:'#9CC3F0',leader:'#426489',text:'#0B3A6B'},pink:{label:'ピンク',fill:'#FDE4EC',stroke:'#F0A8BF',leader:'#974361',text:'#6B1534'}});
+// #39: 付箋の枠色とは別の接続線色。2px・短い丸点で矢印の破線と区別する。
+const NOTE_LEADER_WIDTH=2,NOTE_LEADER_DASH='1 4';
+function noteLeaderAttrs(color){return 'fill="none" stroke="'+color.leader+'" stroke-width="'+NOTE_LEADER_WIDTH+'" stroke-dasharray="'+NOTE_LEADER_DASH+'" stroke-linecap="round" stroke-linejoin="round"';}
 const FONT = '"BIZ UDPGothic", "BIZ UDPゴシック", "Hiragino Sans", Meiryo, sans-serif';
 const COL = {
   orange:'#E2701F', red:'#E04400', blue:'#005AFF', redText:'#C83C00', blueText:'#0046C8',
@@ -1316,7 +1319,7 @@ function layoutNotes(ctx,I,enabled,options,totalW,margin,bandBounds,baseGap,widt
       const points=route.map(p=>p.join(',')).join(' ');
       const targetId=I.get(n.targetId)?.kind==='detail'&&!ctx.showDetail(I.get(n.targetId))?I.get(n.targetId).parentTask.id:n.targetId;
       const leaderStart=result.leaders.length,boxStart=result.boxes.length;
-      result.leaders.push('<polyline points="'+points+'" fill="none" stroke="'+color.stroke+'" stroke-width="1.2" stroke-dasharray="3 3"/>');
+      result.leaders.push('<polyline class="note-leader" points="'+points+'" '+noteLeaderAttrs(color)+'/>');
       result.boxes.push('<g>',rectS(x,y,noteW,height,{fill:color.fill,stroke:color.stroke,sw:1,data:ctx.interactive?{kind:'note',id:n.id}:null}),...lines.map((line,i)=>txt(x+pad,y+pad+i*lh,lh,line,{fs,fill:color.text})), '</g>');
       wrapRelation(result.leaders,leaderStart,ctx.interactive,'note',targetId);
       wrapRelation(result.boxes,boxStart,ctx.interactive,'note',targetId);
@@ -1498,6 +1501,28 @@ function buildSvg(mode, options = {}){
   }
   return result;
 }
+// #42: 実際の対応行から各側の所属部の連続区間だけを作る。
+// 空欄行には部を割り当てず、分断された部を他部・空欄を越えて塗らない。
+function deptBackgroundRuns(rows,side){
+  const order=new Map(state[side].map((d,i)=>[d.id,i])),out=[];
+  for(const {top,bottom,dept} of rows){
+    if(!dept||bottom<=top)continue;
+    const last=out.at(-1);
+    if(last?.id===dept.id&&last.bottom===top){last.bottom=bottom;continue;}
+    out.push({id:dept.id,top,bottom,fill:(order.get(dept.id)||0)%2?'#FFFFFF':'#F7F7F7'});
+  }
+  return out;
+}
+function drawDeptBackgrounds(runs,x,w){
+  const edges=new Set(),parts=[];
+  for(const r of runs){
+    parts.push(rectS(x,r.top,w,r.bottom-r.top,{fill:r.fill,stroke:'none',cls:'dept-background'}));
+    edges.add(r.top);edges.add(r.bottom);
+  }
+  // 白の部と白の空欄も区切りで判別。中央の矢印領域には描かない。
+  for(const y of edges)parts.push(`<line class="dept-boundary" x1="${x}" y1="${y}" x2="${x+w}" y2="${y}" stroke="#C8C8C8" stroke-width="1"/>`);
+  return parts;
+}
 function buildSvgLayout(mode, options = {}){
   const LY=options.dimensions||diagramMetrics(state,!!options.print);
   const editing = mode === 'edit', interactive = editing || mode === 'preview';
@@ -1533,7 +1558,7 @@ function buildSvgLayout(mode, options = {}){
   ctx.folded=folded;ctx.index=I;
   const bands = options.bands || foldDeptBands(makeBands(state.meta.settings.alignLevel,I,vis),folded);
   const L=layoutSide('current',XL,1,ctx),R=layoutSide('revised',XR,-1,ctx);
-  const backgrounds=[],bandBounds=[];
+  const backgrounds=[],bandBounds=[],deptRows={current:[],revised:[]};
   const headerTop=options.print?12:LY.margin;
   const titleLH=Math.ceil(26*LY.scale),sideH=Math.ceil(24*LY.scale),headerLH=Math.ceil(16*LY.scale);
   const titleLines=wrap(state.meta.title||'（タイトル未入力）',LY.titleFs,totalW-margin*2-24,true);
@@ -1548,18 +1573,24 @@ function buildSvgLayout(mode, options = {}){
     const topPad=options.notePlan?.padding.get(b)||12;
     let offset=0;
     const rowGap=[24,16,8][state.meta.settings.alignLevel]||16;
-    for(const row of rows){
+    for(const [j,row] of rows.entries()){
       if(row.current)placed.current.push({u:row.current,y:y+topPad+offset});
       if(row.revised)placed.revised.push({u:row.revised,y:y+topPad+offset});
-      offset+=Math.max(row.current?L.unitHeight(row.current,collapsed):0,row.revised?R.unitHeight(row.revised,collapsed):0,36)+rowGap;
+      const rowH=Math.max(row.current?L.unitHeight(row.current,collapsed):0,row.revised?R.unitHeight(row.revised,collapsed):0,36);
+      // 同じ行の左右の高さは従来どおり。区切りは行間の中央に置く。
+      const top=j===0?y:y+topPad+offset-rowGap/2,bottom=j===rows.length-1?y+topPad+offset+rowH+12:y+topPad+offset+rowH+rowGap/2;
+      for(const side of ['current','revised']){
+        const u=row[side];deptRows[side].push({top,bottom,dept:u?(u.parents[0]||u.n):null});
+      }
+      offset+=rowH+rowGap;
     }
     const h=Math.max(36,offset-rowGap)+topPad+12;
-    backgrounds.push(rectS(margin,y,totalW-margin*2,h,{fill:i%2?'#FFFFFF':'#F7F7F7',stroke:'none'}));
-    backgrounds.push(`<line x1="${margin}" y1="${y}" x2="${totalW-margin}" y2="${y}" stroke="#E6E6E6" stroke-width="1"/>`);
     L.placeBand(placed.current,y+topPad,collapsed,b.filtered.current,b.continuation,b.foldedOmitted?.current);
     R.placeBand(placed.revised,y+topPad,collapsed,b.filtered.revised,b.continuation,b.foldedOmitted?.revised);
     bandBounds.push({top:y,bottom:y+h,bodyTop:y+topPad,band:b});y+=h;
   });
+  const deptRuns={current:deptBackgroundRuns(deptRows.current,'current'),revised:deptBackgroundRuns(deptRows.revised,'revised')};
+  backgrounds.push(...drawDeptBackgrounds(deptRuns.current,XL[0],leftEnd-XL[0]),...drawDeptBackgrounds(deptRuns.revised,XR[3],totalW-margin-XR[3]));
   const bL=L.finish(y),bR=R.finish(y);
   let bottom=Math.max(bL,bR)+10;
 
@@ -1790,7 +1821,7 @@ function buildSvgLayout(mode, options = {}){
     item('renamed',mark('名称変更',COL.renamed),'名称変更');
     item('partial',mark('一部','#6B6B6B'),'一部移管');
     item('reference',(x,y)=>parts.push(txt(x,y-9,18,'#1',{fs:11,fill:COL.gray})),'ページをまたぐ移管（同じ番号）');
-    item('note',(x,y)=>parts.push(rectS(x,y-8,24,16,{fill:NOTE_COLORS.yellow.fill,stroke:NOTE_COLORS.yellow.stroke,sw:1})),'付箋（メモ）');
+    item('note',(x,y)=>parts.push(`<line x1="${x}" y1="${y}" x2="${x+12}" y2="${y}" ${noteLeaderAttrs(NOTE_COLORS.yellow)}/>`,rectS(x+12,y-8,20,16,{fill:NOTE_COLORS.yellow.fill,stroke:NOTE_COLORS.yellow.stroke,sw:1})),'付箋（メモ）');
     const h=cy-ly+Math.max(17,legendLH-1);
     legend.push('<g class="diagram-legend">',rectS(margin,ly,totalW-margin*2,h,{fill:'#FFFFFF',stroke:COL.gray}),...parts,'</g>');
     bottom=ly+h;
@@ -1823,7 +1854,7 @@ const contentH=Math.ceil(bottom+(options.print?20:LY.margin));
   out.push(`<rect x="${-notes.left}" y="0" width="${svgW}" height="${totalH}" fill="#FFFFFF"/>`);
   out.push(...head, ...backgrounds, ...ctx.emptyBandBackgrounds, ...notes.leaders, ...ctx.lines, ...ctx.shapes, ...arrows, ...ctx.overlay, ...notes.boxes, ...legend);
   out.push('</svg>');
-  return { svg: out.join(''), W: svgW, H: totalH, contentH, bands, bandBounds, anchors:ctx.anchors, legendUsed:ctx.legendUsed,noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,structureWidths,structureRequired:mergeStructureWidths(structureWidths,ctx.structureNeeded),elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:G+lanes.extraWidth, ...(interactive?{interactionLinks:items.map(o=>o.l)}:{}) };
+  return { svg: out.join(''), W: svgW, H: totalH, contentH, bands, bandBounds, deptRuns, anchors:ctx.anchors, legendUsed:ctx.legendUsed,noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,structureWidths,structureRequired:mergeStructureWidths(structureWidths,ctx.structureNeeded),elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:G+lanes.extraWidth, ...(interactive?{interactionLinks:items.map(o=>o.l)}:{}) };
 }
 function rot(cx, cy, dx, dy, a){ const c = Math.cos(a), s = Math.sin(a); return [+(cx + dx * c - dy * s).toFixed(2), +(cy + dx * s + dy * c).toFixed(2)]; }
 function wrapRelation(parts,start,interactive,kind,id){
