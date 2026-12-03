@@ -563,8 +563,8 @@ const safeFile = s => (String(s || '業務遷移図').replace(/[\\/:*?"<>|\r\n]/
 const measCtx = document.createElement('canvas').getContext('2d');
 const wrapCache = new Map();
 function textW(s, fs, bold){ measCtx.font = `${bold ? 'bold ' : ''}${fs}px ${FONT}`; return measCtx.measureText(s).width; }
-function wrap(text, fs, maxW, bold){
-  const key = `${fs}|${maxW}|${bold ? 1 : 0}|${text}`;
+function wrap(text, fs, maxW, bold, keepWithinWidth=false){
+  const key = `${fs}|${maxW}|${bold ? 1 : 0}|${keepWithinWidth ? 1 : 0}|${text}`;
   if (wrapCache.has(key)) return wrapCache.get(key);
   measCtx.font = `${bold ? 'bold ' : ''}${fs}px ${FONT}`;
   const out = [];
@@ -573,8 +573,14 @@ function wrap(text, fs, maxW, bold){
     for (const ch of [...para]){
       const t = line + ch;
       if (line && measCtx.measureText(t).width > maxW){
-        // 行頭禁則（句読点・閉じ括弧を前の行へ）
-        if (/[、。，．）」』】〕・ー!?！？]/.test(ch) && line.length > 1){ out.push(line + ch); line = ''; continue; }
+        // 状態バッジがある行では、句読点の直前の文字も次の行へ移す。
+        if (/[、。，．）」』】〕・ー!?！？]/.test(ch) && line.length > 1){
+          if (!keepWithinWidth){ out.push(t); line = ''; continue; }
+          const chars = [...line], tail = chars.pop() + ch;
+          if (chars.length && measCtx.measureText(tail).width <= maxW){
+            out.push(chars.join('')); line = tail; continue;
+          }
+        }
         out.push(line); line = ch;
       } else line = t;
     }
@@ -1745,7 +1751,7 @@ function layoutSide(side, X, dir, ctx){
     const omitted=team.tasks.length-shown.length;
     const rows = shown.flatMap(k=>[{k,indent:0},...(ctx.showDetail({parentTask:k})?detailsOf(k).map(v=>({k:v,indent:LY.indent})):[])]).map(({k,indent}) => {
       const partial=!ctx.showDetail({parentTask:k})&&ctx.partial.has(k.id);
-      const lines = wrap(k.text || '（未入力）', LY.tfs, iw - indent - (k.status === 'new' ? 34 : 0) - (partial?32:0), true);
+      const lines = wrap(k.text || '（未入力）', LY.tfs, iw - indent - (k.status === 'new' ? 34 : 0) - (partial?32:0), true, k.status === 'new' || partial);
       const bodyH = Math.max(LY.tlh,lines.length * LY.tlh + LY.rowPad * 2);
       const refRows = ctx.printRefRows?.get(k.id) || 1;
       return { k, lines, bodyH, indent, partial, h: bodyH + (refRows - 1) * PRINT_REF_LINE_H };
@@ -4009,17 +4015,19 @@ function updateDeptZipInfo(){
   $('#deptZipInfo').textContent=plan.length?plan.length+'枚のPNG（補足 '+supplemental+'枚）／'+(ui.slideExport?'16:9':'図の比率')+(plan.length>MAX_ZIP_FILES?'：上限200枚を超えています':''):'出力対象の部がありません';
   $('#deptZipRun').disabled=!plan.length||plan.length>MAX_ZIP_FILES||!!ui.zipBusy;
 }
+function diagramDraftWidth(i){
+  const v=$('#diagramWidth'+i).value,n=Number(v);
+  if(String(v).trim()!==''&&Number.isInteger(n)&&n>=COL_MIN[i]&&n<=COL_MAX[i])return n;
+}
 function diagramSizeDraft(){
-  return {diagramSize:$('#diagramFont').value,diagramWidths:diagramWidths([0,1,2,3].map(i=>Number($('#diagramWidth'+i).value))),autoTaskWidth:$('#diagramAuto').checked};
+  const widths=diagramWidths(state.meta.settings.diagramWidths).map((saved,i)=>diagramDraftWidth(i)??saved);
+  return {diagramSize:$('#diagramFont').value,diagramWidths:widths,autoTaskWidth:$('#diagramAuto').checked};
 }
 function syncDiagramSize(){
   const draft=diagramSizeDraft(),m=diagramMetrics({...state,meta:{...state.meta,settings:{...state.meta.settings,...draft}}});
   $('#diagramWidth3').disabled=draft.autoTaskWidth;
-  const valid=[0,1,2,3].every(i=>{
-    if(i===3&&draft.autoTaskWidth)return true;
-    const v=$('#diagramWidth'+i).value,n=Number(v);
-    return String(v).trim()!==''&&Number.isInteger(n)&&n>=COL_MIN[i]&&n<=COL_MAX[i];
-  });
+  if(draft.autoTaskWidth&&diagramDraftWidth(3)===undefined)$('#diagramWidth3').value=draft.diagramWidths[3];
+  const valid=[0,1,2,3].every(i=>(i===3&&draft.autoTaskWidth)||diagramDraftWidth(i)!==undefined);
   $('#diagramSizeApply').disabled=!valid;
   $('#diagramAutoInfo').textContent=!valid?'列幅は各欄の範囲内の整数で入力してください。':draft.autoTaskWidth?'現在の自動幅：'+m.colW[3]+'px'+(m.colW[3]===COL_MAX[3]?'（上限。長い名前は折り返します）':''):'業務欄：'+m.colW[3]+'px（手動）';
 }
