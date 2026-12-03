@@ -692,6 +692,22 @@ function scenarios(){
     const first=state.links.find(l=>l.fromId===srcs[0]&&buildIndex().get(l.toId)?.dept.id===d.id);
     removeLink(first.id);
     assert(position(),'#55 一部からの移管だけに戻しても分断しない');
+    // 同じ移管関係ならリンクの登録順によらず同じ配置となる。
+    performLink({type:'task',id:srcs[0]},'team',ids[0]);
+    const allRows=()=>[0,1,2].map(lv=>rows(lv).map(r=>[r.current?.n.id,r.revised?.n.id]));
+    const layoutBefore=allRows();
+    state.links.reverse();
+    assert(same(allRows(),layoutBefore),'#55 リンク登録順に依存しない');
+    // 真の複数部統合：現行2部に対応組織がなく、全業務が新設部へ移る。
+    const merged=defaultState(),a=mkDeptFull('current'),b=mkDeptFull('current'),dest=mkDeptFull('revised');
+    a.name='架空A部';b.name='架空B部';dest.name='架空統合部';
+    const team=n=>n.children[0].children[0],ka=mkTask('架空業務A'),kb=mkTask('架空業務B');
+    team(a).tasks.push(ka);team(b).tasks.push(kb);
+    merged.current=[a,b];merged.revised=[dest];setState(merged);
+    performLink({type:'task',id:ka.id},'team',team(dest).id);
+    performLink({type:'task',id:kb.id},'team',team(dest).id);
+    assert([0,1,2].every(lv=>makeBands(lv,buildIndex(),state).some(b=>b.current.length===2&&b.revised.length===1&&b.edges.length===2)),'#55 複数部の全業務移管による統合を維持');
+
   }
   // #11: 取り込み計画をプレビューと確定で共用し、保存中の状態を触らない。
   {
