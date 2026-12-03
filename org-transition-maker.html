@@ -973,6 +973,7 @@ function makeBands(level, I, vis){
   const paired=bands.filter(b=>b.current.length&&b.revised.length);
   const pairedOwner=new Map(paired.flatMap(b=>[...b.current,...b.revised].map(u=>[u.n.id,b])));
   const pairedUnits=Object.fromEntries(['current','revised'].map(side=>[side,paired.flatMap(b=>b[side])]));
+  const pairedRanks=new Map(paired.map(b=>[b,b.current[0].order]));
   const isolatedAnchors=new Map();
   if(level>0){
     bands=bands.filter(b=>{
@@ -981,9 +982,8 @@ function makeBands(level, I, vis){
       const near=nearbyOrgUnit(u,pairedUnits[side]);
       if(!near)return true;
       const target=pairedOwner.get(near.n.id);
-      // 現行は既存の帯順を基準にする。連結成分の内部にある行だけを吸収する。
-      const inside=target.current.some(v=>v.order<u.order)&&target.current.some(v=>v.order>u.order);
-      if(side==='current'?inside:target.current.length>1||target.revised.length>1){
+      // 現行・改正後とも、複数行の帯では同じ親の近くに収める。
+      if(target.current.length>1||target.revised.length>1){
         target[side].push(u);return false;
       }
       if(side==='revised')isolatedAnchors.set(b,{target,before:u.order<near.order});
@@ -993,12 +993,12 @@ function makeBands(level, I, vis){
   }
   const ranked=bands.filter(b=>b.current.length);
   for(const b of bands){
-    if(b.current.length){b.rank=b.current[0].order;continue;}
+    if(b.current.length){b.rank=pairedRanks.get(b)??b.current[0].order;continue;}
     const anchor=isolatedAnchors.get(b);
-    if(anchor){b.rank=anchor.target.current[0].order+(anchor.before?-.25:.25);continue;}
+    if(anchor){b.rank=pairedRanks.get(anchor.target)+(anchor.before?-.25:.25);continue;}
     const related=ranked.filter(a=>a.revised.some(r=>b.revised.some(u=>dept(r).id===dept(u).id))||
       a.current.some(c=>b.revised.some(u=>sameOrg(dept(c),dept(u)))));
-    b.rank=related.length?Math.max(...related.map(a=>a.current[0].order))+.5:units.current.length+1;
+    b.rank=related.length?Math.max(...related.map(a=>pairedRanks.get(a)??a.current[0].order))+.5:units.current.length+1;
   }
   bands.sort((a,b)=>a.rank-b.rank||(a.revised[0]?.order??0)-(b.revised[0]?.order??0));
   const allowed={current:new Set(vis.current.map(d=>d.id)),revised:new Set(vis.revised.map(d=>d.id))};
