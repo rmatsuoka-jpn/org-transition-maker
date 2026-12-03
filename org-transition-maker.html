@@ -926,7 +926,7 @@ function runChecks(){
 let state = null;
 let undoStack = [], redoStack = [], lastSnap = '';
 let dirty = false;
-let tutorial=null, tutorialTargets=[], welcomeDialog=false;
+let tutorial=null, tutorialTargets=[], welcomeDialog=false, projectReturnFocus=null, tutorialJumpIndex=0;
 const ui = { mode: 'edit', selected: null, multi: [], anchor: null, linkMode: false, linkSource: null, pendingTarget: null, zoom: 1, focusTask: null, foldedDepts:new Set(), cursor: { leak: -1, orphan: -1 }, autosave: true };
 
 function cleanNoteText(v){return typeof v==='string'?v.replace(/\r\n?/g,'\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu,''):'';}
@@ -2811,12 +2811,12 @@ function panelHome(){
       guideMore('display-detail','操作画面・パネルの調整',
         guideList('［表示設定］の［操作画面の文字サイズ］で小・中・大を選びます。図の文字サイズとは別です。',
           '右パネル境界をドラッグ、またはフォーカスして左右キーで幅を調整。ダブルクリックで標準幅に戻します。',
-          'パネルボタンで開閉します。閉じているときは対象の右クリック［編集パネルで開く］も使えます。',
+          '［編集パネル］で開閉します。［表示設定］は図の設定・絞り込みなどを変更する別のメニューです。閉じているときは対象の右クリック［編集パネルで開く］も使えます。',
           '狭い画面ではアイコンと［…］に操作が整理されます。操作文字サイズ・幅・開閉はブラウザに保存し、JSONや履歴には入りません。'))),
     guideSec('notes','付箋（メモ）',
       guideTopic('追加・編集',guideSteps('部・課・係・業務・詳細を右クリックして［付箋を追加］。',
         '右パネルで文字・色を編集し、不要になったら［付箋を削除］を使います。',
-        '［付箋の一覧］で対象へ移動できます。プレビューのパネルボタンから一覧を開き、選ぶと編集画面に戻ります。'),
+        '［付箋の一覧］で対象へ移動できます。プレビューでは［付箋一覧］から一覧を開き、選ぶと編集画面に戻ります。'),
         guideList('濃い丸点で対象とつなぎ、移管矢印の破線と区別します。詳細非表示時は親業務に付きます。',
           '隠れた対象は一覧から表示を戻せます。移管先やコピー先には自動複製しません。')),
       guideTopic('資料に含める',guideList('［出力］→［付箋を出力に含める］をオンにすると画像・印刷に反映します。既定はオフです。'))),
@@ -4113,9 +4113,9 @@ function openImport(showAi, side){
   $('#impAi').open = !!showAi;
   $('#importDlg').classList.add('open');
   updateImportPreview();
-  setTimeout(() => (showAi ? $('#impCopyPrompt') : $('#impText')).focus(), 50);
+  setTimeout(() => {if($('#importDlg').classList.contains('open'))(showAi ? $('#impCopyPrompt') : $('#impText')).focus();}, 50);
 }
-function closeImport(){ $('#importDlg').classList.remove('open'); $('#impTree').textContent=''; $('#impWarnings').textContent=''; }
+function closeImport(){ $('#importDlg').classList.remove('open'); $('#impTree').textContent=''; $('#impWarnings').textContent=''; if(tutorial?.step===5)$('#tutorialAi').focus(); }
 // 入力した組織・業務・詳細だけを確認する。追加時は親の状態変更で影響する既存詳細も表示する。
 function importPlan(rows,side,mode,source=state){
   const next=JSON.parse(JSON.stringify(source)),touched=new Set();
@@ -4730,9 +4730,9 @@ $('#fileInput').addEventListener('change', async e => {
 /* ---------- 初回案内・新規作成・操作チュートリアル（#56） ---------- */
 function shouldShowWelcome(saved){return !saved&&getUiPref(WELCOME_KEY)!=='1';}
 function openProjectDialog(welcome=false){
-  closeMenus();
   const dlg=$('#newProjectDlg');if(dlg.open)return;
-  welcomeDialog=welcome;
+  projectReturnFocus=!welcome&&document.activeElement===$('#tutorialCreate')?$('#tutorialCreate'):$('[data-menu="mFile"]');
+  closeMenus();welcomeDialog=welcome;
   $('#projectTitle').textContent=welcome?'組織・業務遷移図メーカーへようこそ':'新規作成';
   $('#projectIntro').textContent=welcome?'現在、操作方法を確認するためのサンプルを表示しています。':'作成方法を選択してください。';
   $('#welcomeTutorial').hidden=!welcome;$('#welcomeHelp').hidden=!welcome;
@@ -4741,14 +4741,16 @@ function openProjectDialog(welcome=false){
 function closeProjectDialog(){
   if(welcomeDialog)saveUiPref(WELCOME_KEY,'1');
   welcomeDialog=false;
-  const dlg=$('#newProjectDlg');if(dlg.open)dlg.close();
+  const dlg=$('#newProjectDlg');
+  if(dlg.open){dlg.close();projectReturnFocus?.focus();}
+  projectReturnFocus=null;
 }
 function createNewProject(mode,initial=false){
   if(!['sample','blank'].includes(mode))return false;
   if(!initial&&!confirm('新規作成します。現在の内容は消えます（必要なら先に「保存」してください）。'))return false;
   const next=mode==='sample'?sampleState(true):blankState();
   closeProjectDialog();setState(next);ui.mode='edit';ui.previewNotesOpen=false;
-  dirty=true;persist();renderAll();return true;
+  dirty=true;persist();renderAll();$('[data-menu="mFile"]')?.focus();return true;
 }
 $('#projectClose').onclick=closeProjectDialog;
 $('#projectCancel').onclick=closeProjectDialog;
@@ -4762,14 +4764,14 @@ const TUTORIAL_STEPS=[
   ['業務のつながりを見る','図の移管矢印にマウスを合わせ、移管元・移管先の強調を確認します。空白へ移すと元に戻ります。'],
   ['改正後へコピーする','現行側の入力・取り込みが終わったら［改正後へコピー］（狭い画面では［…］）で右側のひな形を作ります。廃止指定の組織・業務は除外されます。\n既存の改正後側と移管リンクを置き換えるため、改正後の編集前に行います。サンプルで確定して試したら、直後に［元に戻す］（Ctrl+Z）で元の移管例を復元してください。説明だけでも次へ進めます。'],
   ['業務名を直接編集する','図の業務行をダブルクリックして名前を変更し、Enterで確定します。Escで取り消せます。編集モードで試してください。'],
-  ['業務をドラッグして移管する','現行の「公印の管理」の行を改正後の「人事係」の業務一覧の箱へドラッグします。継続コピーの削除確認が出た場合は内容を確認してください。対象を変更・削除した場合は別の業務・係でも試せます。'],
+  ['業務をドラッグして移管する','青い点線の現行業務（見本では「公印の管理」）を改正後の係（見本では「人事係」）の業務一覧の箱へドラッグします。継続コピーの削除確認が出た場合は内容を確認してください。対象を変更・削除した場合は別の業務・係でも試せます。'],
   ['操作を元に戻す','［元に戻す］またはCtrl+Zで直前の編集を取り消します。［やり直し］またはCtrl+Yで復元できます。変更していなければ操作せずに進めます。'],
-  ['AI用プロンプトとテキスト取り込み','右の［編集パネル］→「はじめに」の［AI用プロンプト］を開きます。対象選択中はEscで選択解除するか、ここから既存のプロンプト画面を開けます。\n事務分掌規則・組織図・業務一覧をCSV（部,課,係,業務,詳細,状態）にする指示文です。［プロンプトをコピー］→利用が認められた生成AIに貼り付け、末尾に元資料を追加→CSVを原文と照合→［テキストで取り込む…］に貼り付け→現行／改正後・追加／置き換え・予測ツリー・警告を確認して取り込みます。\n所属団体の情報セキュリティ・生成AI利用ルールを守り、非公開資料は利用が認められたAIでのみ扱ってください。アプリはAIへ接続・送信しません。説明と画面確認だけで進めます。'],
+  ['AI用プロンプトとテキスト取り込み','右の［編集パネル］→「はじめに」の［AI用プロンプト］を開きます。対象選択中はEscで選択解除するか、ここから既存のプロンプト画面を開けます。\n事務分掌規則・組織図・業務一覧をCSV（部,課,係,業務,詳細,状態）にする指示文です。［プロンプトをコピー］→利用が認められた生成AIに貼り付け、末尾に元資料を追加→CSVを原文と照合→［テキストで取り込む…］に貼り付け→現行／改正後・追加／置き換え・予測ツリー・警告を確認して取り込みます。\n所属団体の情報セキュリティ・生成AI利用ルールを守り、非公開資料は利用が認められたAIでのみ扱ってください。アプリはAIへ接続・送信しません。説明と画面確認だけで進めます。説明欄はスクロールできます。'],
   ['プレビュー・保存・出力','［プレビュー］に切り替えて仕上がりを確認します。［ファイル］→［保存］で編集用JSON、［出力］から画像や印刷用資料を作れます。実際の保存・印刷は不要です。']
 ];
 function startTutorial(){
   const source=state.current[0]?.children[0]?.children[0],target=state.revised[0]?.children[0]?.children[1];
-  tutorial={step:0,arrow:state.links[0]?.id,task:source?.tasks[0]?.id,drag:source?.tasks[2]?.id,team:target?.id};
+  tutorial={step:0,arrow:state.links[0]?.id,task:source?.tasks[0]?.id,drag:source?.tasks[2]?.id,team:target?.id};tutorialJumpIndex=0;
   renderTutorial();$('#tutorialNext').focus();
 }
 function clearTutorialHighlights(){
@@ -4782,7 +4784,7 @@ function endTutorial(focus=false){
 }
 function tutorialMove(delta){
   if(!tutorial)return;
-  tutorial.step=Math.max(0,Math.min(TUTORIAL_STEPS.length,tutorial.step+delta));renderTutorial();
+  tutorial.step=Math.max(0,Math.min(TUTORIAL_STEPS.length,tutorial.step+delta));tutorialJumpIndex=0;renderTutorial();
   // 完了で次へが隠れる場合もフォーカスを失わない。
   if(tutorial.step===TUTORIAL_STEPS.length)$('#tutorialCreate').focus();
   else if(delta<0&&tutorial.step===0)$('#tutorialNext').focus();
@@ -4827,7 +4829,9 @@ function refreshTutorialHighlights(){
   const missing=step===3?tutorialTargets.length<2:!tutorialTargets.length;
   const text=step===TUTORIAL_STEPS.length?'':missing?'対象が見つからないか非表示です。表示設定・編集モードを確認するか、そのまま次へ進めます。':'点線・青い強調が操作対象です。操作せずに次へ進むこともできます。';
   const status=$('#tutorialStatus');if(status.textContent!==text)status.textContent=text;
-  $('#tutorialJump').hidden=!tutorialTargets.some(el=>el.closest?.('#diagram'));
+  const diagramTargets=tutorialTargets.filter(el=>el.closest?.('#diagram'));
+  $('#tutorialJump').hidden=!diagramTargets.length;
+  $('#tutorialJump').textContent=step===3&&diagramTargets.length>1?'移管元・移管先へ順に移動':'対象へ移動';
 }
 $('#tutorialBack').onclick=()=>tutorialMove(-1);
 $('#tutorialNext').onclick=()=>tutorialMove(1);
@@ -4836,8 +4840,10 @@ $('#tutorialCreate').onclick=()=>openProjectDialog(false);
 $('#tutorialAi').onclick=()=>openImport(true);
 $('#tutorialJump').onclick=()=>{
   refreshTutorialHighlights();
-  const target=tutorialTargets.find(el=>el.closest?.('#diagram'));
-  target?.scrollIntoView({block:'center',inline:'center'});
+  const targets=tutorialTargets.filter(el=>el.closest?.('#diagram'));
+  if(!targets.length)return;
+  const target=targets[tutorial.step===3?tutorialJumpIndex++%targets.length:0];
+  target.scrollIntoView({block:'center',inline:'center'});
 };
 
 /* ---------- ツールバー配線 ---------- */

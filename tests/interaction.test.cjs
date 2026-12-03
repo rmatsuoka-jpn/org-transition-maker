@@ -936,6 +936,12 @@ function scenarios(){
       localStorage.removeItem(WELCOME_KEY);
       assert(shouldShowWelcome(null)&&!shouldShowWelcome(sampleState()),'#56 初回のみ、復元済み図は対象外');
       saveUiPref(WELCOME_KEY,'invalid');assert(shouldShowWelcome(null),'#56 既読の不正値は未読扱い');
+      openProjectDialog(true);
+      assert($('#newProjectDlg').open&&welcomeDialog&&shouldShowWelcome(null),'#56 初回ダイアログ表示中は未読');
+      closeProjectDialog();
+      assert(!$('#newProjectDlg').open&&!welcomeDialog&&!shouldShowWelcome(null),'#56 閉じると既読のみ保存');
+      openProjectDialog(false);assert($('#newProjectDlg').open&&!welcomeDialog,'#56 通常新規作成は初回扱いにしない');
+      closeProjectDialog();
       saveUiPref(WELCOME_KEY,'1');assert(!shouldShowWelcome(null),'#56 既読は自動保存から独立');
       const blank=blankState(),sample=sampleState(),template=sampleState(true);
       assert(blank.meta.title===template.meta.title&&sample.meta.title===template.meta.title+'（サンプル）'&&[blank.current,blank.revised,blank.links,blank.notes].every(a=>a.length===0)&&template.current.length&&template.links.length,'#56 見本と作業用ひな形のタイトル・完全白紙');
@@ -969,7 +975,8 @@ function execute(html,fixtures){
     setPointerCapture(id){captures.add(id);},hasPointerCapture(id){return captures.has(id);},releasePointerCapture(id){captures.delete(id);},
     addEventListener(name,fn){listeners['#canvasWrap:'+name]=fn;}
   };
-  const doc={querySelector(sel){if(sel==='#canvasWrap')return canvas;if(sel==='#diagramHost')return {...stub,addEventListener(name,fn){listeners[sel+':'+name]=fn;}};return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(name,fn){listeners['document:'+name]=fn;},body:stub};
+  const projectDialog={...stub,open:false,showModal(){this.open=true;},close(){this.open=false;}};
+  const doc={querySelector(sel){if(sel==='#newProjectDlg')return projectDialog;if(sel==='#canvasWrap')return canvas;if(sel==='#diagramHost')return {...stub,addEventListener(name,fn){listeners[sel+':'+name]=fn;}};return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(name,fn){listeners['document:'+name]=fn;},body:stub};
   const cache=new Map(),storage={getItem(k){return cache.get(k)??null;},setItem(k,v){cache.set(k,v);},removeItem(k){cache.delete(k);}};
   const script=html.split('<script>')[1].split('</script>')[0];new Function(script);
   const code=script.split('/* ---------- 起動 ---------- */')[0];
