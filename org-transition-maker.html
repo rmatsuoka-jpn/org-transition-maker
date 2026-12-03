@@ -308,6 +308,7 @@
     <div class="menu-wrap">
       <button class="btn ghost" data-menu="mView" title="表示" aria-label="表示" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>表示<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="menu" id="mView">
+        <label class="mrow"><input type="checkbox" id="chkSlideFrame"> 16:9の枠を表示（画面のみ）</label>
         <button class="mi" id="btnSearch"><svg class="i" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>図内検索<span class="sub">Ctrl+F</span></button>
         <hr>
         <div class="mlabel">操作画面の文字サイズ</div>
@@ -336,9 +337,11 @@
     <div class="menu-wrap">
       <button class="btn primary" data-menu="mExport" title="出力" aria-label="出力" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>出力<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="menu" id="mExport">
+        <label class="mrow"><input type="checkbox" id="chkSlideExport"> 画像を16:9で出力（余白追加）</label>
         <button class="mi" id="btnClip"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>画像をコピー<span class="sub">PowerPointへ貼付</span></button>
         <button class="mi" id="btnPng"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>PNG画像で保存</button>
         <button class="mi" id="btnSvg"><svg class="i" viewBox="0 0 24 24"><path d="M4 20 20 4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/><path d="M4 4h6M14 20h6"/></svg>SVGで保存</button>
+        <button class="mi" id="btnDeptZip"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h18v14H3zM3 3h18v4H3zM12 7v3m0 2v3m0 2v2"/></svg>部ごとにPNGで保存（ZIP）</button>
         <hr>
         <button class="mi" id="btnCsv"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>遷移サマリー（CSV）<span class="sub">Excel</span></button>
         <label class="mrow"><input type="checkbox" id="chkIncludeNotes"> 付箋を出力に含める</label>
@@ -404,6 +407,21 @@
       <button class="btn" id="impCancel">キャンセル</button>
       <button class="btn primary" id="impRun" disabled>取り込む</button>
     </div>
+  </div>
+</div>
+<div class="dlg-back" id="deptZipDlg">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="deptZipTitle" style="max-width:560px">
+    <div class="dlg-h"><span id="deptZipTitle">部ごとにPNGで保存（ZIP）</span><button class="btn ghost icon" id="deptZipClose" aria-label="閉じる">✕</button></div>
+    <div class="dlg-b">
+      <div>基準にする部：</div>
+      <div class="opts"><label><input type="radio" name="zipSide" value="current" checked>現行（左）</label><label><input type="radio" name="zipSide" value="revised">改正後（右）</label></div>
+      <div>対象範囲：</div>
+      <div class="opts"><label><input type="radio" name="zipRange" value="all" checked>全部門</label><label><input type="radio" name="zipRange" value="visible">表示中の部</label></div>
+      <p>各画像には基準部と直接関係する相手側の部を含めます。相手側の非表示設定は無視します。全部門では基準側に対応のない相手部も補足出力します。</p>
+      <div id="deptZipInfo" class="result" aria-live="polite"></div>
+      <p>16:9・付箋・詳細・省略などは出力時の設定を使用します。検索による一時表示は含めません。</p>
+    </div>
+    <div class="dlg-f"><button class="btn" id="deptZipCancel">キャンセル</button><button class="btn primary" id="deptZipRun">ZIPを保存</button></div>
   </div>
 </div>
 <div id="ctx" role="menu"></div>
@@ -1179,7 +1197,8 @@ function buildSvgLayout(mode, options = {}){
   const showDetail=x=>state.meta.settings.showDetails||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id);
   const decor=deriveDecor(I,showDetail), chk=runChecks();
   const changed = state.meta.settings.onlyChanged ? changedDepts() : new Set();
-  const vis = { current: visibleDepts('current', changed), revised: visibleDepts('revised', changed) };
+  const scope=mode==='export'&&!options.print?options.deptScope:null;
+  const vis=scope?{current:state.current.filter(d=>scope.current.includes(d.id)),revised:state.revised.filter(d=>scope.revised.includes(d.id))}:{current:visibleDepts('current', changed),revised:visibleDepts('revised', changed)};
   if(reveal&&!vis[reveal.side].some(d=>d.id===reveal.dept.id)){
     const ids=new Set([...vis[reveal.side].map(d=>d.id),reveal.dept.id]);
     vis[reveal.side]=state[reveal.side].filter(d=>ids.has(d.id));
@@ -1416,9 +1435,16 @@ function buildSvgLayout(mode, options = {}){
     legend.push('<g class="diagram-legend">',rectS(margin,ly,totalW-margin*2,h,{fill:'#FFFFFF',stroke:COL.gray}),...parts,'</g>');
     bottom=ly+h;
   }
+  if(scope){
+    const dept=I.get(scope.focusId)?.node;
+    const title='部別出力：'+sideName(scope.side)+' '+(dept?.name||'（名称未入力）')+(scope.supplement?'（補足）':'');
+    const labels=wrap(title,11,totalW-margin*2,false);
+    labels.forEach((line,i)=>legend.push(txt(margin,bottom+8+i*18,18,line,{fs:11})));
+    bottom+=labels.length*18+10;
+  }
   if(state.meta.settings.showCounts && options.lastPage!==false){
-    const counts=transitionCounts();
-    legend.push(txt(margin,bottom+8,18,'変更件数（全体・CSV行単位）：'+Object.entries(counts).map(([k,v])=>k+' '+v+'件').join(' ／ '),{fs:11}));
+    const counts=transitionCounts(scope?.focusId);
+    legend.push(txt(margin,bottom+8,18,(scope?'変更件数（基準部・CSV行単位）：':'変更件数（全体・CSV行単位）：')+Object.entries(counts).map(([k,v])=>k+' '+v+'件').join(' ／ '),{fs:11}));
     bottom+=28;
   }
   const omitC = state.current.length - vis.current.length, omitR = state.revised.length - vis.revised.length;
@@ -1880,7 +1906,7 @@ let lastSize = { W: 0, H: 0 }, lastNoteIds=[];
 function renderDiagram(){
   refreshSearch();
   const layout=buildSvg(ui.mode === 'edit' ? 'edit' : 'preview',ui.search?{search:searchLayoutOptions()}:{});
-  const { svg, W, H, noteIds, centerGap } = layout;
+  const { svg, W, H, noteIds, centerGap } = ui.slideFrame?padSlide(layout,true):layout;
   $('#elbowDensity').hidden=centerGap<=state.meta.settings.centerGap;
   lastNoteIds=noteIds;
   lastSize = { W, H };
@@ -1905,6 +1931,8 @@ function renderToolbar(){
   $('#chkOmitTasks').checked = state.meta.settings.omitUnchangedTasks;
   $('#chkDetails').checked = state.meta.settings.showDetails;
   $('#chkIncludeNotes').checked=state.meta.settings.includeNotes;
+  $('#chkSlideFrame').checked=!!ui.slideFrame;$('#chkSlideExport').checked=!!ui.slideExport;
+  $('#btnDeptZip').disabled=!!ui.zipBusy;
   document.querySelectorAll('#printPaper input').forEach(e=>e.checked=e.value===state.meta.settings.printPaper);
   renderDeptList();
   const preview=ui.mode!=='edit';
@@ -2168,6 +2196,7 @@ function panelHome(){
       `組織・業務遷移図メーカー　バージョン ${APP_VERSION}`, h('br'),
       '© 2026 R.Matsu（MIT License）', h('br'),
       '最新版・使い方：github.com/rmatsuoka-jpn/org-transition-maker'),
+    guideSec('slides','スライド用画像・部別出力','［表示］の16:9枠は画面の図を囲む目安です。編集用表示・検索・付箋出力設定で実際の画像とは寸法が異なる場合があります。［出力］の16:9画像設定をオンにすると、PNG・SVG・コピー・部別ZIPの図全体を切らずに余白で16:9にします。印刷・CSVには適用しません。［部ごとにPNGで保存（ZIP）］で現行／改正後と全部門／表示中の部を選びます。相手側は直接関係する部を含め、全部門では対応のない部も補足します。基準部の件数を表示し、検索の一時表示は含めません。'),
     guideSec('view', '表示の絞り込み・出力',
       '［表示］→「変更のある部だけ表示」をオンにすると、変更のない部を省いて表示・出力します。「表示する部」のチェックで、部ごとに分けて出力することもできます。絞り込み中は、図の下に「省略しています」と表示されます。'),
   ];
@@ -3256,16 +3285,46 @@ $('#importDlg').addEventListener('click', e => { if (e.target.id === 'importDlg'
 /* =========================================================
    出力
    ========================================================= */
-async function toPngBlob(){
-  const { svg, W, H } = buildSvg('export');
-  const scale = Math.min(2.5, 16000 / Math.max(W, H));
+// 16:9は元のviewBoxを中心に広げるだけ。付箋で負になるXも維持する。
+function padSlide(layout,frame=false){
+  const {W,H}=layout,k=Math.ceil(Math.max(W/16,H/9)),width=16*k,height=9*k;
+  const root=layout.svg.match(/^<svg\b[^>]*>/)?.[0];
+  const match=root?.match(/viewBox="([^"]+)"/);
+  if(!match)throw Error('図の範囲を取得できません');
+  const [ox,oy]=match[1].split(/\s+/).map(Number);
+  const x=ox-(width-W)/2,y=oy-(height-H)/2;
+  const header=root.replace(/\bwidth="[^"]+"/,'width="'+width+'"').replace(/\bheight="[^"]+"/,'height="'+height+'"').replace(/viewBox="[^"]+"/,'viewBox="'+[x,y,width,height].join(' ')+'"');
+  const white=rectS(x,y,width,height,{fill:'#FFFFFF',stroke:'none'});
+  const border=frame?'<rect class="slide-frame" x="'+(x+1)+'" y="'+(y+1)+'" width="'+(width-2)+'" height="'+(height-2)+'" fill="none" stroke="'+COL.orange+'" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"/>':'';
+  return {...layout,W:width,H:height,slide:true,svg:header+white+layout.svg.slice(root.length,-6)+border+'</svg>'};
+}
+function imageLayout(options={},slide=!!ui.slideExport){
+  const layout=buildSvg('export',options);
+  return slide?padSlide(layout):layout;
+}
+// Canvasの上限を超えないよう、通常の倍率を基準に縦横同じ倍率で縮小する。
+const MAX_PNG_PIXELS=32000000,MAX_ZIP_BYTES=256*1024*1024,MAX_ZIP_FILES=200,MAX_ZIP_SVG=16*1024*1024;
+function pngDimensions({W,H,slide}){
+  if(!(W>0&&H>0&&Number.isFinite(W)&&Number.isFinite(H)))throw Error('図のサイズが不正です');
+  const scale=Math.min(2.5,16000/Math.max(W,H),Math.sqrt(MAX_PNG_PIXELS/(W*H)));
+  if(scale<.25)throw Error('図が大きすぎます。表示する部や業務を絞って出力してください。');
+  if(slide){const k=Math.floor(W*scale/16);if(k<1)throw Error('画像のサイズが不正です');return {width:16*k,height:9*k};}
+  return {width:Math.max(1,Math.floor(W*scale)),height:Math.max(1,Math.floor(H*scale))};
+}
+async function toPngBlob(layout=imageLayout()){
+  const {svg}=layout,{width,height}=pngDimensions(layout);
   const img = new Image();
   await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('画像の生成に失敗しました')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
   const cv = document.createElement('canvas');
-  cv.width = Math.round(W * scale); cv.height = Math.round(H * scale);
-  const c2 = cv.getContext('2d'); c2.fillStyle = '#fff'; c2.fillRect(0, 0, cv.width, cv.height);
-  c2.drawImage(img, 0, 0, cv.width, cv.height);
-  return await new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('PNG変換に失敗しました')), 'image/png'));
+  cv.width=width;cv.height=height;
+  try{
+    const c2=cv.getContext('2d');if(!c2)throw Error('画像の描画領域を確保できません');
+    c2.fillStyle='#fff';c2.fillRect(0,0,width,height);
+    // 整数ピクセルへの丸めで縦横比がずれないよう、同一倍率で中央配置する。
+    const k=Math.min(width/layout.W,height/layout.H),w=layout.W*k,h=layout.H*k;
+    c2.drawImage(img,(width-w)/2,(height-h)/2,w,h);
+    return await new Promise((res,rej)=>cv.toBlob(blob=>blob?res(blob):rej(new Error('PNG変換に失敗しました')),'image/png'));
+  }finally{cv.width=0;cv.height=0;}
 }
 async function exportPng(){ try { download(safeFile(state.meta.title) + '.png', await toPngBlob()); } catch (e) { toast(e.message); } }
 async function copyPng(){
@@ -3276,17 +3335,17 @@ async function copyPng(){
   } catch (e) { toast('コピーできませんでした（' + (e.message || e.name) + '）。「PNG保存」をご利用ください', 4500); }
 }
 function exportSvg(){
-  const { svg } = buildSvg('export');
+  const { svg } = imageLayout();
   download(safeFile(state.meta.title) + '.svg', new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + svg], { type: 'image/svg+xml' }));
 }
 // CSVの行生成を出力処理と分け、表示設定に依存させない。
-function transitionRows(){
+function transitionRows(focusId){
   const I=buildIndex(),H=state.meta.headers;
   const nm=n=>n&&!n.skip?n.name:'';
   const empty=['','','','',''];
   const fields=x=>x?[nm(x.dept),nm(x.section),nm(x.team),isRow(x)?rowParent(x).text:'',x.kind==='detail'?x.task.text:'']:empty;
   const rows=[['現行_'+H[0],'現行_'+H[1],'現行_'+H[2],'現行_'+H[3],'現行_詳細','区分','改正後_'+H[0],'改正後_'+H[1],'改正後_'+H[2],'改正後_'+H[3],'改正後_詳細','備考']];
-  const seen=new Set(),copies=new Map(),coveredRev=new Set(),links=rowLinkIndex();
+  const seen=new Set(),copies=new Map(),coveredRev=new Set(),links=rowLinkIndex(),rowDepts=[];
   const incoming = new Map();
   walkRows('revised',k=>{if(k.originId&&k.status!=='new'){if(!copies.has(k.originId))copies.set(k.originId,[]);copies.get(k.originId).push(I.get(k.id));}});
   const append=(a,b,kind,note='')=>{
@@ -3313,7 +3372,7 @@ function transitionRows(){
       }
       sources.set(a.task.id, { index: rows.length, priority });
     }
-    rows.push(row);
+    rowDepts[rows.length]=[a?.dept?.id,b?.dept?.id];rows.push(row);
   };
   const kindOf=l=>linkScope(l,I)==='inner'?'部内異動':'他部移管';
   const targets=(a,b)=>{
@@ -3353,11 +3412,11 @@ function transitionRows(){
   for (const sources of incoming.values()){
     if (sources.size > 1) for (const { index } of sources.values()) rows[index][5] = '統合';
   }
-  return rows;
+  return focusId?rows.filter((row,i)=>i===0||rowDepts[i]?.includes(focusId)):rows;
 }
-function transitionCounts(){
+function transitionCounts(focusId){
   const counts={'継続':0,'部内異動':0,'他部移管':0,'統合':0,'新設':0,'廃止':0};
-  for(const row of transitionRows().slice(1))if(Object.hasOwn(counts,row[5]))counts[row[5]]++;
+  for(const row of transitionRows(focusId).slice(1))if(Object.hasOwn(counts,row[5]))counts[row[5]]++;
   return counts;
 }
 function exportCsv(){
@@ -3554,6 +3613,9 @@ $('#moreLeak').onclick=()=>cycleIssue('leak');
 $('#moreOrphan').onclick=()=>cycleIssue('orphan');
 document.querySelectorAll('#uiSizeChoices input').forEach(e=>e.onchange=()=>{if(e.checked){setUiSize(e.value);positionMenu($('#mView'),$('[data-menu="mView"]'));}});
 $('#btnLink').onclick = () => ui.linkMode ? exitLinkMode() : startLink(null);
+$('#chkSlideFrame').onchange=e=>{ui.slideFrame=e.target.checked;renderDiagram();};
+$('#chkSlideExport').onchange=e=>{ui.slideExport=e.target.checked;};
+$('#btnDeptZip').onclick=openDeptZip;
 $('#btnPng').onclick = exportPng;
 $('#btnClip').onclick = copyPng;
 $('#btnSvg').onclick = exportSvg;
@@ -3600,6 +3662,7 @@ document.addEventListener('keydown', e => {
   if(e.defaultPrevented||e.isComposing||e.keyCode===229)return;
   const inField=isTypingTarget(e.target);
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's'){ e.preventDefault(); saveJson(); return; }
+  if ($('#deptZipDlg').classList.contains('open')){if(e.key==='Escape')closeDeptZip();return;}
   if ($('#importDlg').classList.contains('open')){ if (e.key === 'Escape') closeImport(); return; }
   if (e.key === 'Escape'){
     if (document.querySelector('.menu.open')){ closeMenus(); return; }
