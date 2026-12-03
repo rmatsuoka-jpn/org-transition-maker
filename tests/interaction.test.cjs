@@ -804,6 +804,17 @@ function scenarios(){
     const scoped=buildSvg('export',{deptScope:departmentExportPlan('revised','all').find(v=>v.focusId===b.id)}),pages=makePrintPages();
     assert(verify(scoped)&&pages?.length&&pages.every(verify),'#42 部別出力・印刷ページの部境界');
   }
+  // #38 見出しのSpaceはネイティブの開閉に渡し、図上のSpaceは画面移動に使う。
+  {
+    const keydown=listeners['document:keydown'];
+    let prevented=false;
+    const pressSpace=closest=>keydown({key:' ',code:'Space',target:{closest},preventDefault(){prevented=true;}});
+    pressSpace(selector=>selector.split(',').includes('summary')?{}:null);
+    assert(!prevented&&!spacePan,'#38 見出しでSpaceを押しても画面移動を開始しない');
+    pressSpace(()=>null);
+    assert(prevented&&spacePan,'#38 図上のSpaceでは従来どおり画面移動を準備');
+    listeners['document:keyup']({code:'Space'});
+  }
   // #38 ガイドの8分類・開閉状態・操作導線のみ。図やデータ処理は既存テストを共用。
   {
     setState(sampleState());ui.mode='edit';
