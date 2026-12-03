@@ -39,6 +39,7 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 
 | 区分 | 主な関数・定数 | 内容 |
 |---|---|---|
+| 図の寸法 | `DIAGRAM_SIZES`、`diagramWidths()`、`diagramMetrics()`、`applyDiagramDimensions()` | 保存設定から描画ごとに寸法を計算し、LYの標準値を変更しない。自動幅は全業務・詳細を対象とする。操作画面の文字サイズとは分離し、印刷用列幅に変更比率を反映する（#15） |
 | 定数 | `APP_VERSION`、`SCHEMA_VERSION`、`COL`（色）、`LY`（寸法）、`ADD_H`、`FONT` | 版番号、データ形式の版、デザインの値（ADD_Hは追加ボタンの重ね表示用で計測に含めない） |
 | データモデル | `mkNode()`、`mkTask()`、`mkDetail()`、`defaultState()`、`sampleState()`、`buildIndex()`、`walkTasks()`、`walkRows()`、`pathOf()` | 部・課・係（`children`）、業務（`tasks`）、詳細（`details`）。詳細は独立したIDと `kind: 'detail'` を持つ。`walkRows()` は詳細があれば詳細、なければ業務を走査する。`originId` は「現行のどれをコピーしたか」 |
 | リンクの判定 | `linkScope()`（部内／他部）、`linkColor()`、`displayLinks()`、`deriveDecor()` | ハイライトは保存せず、リンクから毎回計算する。詳細非表示時は `displayLinks()` が描画用に親へ集約する（保存リンクは変更しない） |
