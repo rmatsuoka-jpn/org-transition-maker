@@ -30,3 +30,23 @@ BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node tests/brow
 
 ## 確認範囲
 既存関数テスト4本、オフラインfile://で初回案内・チュートリアル・内蔵見本、タイトル編集、移管リンク作成、Undo/Redo、JSON実ダウンロードと再読込、都市サンプル、プレビュー、PNG/SVG実出力、狭幅・例外・外部通信・CSP。スクリーンショットは目視で日本語グリフ・重なり・文字切れを確認する。図内部のすべての組合せ・実機Office/印刷までは保証しない。既存の重点確認方針を維持する。
+
+## 初回の実測記録（2026-12-04 JST）
+PR [#69](https://github.com/rmatsuoka-jpn/org-transition-maker/pull/69) の初回HEAD `623380c20f7a4c66432a7f603ff8a6b7a63edf82` を [run 47221354879](https://github.com/rmatsuoka-jpn/org-transition-maker/actions/runs/47221354879) で検証した。すべてのジョブ・ステップが成功。GitHubプラグインのtree/commit/ref更新、ドラフトPR作成、run・job・ログ・artifactの取得、ChatGPT環境でのZIP展開と画像確認を実施。Codexへの引継ぎは不要だった。
+
+| 項目 | 実測 |
+|---|---|
+| checkout | actions/checkout@v6、SHA-1、期待HEAD一致 |
+| Node.js / npm | Node.js v24.22.3、npm ci成功（1パッケージ、約1秒） |
+| 関数テスト | 4本すべて成功、約2秒 |
+| 日本語フォント | Noto Sans CJK JP、インストール・照合成功（約20秒） |
+| ブラウザ | Chrome 158.0.8127.88、file://、offline:true |
+| ブラウザ検証 | 7項目成功、約20秒、例外・外部通信・CSP違反各0件 |
+| 成果物 | [artifact 15782990541](https://github.com/rmatsuoka-jpn/org-transition-maker/actions/runs/47221354879/artifacts/15782990541)、1,748,843 bytes、ZIP整合性正常、11ファイル |
+| 目視・内容 | 画面6枚（1440×900と1024×768）と出力PNG（4065×2055）を確認、日本語グリフ・主要表示に明白な欠落なし。SVGはXMLとして解析可能、text要素105、代表業務名を確認。都市サンプルの画面外の範囲・狭幅時の図内部の横スクロールは許容、全図の重なりを網羅検証したわけではない |
+| 実行時間 | checkoutから成果物アップロードまで約53秒（待ち行列時間を除く参考値） |
+
+実行時にupload-artifactのNode.js 20非推奨警告とpunycode警告が出た。成功を妨げていないが、将来のActions更新時に対応する。フォント取得が比較的大きいが、現時点ではキャッシュ・並列化を追加する必要はない。PRの最終HEADの検証はPR本文・コメントとrunを参照（この記録は初回実測であり、自己参照のため最終HEADを文書内に固定しない）。
+
+## 新しい開発セッションへの引継ぎ文
+> 最新mainのAGENTS.mdとdocs/chatgpt-development-environment.mdを最初に読み、対象Issueに対応してください。GitHubプラグインで機能単位のコミットとドラフトPRを作成し、検証CIの最終HEAD・ログ・成果物を確認してください。アプリ本体は単一HTML・ビルド不要・外部依存なし・閉域対応を維持します。CIでの検証が不能な部分のみ、理由・範囲・完了条件を明示してCodexへ切り分け、実機固有の項目は未実施として記録してください。マージは管理者判断です。
