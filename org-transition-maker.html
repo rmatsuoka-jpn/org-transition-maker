@@ -4883,7 +4883,10 @@ function tutorialLabel(el){
   if(tutorial.step===3)return el.dataset.id===tutorial.drag?'① 移管元':'② 移管先';
   if(tutorial.step===1&&el.dataset.menu==='mMore')return 'ここを開く';
   if(tutorial.step===0)return '矢印に注目';
-  if(tutorial.step===5&&el.id==='btnPanel')return 'パネルを確認';
+  if(el.id==='btnPanel')return 'パネル';
+  if(el.id==='segPreview')return 'プレビュー';
+  if(el.dataset.menu==='mFile')return 'ファイル';
+  if(el.dataset.menu==='mExport')return '出力';
   return 'ここを操作';
 }
 function tutorialScrollDelta(a,b,lo,hi){
@@ -4907,7 +4910,8 @@ function drawTutorialMarkers(pulse=false){
   if(pulse)tutorialPulseStart=Date.now();
   // スクロール・メニュー開閉で目印を描き直しても、同じ短い演出を延長しない。
   const elapsed=tutorialPulseStart===null?Infinity:Math.max(0,Date.now()-tutorialPulseStart),animate=elapsed<1300;
-  let arrowShown=false;
+  const labels=[];
+  let controls,arrowShown=false;
   for(const el of tutorialTargets){
     const arrow=tutorial.step===0;if(arrow&&arrowShown)continue;
     const clip=tutorialClip(el),r=tutorialTargetBounds(el,clip);
@@ -4920,19 +4924,34 @@ function drawTutorialMarkers(pulse=false){
     const label=document.createElement('span');label.className='tutorial-marker-label';label.textContent=tutorialLabel(el);
     layer.append(marker,label);
     const size=label.getBoundingClientRect();
-    // 文字は対象の外側を優先する。大きい箱・狭い画面では端に寄せて識別を維持。
-    const above=box.top-size.height-5,below=box.bottom+5;
-    if(size.width>clip.right-clip.left||size.height>clip.bottom-clip.top){label.remove();}
-    else{
-      let x=Math.max(clip.left,Math.min(box.left,clip.right-size.width)),y=above;
-      if(above<clip.top){
-        if(below+size.height<=clip.bottom)y=below;
-        else if(box.right+5+size.width<=clip.right){x=box.right+5;y=box.top;}
-        else if(box.left-5-size.width>=clip.left){x=box.left-5-size.width;y=box.top;}
-        else {x=Math.max(clip.left,Math.min(box.right-size.width,clip.right-size.width));y=box.top;}
+    // 画面のボタンや既に置いた目印に文字を重ねない。図では矢印側の空間を優先する。
+    const inDiagram=el.closest('#diagram');
+    if(!inDiagram&&!controls){
+      controls=[...document.querySelectorAll('#toolbar button, #toolbar input, #tutorial button, #panel button')].flatMap(control=>[...control.getClientRects()]);
+      for(const text of document.querySelectorAll('.tutorial-copy > *')){
+        const range=document.createRange(),clip=text.getBoundingClientRect();
+        range.selectNodeContents(text);
+        for(const rect of range.getClientRects()){
+          const visible=tutorialIntersection(rect,clip);
+          if(visible)controls.push(visible);
+        }
       }
-      Object.assign(label.style,{left:x+'px',top:Math.max(clip.top,Math.min(y,clip.bottom-size.height))+'px'});
     }
+    const x=Math.max(clip.left,Math.min(box.left,clip.right-size.width));
+    const alignedRight=Math.max(clip.left,Math.min(box.right-size.width,clip.right-size.width));
+    const vertical=[box.top-size.height-5,box.bottom+5].flatMap(y=>[[x,y],[alignedRight,y]]);
+    const left=[box.left-size.width-5,box.top],right=[box.right+5,box.top];
+    const side=arrow||el.dataset.kind==='taskbox'?[left,right]:[right,left];
+    const positions=inDiagram?[...side,...vertical]:[...vertical,...side];
+    const blockers=inDiagram?labels:[...controls,...labels];
+    const placement=positions.map(([left,top])=>({left,top,right:left+size.width,bottom:top+size.height})).find(b=>(
+      b.left>=clip.left&&b.right<=clip.right&&b.top>=clip.top&&b.bottom<=clip.bottom&&
+      !blockers.some(obstacle=>tutorialIntersection(b,obstacle))
+    ));
+    if(placement){
+      label.style.left=placement.left+'px';label.style.top=placement.top+'px';
+      labels.push(placement);
+    }else label.remove();
     if(arrow)arrowShown=true;
   }
 }
