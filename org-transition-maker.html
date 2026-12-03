@@ -338,24 +338,26 @@
 const APP_VERSION = '0.1.0'; // リリースのたびに更新する（docs/RELEASE.md）
 const SCHEMA_VERSION = 5;
 const NOTE_COLORS = Object.freeze({yellow:{label:'黄',fill:'#FFF3B0',stroke:'#E8CF5A',text:'#4A3F00'},blue:{label:'青',fill:'#E3F0FF',stroke:'#9CC3F0',text:'#0B3A6B'},pink:{label:'ピンク',fill:'#FDE4EC',stroke:'#F0A8BF',text:'#6B1534'}});
-const FONT = 'Meiryo, "Yu Gothic", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif';
+const FONT = '"BIZ UDPGothic", "BIZ UDPゴシック", "Hiragino Sans", Meiryo, sans-serif';
 const COL = {
-  orange:'#ED7D31', red:'#C00000', blue:'#1F4E9E', lightRed:'#FCE4E4', lightBlue:'#DDEBF7',
-  gray:'#8C8C8C', grayBg:'#E7E6E6', newBg:'#FFF6D5', newBadge:'#2E7D32', renamed:'#7B1FA2',
-  note:'#C00000', warn:'#E53935', sel:'#2F6FEB', header:'#7F7F7F'
+  orange:'#E2701F', red:'#E04400', blue:'#005AFF', redText:'#C83C00', blueText:'#0046C8',
+  lightRed:'#FFEDE5', lightBlue:'#E6EEFF', ink:'#1A1A1A', muted:'#6B6B6B',
+  gray:'#8C8C8C', structure:'#B3B3B3', grayBg:'#EDEDED', newBg:'#E6F4EE', newBadge:'#00875F', renamed:'#990099',
+  note:'#C83C00', warn:'#E53935', sel:'#2F6FEB', header:'#404040'
 };
 const LINK_COLORS = [['', '自動（赤＝部内／青＝他部）'], ['#C00000','赤'], ['#1F4E9E','青'], ['#2E7D32','緑'], ['#7B1FA2','紫'], ['#404040','黒']];
 const LY = {
-  colW:[112,130,130,236], colGap:28, padX:8, padY:6,
-  fs:13, lh:18, tfs:12.5, tlh:17, rowPad:2, nfs:11, nlh:15,
-  deptGap:28, top:96, margin:24
+  colW:[112,130,130,236], colGap:24, padX:10, padY:8,
+  fs:13, lh:18, tfs:12.5, tlh:20, rowPad:0, nfs:11, nlh:14,
+  deptGap:24, top:132, margin:48
 };
 const PRINT_CENTER_GAP = 170;
 const PRINT_ELBOW_MAX_GAP = PRINT_CENTER_GAP + 48; // 印刷の文字サイズを保つため、拡張は最大48px
 const ELBOW_MIN_SPACING = 4, ELBOW_SPLIT_GAP = 12, ELBOW_MERGE_GAP = 20;
 const PRINT_REF_FONT = 10.5;
 const PRINT_REF_LINE_H = 16;
-const ADD_H = 14; // 箱の下余白6pxと箱間の空き8pxを使う（計測には含めない）
+const ARROW_HEAD = 9;
+const ADD_H = 14; // 箱の下余白8pxと箱間の空き8pxを使う（計測には含めない）
 const STORE_KEY ='otm:v1:' + location.pathname;
 const AUTOSAVE_KEY = 'otm:autosave:' + location.pathname;
 
@@ -584,7 +586,7 @@ function deriveDecor(I){
   const d = { taskColor: new Map(), boxText: new Map(), boxBg: new Map() };
   displayLinks(I).forEach(l => {
     const sc = linkScope(l, I); if (!sc) return;
-    const col = linkColor(l, I);
+    const col = l.color || (sc === 'inner' ? COL.redText : COL.blueText);
     if (l.fromType !== 'team') d.taskColor.set(l.fromId, col); else d.boxText.set(l.fromId, col);
     if (l.toType !== 'team') d.taskColor.set(l.toId, col);
     else d.boxBg.set(l.toId, l.color ? hexTint(l.color) : (sc === 'inner' ? COL.lightRed : COL.lightBlue));
@@ -1017,7 +1019,7 @@ function layoutNotes(ctx,I,enabled,options,totalW,margin,bandBounds,baseGap,widt
     result[left?'left':'right']=extra;
     const x=left?margin-extra:totalW-margin+gap;
     const edge=left?x+noteW:x,bend=edge-dir*8;
-    let nextY=LY.top;
+    let nextY=bandBounds[0]?.top??(options.print?96:LY.top);
     const bandTracks=new Map();
     for(const {n,a,band,lines} of entries){
       if(!bandTracks.has(band))bandTracks.set(band,{row:0,cols:[0,0,0,0]});
@@ -1103,19 +1105,21 @@ function buildSvgLayout(mode, options = {}){
   const bands = options.bands || makeBands(state.meta.settings.alignLevel,I,vis);
   const L=layoutSide('current',XL,1,ctx),R=layoutSide('revised',XR,-1,ctx);
   const backgrounds=[],bandBounds=[];
-  let y=LY.top;
+  const headerTop=options.print?12:LY.margin;
+  let y=options.print?96:LY.top;
   bands.forEach((b,i)=>{
     const collapsed=!b.noCollapse&&state.meta.settings.collapseUnchanged&&unchangedBand(b,ctx.unchanged);
     L.measureBand(b.current,collapsed);R.measureBand(b.revised,collapsed);
     const rows=bandRows(b), placed={current:[],revised:[]};
     const topPad=options.notePlan?.padding.get(b)||12;
     let offset=0;
+    const rowGap=[24,16,8][state.meta.settings.alignLevel]||16;
     for(const row of rows){
       if(row.current)placed.current.push({u:row.current,y:y+topPad+offset});
       if(row.revised)placed.revised.push({u:row.revised,y:y+topPad+offset});
-      offset+=Math.max(row.current?L.unitHeight(row.current,collapsed):0,row.revised?R.unitHeight(row.revised,collapsed):0,36)+16;
+      offset+=Math.max(row.current?L.unitHeight(row.current,collapsed):0,row.revised?R.unitHeight(row.revised,collapsed):0,36)+rowGap;
     }
-    const h=Math.max(36,offset-16)+topPad+12;
+    const h=Math.max(36,offset-rowGap)+topPad+12;
     backgrounds.push(rectS(margin,y,totalW-margin*2,h,{fill:i%2?'#FFFFFF':'#F7F7F7',stroke:'none'}));
     backgrounds.push(`<line x1="${margin}" y1="${y}" x2="${totalW-margin}" y2="${y}" stroke="#E6E6E6" stroke-width="1"/>`);
     L.placeBand(placed.current,y+topPad,collapsed,b.filtered.current,b.continuation);
@@ -1127,23 +1131,23 @@ function buildSvgLayout(mode, options = {}){
 
   // 見出し
   const head = [];
-  head.push(txt(totalW / 2, 14, 26, state.meta.title || '（タイトル未入力）', { fs: 18, bold: true, anchor: 'middle', data: editing ? { kind: 'title' } : null }));
-  head.push(rectS(XL[0], 44, leftEnd - XL[0], 24, { fill: COL.orange, stroke: 'none', rx: 4 }));
-  head.push(txt((XL[0] + leftEnd) / 2, 44, 24, '現行', { fs: 14, bold: true, fill: '#fff', anchor: 'middle' }));
-  head.push(rectS(XR[3], 44, XR[0] + W[0] - XR[3], 24, { fill: COL.orange, stroke: 'none', rx: 4 }));
-  head.push(txt((XR[3] + XR[0] + W[0]) / 2, 44, 24, '改正後', { fs: 14, bold: true, fill: '#fff', anchor: 'middle' }));
+  head.push(txt(totalW / 2, headerTop, 26, state.meta.title || '（タイトル未入力）', { fs: 18, bold: true, anchor: 'middle', data: editing ? { kind: 'title' } : null }));
+  head.push(rectS(XL[0], headerTop+32, leftEnd - XL[0], 24, { fill: COL.header, stroke: 'none' }));
+  head.push(txt((XL[0] + leftEnd) / 2, headerTop+32, 24, '現行', { fs: 13, bold: true, fill: '#fff', anchor: 'middle' }));
+  head.push(rectS(XR[3], headerTop+32, XR[0] + W[0] - XR[3], 24, { fill: COL.header, stroke: 'none' }));
+  head.push(txt((XR[3] + XR[0] + W[0]) / 2, headerTop+32, 24, '改正後', { fs: 13, bold: true, fill: '#fff', anchor: 'middle' }));
   for (let c = 0; c < 4; c++){
     for (const X of [XL, XR]){
-      head.push(txt(X[c] + W[c] / 2, 72, 16, state.meta.headers[c], { fs: 11, fill: COL.header, anchor: 'middle' }));
-      if (editing) head.push(rectS(X[c], 72, W[c], 16, { fill: 'transparent', stroke: 'none', data: { kind: 'header' } }));
+      head.push(txt(X[c] + W[c] / 2, headerTop+60, 16, state.meta.headers[c], { fs: 11, fill: COL.muted, anchor: 'middle' }));
+      if (editing) head.push(rectS(X[c], headerTop+60, W[c], 16, { fill: 'transparent', stroke: 'none', data: { kind: 'header' } }));
     }
   }
-  if (editing) head.push(rectS(totalW / 2 - 260, 10, 520, 30, { fill: 'transparent', stroke: 'none', data: { kind: 'title' } }));
+  if (editing) head.push(rectS(totalW / 2 - 260, headerTop-4, 520, 30, { fill: 'transparent', stroke: 'none', data: { kind: 'title' } }));
 
   // 遷移矢印（同じ先へ向かう複数の矢印は合流、同じ元から出る複数の矢印は分岐）
   const arrows = [];
   const curve = state.meta.settings.arrowStyle === 'curve', elbow = state.meta.settings.arrowStyle === 'elbow';
-  const ah = 10;
+  const ah = ARROW_HEAD;
   const anchorOf = (type, id) => type !== 'team' ? ctx.anchors.task[id] : ctx.anchors.box[id];
   const items = displayLinks(I).map(l => ({ l, a: anchorOf(l.fromType, l.fromId), b: anchorOf(l.toType, l.toId), col: linkColor(l, I) })).filter(o => o.a && o.b);
   const groupBy = keyFn => { const m = new Map(); items.forEach(o => { const k = keyFn(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }); return m; };
@@ -1153,7 +1157,7 @@ function buildSvgLayout(mode, options = {}){
   const trunkStyle=group=>new Set(group.map(styleKey)).size===1
     ? {col:group[0].col,dash:linkScope(group[0].l,I)==='outer'?' stroke-dasharray="6 4"':''}
     : {col:COL.gray,dash:group.every(o=>linkScope(o.l,I)==='outer')?' stroke-dasharray="6 4"':''};
-  // 折れ線の分岐幹は12px、合流幹は20px（半径3pxの丸と10pxの矢じりの間に7px）。
+  // 折れ線の分岐幹は12px、合流幹は20px（半径3pxの丸と9pxの矢じりの間に8px）。
   const splitGap=elbow?ELBOW_SPLIT_GAP:Math.max(22,G*0.26);
   const mergeGap=elbow?ELBOW_MERGE_GAP:splitGap;
   const isMerged=o=>merges.get(`${o.l.toId}|${styleKey(o)}`).length>1;
@@ -1272,7 +1276,7 @@ function buildSvgLayout(mode, options = {}){
           ? `M${x1},${middle + 2} L${x1},${bottom} L${x0},${bottom}`
           : `M${x0},${top} L${x1},${top} L${x1},${middle - 2}`;
       }
-      arrowPart(group,true,`<path d="${path}" fill="none" stroke="${col}" stroke-width="2.2"${dash}/>`);
+      arrowPart(group,true,`<path d="${path}" fill="none" stroke="${col}" stroke-width="2"${dash}/>`);
     }
   }
 
@@ -1292,8 +1296,8 @@ function buildSvgLayout(mode, options = {}){
       draw(lx,cy);parts.push(txt(lx+w+6,cy-9,18,label,{fs:11}));lx+=width;
     };
     const line=(col,dash=false,team=false)=>(x,y)=>{
-      parts.push(`<path d="M${x},${y} H${x+26}${team?' M'+x+','+(y-7)+' h5 v14 h-5':''}" fill="none" stroke="${col}" stroke-width="2"${dash?' stroke-dasharray="6 4"':''}/>`);
-      parts.push(`<polygon points="${x+32},${y} ${x+24},${y-4} ${x+24},${y+4}" fill="${col}"/>`);
+      parts.push(`<path d="M${x},${y} H${x+23}${team?' M'+x+','+(y-7)+' h5 v14 h-5':''}" fill="none" stroke="${col}" stroke-width="2"${dash?' stroke-dasharray="6 4"':''}/>`);
+      parts.push(`<polygon points="${x+32},${y} ${x+23},${y-4.5} ${x+23},${y+4.5}" fill="${col}"/>`);
     };
     const mark=(label,col)=>(x,y)=>parts.push(badge(x,y-7,label,col));
     const junction=split=>(x,y)=>parts.push(`<path d="M${x},${y} H${x+16} M${x+16},${y} L${x+32},${y-7} M${x+16},${y} L${x+32},${y+7}" transform="${split?'':'translate('+(2*x+32)+' 0) scale(-1 1)'}" fill="none" stroke="${COL.gray}" stroke-width="2"/><circle cx="${x+16}" cy="${y}" r="3" fill="${COL.gray}"/>`);
@@ -1311,7 +1315,7 @@ function buildSvgLayout(mode, options = {}){
     item('reference',(x,y)=>parts.push(txt(x,y-9,18,'#1',{fs:11,fill:COL.gray})),'ページをまたぐ移管（同じ番号）');
     item('note',(x,y)=>parts.push(rectS(x,y-8,24,16,{fill:NOTE_COLORS.yellow.fill,stroke:NOTE_COLORS.yellow.stroke,sw:1})),'付箋（メモ）');
     const h=cy-ly+17;
-    legend.push('<g class="diagram-legend">',rectS(margin,ly,totalW-margin*2,h,{fill:'#FAFAFA',stroke:'#D0D0D0'}),...parts,'</g>');
+    legend.push('<g class="diagram-legend">',rectS(margin,ly,totalW-margin*2,h,{fill:'#FFFFFF',stroke:COL.gray}),...parts,'</g>');
     bottom=ly+h;
   }
   if(state.meta.settings.showCounts && options.lastPage!==false){
@@ -1322,10 +1326,10 @@ function buildSvgLayout(mode, options = {}){
   const omitC = state.current.length - vis.current.length, omitR = state.revised.length - vis.revised.length;
   if ((omitC || omitR) && options.lastPage !== false){
     const parts = []; if (omitC) parts.push(`現行 ${omitC}${lvName(0)}`); if (omitR) parts.push(`改正後 ${omitR}${lvName(0)}`);
-    legend.push(txt(margin, bottom + 6, 18, `※ 表示を絞り込んでいます（${parts.join('・')}を省略）`, { fs: 11.5, fill: '#666' }));
+    legend.push(txt(margin, bottom + 6, 18, `※ 表示を絞り込んでいます（${parts.join('・')}を省略）`, { fs: 11, fill: COL.muted }));
     bottom += 24;
   }
-const contentH=Math.ceil(bottom+20);
+const contentH=Math.ceil(bottom+(options.print?20:LY.margin));
   const totalH=options.pageH||contentH;
   if(options.pageNo)legend.push(txt(totalW/2,totalH-24,16,`${options.pageNo} / ${options.pageCount}`,{fs:11,anchor:'middle',fill:'#6B6B6B'}));
 
@@ -1345,18 +1349,18 @@ function wrapRelation(parts,start,interactive,kind,id){
 }
 function dataAttr(data){ return data ? Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('') : ''; }
 function rectS(x, y, w, h, o = {}){
-  const open = `<rect x="${x}" y="${y}" width="${w}" height="${h}"${o.rx ? ` rx="${o.rx}"` : ''} fill="${o.fill || '#fff'}" stroke="${o.stroke || COL.orange}" stroke-width="${o.sw || 1.5}"${o.dash ? ` stroke-dasharray="${o.dash}"` : ''}${o.cls ? ` class="${o.cls}"` : ''}${dataAttr(o.data)}`;
+  const open = `<rect x="${x}" y="${y}" width="${w}" height="${h}"${o.rx ? ` rx="${o.rx}"` : ''} fill="${o.fill || '#fff'}" stroke="${o.stroke || COL.gray}" stroke-width="${o.sw || 1}"${o.dash ? ` stroke-dasharray="${o.dash}"` : ''}${o.cls ? ` class="${o.cls}"` : ''}${dataAttr(o.data)}`;
   return o.tip ? `${open}><title>${esc(o.tip)}</title></rect>` : `${open}/>`;
 }
 /* y = 行の上端、lh = 行の高さ */
 function txt(x, y, lh, s, o = {}){
   const fs = o.fs || 13;
   const base = (y + lh / 2 + fs * 0.36).toFixed(2);
-  return `<text x="${x}" y="${base}" font-size="${fs}"${o.bold ? ' font-weight="bold"' : ''} fill="${o.fill || '#000'}"${o.anchor ? ` text-anchor="${o.anchor}"` : ''}${dataAttr(o.data)}>${esc(s)}</text>`;
+  return `<text x="${x}" y="${base}" font-size="${fs}"${o.bold ? ' font-weight="bold"' : ''} fill="${o.fill || COL.ink}"${o.anchor ? ` text-anchor="${o.anchor}"` : ''}${dataAttr(o.data)}>${esc(s)}</text>`;
 }
 function badge(x, y, label, col){
   const w = Math.ceil(textW(label, 9.5, true)) + 8;
-  return rectS(x, y, w, 14, { fill: col, stroke: 'none', rx: 3 }) + txt(x + w / 2, y, 14, label, { fs: 9.5, bold: true, fill: '#fff', anchor: 'middle' });
+  return rectS(x, y, w, 14, { fill: col, stroke: 'none' }) + txt(x + w / 2, y, 14, label, { fs: 9.5, bold: true, fill: '#fff', anchor: 'middle' });
 }
 
 function layoutSide(side, X, dir, ctx){
@@ -1371,16 +1375,16 @@ function layoutSide(side, X, dir, ctx){
   const inMulti = id => editing && !ui.linkMode && ui.multi.length > 1 && ui.multi.includes(id);
   const inner = c => dir > 0 ? X[c] + W[c] : X[c];
   const outer = c => dir > 0 ? X[c] : X[c] + W[c];
-  const gapOf = lv => lv === 0 ? 16 : 10;
+  const gapOf = lv => lv === 0 ? 16 : 8;
 
   const measureOrg = (n, lv) => {
     if (lv > 0 && n.skip) return { skip: true, ownH: 0, boxH: 0 };
     const iw = W[lv] - LY.padX * 2;
     const name = wrap(n.name || '（名称未入力）', LY.fs, iw, true);
     const prev = (n.status === 'renamed' && n.prevName) ? wrap('（旧：' + n.prevName + '）', LY.nfs, iw, false) : [];
-    const boxH = Math.max(34, LY.padY * 2 + name.length * LY.lh + prev.length * LY.nlh);
+    const boxH = Math.max(36, LY.padY * 2 + name.length * LY.lh) + prev.length * LY.nlh;
     const note = n.note ? wrap(n.note, LY.nfs, W[lv], false) : [];
-    const noteH = note.length ? 3 + note.length * LY.nlh : 0;
+    const noteH = note.length ? 4 + note.length * LY.nlh : 0;
     return { name, prev, note, boxH, noteH, ownH: boxH + noteH };
   };
   const measureTasks = team => {
@@ -1409,30 +1413,30 @@ function layoutSide(side, X, dir, ctx){
     me.H = Math.max(me.ownH, me.kidsH);
     return me.H;
   };
-  const line = pts => ctx.lines.push(`<polyline points="${pts.map(p => p.map(v => +v.toFixed(2)).join(',')).join(' ')}" fill="none" stroke="${COL.orange}" stroke-width="1.5"/>`);
+  const line = pts => ctx.lines.push(`<polyline points="${pts.map(p => p.map(v => +v.toFixed(2)).join(',')).join(' ')}" fill="none" stroke="${COL.structure}" stroke-width="1.2"/>`);
 
   const drawOrgBox = (n, lv, me, bt) => {
     const start=ctx.shapes.length;
     if(['new','abolished','renamed'].includes(n.status))ctx.legendUsed.add(n.status);
     const x = X[lv], w = W[lv];
     ctx.noteAnchors[n.id]={x:outer(lv),y:bt+me.boxH/2,col:lv};
-    let fill = '#fff', tc = '#000';
-    if (n.status === 'abolished'){ fill = COL.grayBg; tc = '#595959'; }
+    let fill = '#fff', tc = COL.ink;
+    if (n.status === 'abolished'){ fill = COL.grayBg; tc = COL.gray; }
     if (n.status === 'new') fill = COL.newBg;
     const src = lv === 2 && isSrc('team', n.id);
     const tip = editing ? (lv === 2 ? `クリックで「${n.name}」と業務一覧を編集（右クリックでメニュー）` : `クリックで「${n.name}」を編集（右クリックでメニュー）`) : null;
     // 箱の外側にも少し余白を持たせた、クリック用の透明な領域
     if (editing) ctx.shapes.push(rectS(x - 8, bt - 4, w + 16, me.boxH + 8, { fill: 'rgba(255,255,255,.01)', stroke: 'none', cls: 'hitpad', tip, data: { kind: 'node', id: n.id } }));
-    ctx.shapes.push(rectS(x, bt, w, me.boxH, { fill, stroke: COL.orange, tip, data: interactive && (editing || lv===2) ? { kind: 'node', id: n.id } : null }));
+    ctx.shapes.push(rectS(x, bt, w, me.boxH, { fill, stroke: COL.gray, tip, data: interactive && (editing || lv===2) ? { kind: 'node', id: n.id } : null }));
     if (sel('node', n.id) || src) ctx.overlay.push(rectS(x - 3, bt - 3, w + 6, me.boxH + 6, { fill: 'none', stroke: src ? COL.orange : COL.sel, sw: 2.5, dash: src ? '5 3' : null, rx: 3 }));
     const blockH = me.name.length * LY.lh + me.prev.length * LY.nlh;
     let ty = bt + (me.boxH - blockH) / 2;
     me.name.forEach(ln => { ctx.shapes.push(txt(x + w / 2, ty, LY.lh, ln, { fs: LY.fs, bold: true, fill: tc, anchor: 'middle' })); ty += LY.lh; });
-    me.prev.forEach(ln => { ctx.shapes.push(txt(x + w / 2, ty, LY.nlh, ln, { fs: LY.nfs, fill: '#666', anchor: 'middle' })); ty += LY.nlh; });
+    me.prev.forEach(ln => { ctx.shapes.push(txt(x + w / 2, ty, LY.nlh, ln, { fs: LY.nfs, fill: COL.muted, anchor: 'middle' })); ty += LY.nlh; });
     if (n.status === 'new') ctx.shapes.push(badge(x + w - 32, bt - 7, 'NEW', COL.newBadge));
     if (n.status === 'renamed') ctx.shapes.push(badge(x + w - 52, bt - 7, '名称変更', COL.renamed));
     if (n.status === 'abolished') ctx.shapes.push(badge(x + w - 32, bt - 7, '廃止', '#757575'));
-    let ny = bt + me.boxH + 3;
+    let ny = bt + me.boxH + 4;
     me.note.forEach(ln => { ctx.shapes.push(txt(x + w / 2, ny, LY.nlh, ln, { fs: LY.nfs, bold: true, fill: COL.note, anchor: 'middle' })); ny += LY.nlh; });
     wrapRelation(ctx.shapes,start,interactive,'org',n.id);
   };
@@ -1443,7 +1447,7 @@ function layoutSide(side, X, dir, ctx){
     const bg = ctx.decor.boxBg.get(team.id) || '#fff';
     const tip = editing ? `クリックで「${team.name}」の業務一覧を編集` : null;
     if (editing) ctx.shapes.push(rectS(x - 8, top - 2, w + 16, tm.boxH + 6, { fill: 'rgba(255,255,255,.01)', stroke: 'none', cls: 'hitpad', tip, data: { kind: 'taskbox', id: team.id } }));
-    ctx.shapes.push(rectS(x, top, w, tm.boxH, { fill: bg, stroke: COL.orange, tip, data: interactive ? { kind: 'taskbox', id: team.id } : null }));
+    ctx.shapes.push(rectS(x, top, w, tm.boxH, { fill: bg, stroke: COL.gray, tip, data: interactive ? { kind: 'taskbox', id: team.id } : null }));
     if (sel('taskbox', team.id) || isSrc('team', team.id)) ctx.overlay.push(rectS(x - 3, top - 3, w + 6, tm.boxH + 6, { fill: 'none', stroke: isSrc('team', team.id) ? COL.orange : COL.sel, sw: 2.5, dash: isSrc('team', team.id) ? '5 3' : null, rx: 3 }));
     wrapRelation(ctx.shapes,start,interactive,'box',team.id);
     const boxCol = ctx.decor.boxText.get(team.id);
@@ -1453,7 +1457,7 @@ function layoutSide(side, X, dir, ctx){
       const k = r.k;
       if(['new','abolished'].includes(k.status))ctx.legendUsed.add(k.status);
       if(r.partial)ctx.legendUsed.add('partial');
-      let fill = '#000', bold = false, strike = false;
+      let fill = COL.ink, bold = false, strike = false;
       if (boxCol){ fill = boxCol; bold = true; }
       const tc = ctx.decor.taskColor.get(k.id); if (tc){ fill = tc; bold = true; }
       if (k.status === 'abolished'){ fill = COL.gray; bold = false; strike = true; }
