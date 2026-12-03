@@ -2615,7 +2615,8 @@ function panelHome(){
         '現行／改正後、追加／置き換えを選び、ツリーと行番号付き警告を確認します。',
         '改正後の継続・移動・未対応・新設の予測を確認し、［取り込む］を押します。')),
       guideTopic('取り込み結果の確認',guideList('警告のある行は対象外です。空欄の課・係は「なし」と表示されます。',
-        '同名の業務・詳細を自動で対応づけます。追加時は入力外の既存未対応業務も対象です。',
+        '改正後の取り込みでは、現行側の同名の業務・詳細と自動で対応づけます。追加時は既存の未対応業務も対象です。',
+        '詳細の候補を一つに絞れない場合は未対応になります。',
         '確定前は保存データ・履歴を変更しません。確定後は元に戻すで復元できます。'),
         guideNote('置き換えでは対象側の既存データが置き換わり、対応が外れます。必要なデータは事前にJSON保存してください。')),
       guideTopic('AIで表を作る',guideList('［AI用プロンプト］で事務分掌規則などから表を作る指示文をコピーできます。',
@@ -2630,7 +2631,7 @@ function panelHome(){
         guideNote('キー操作は対象の選択や入力状態に応じて働きます。日本語変換中のEnterは確定しません。')),
       guideTopic('詳細・順序',guideList('業務行を選び、右パネルの詳細一覧で追加・編集・削除・上下移動します。',
         '同じ一覧の行や同じ親の組織は↑・↓またはドラッグで並べ替えます。対象の上半分／下半分へドロップすると前／後へ挿入します。',
-        '青い破線の枠は候補、太い枠は移管先、横線は挿入位置。Escで中止、1回のドロップは元に戻す1回で復元できます。'),
+        '青い破線の枠は候補、太い枠は現在のドロップ先、横線は挿入位置です。Escで中止、1回のドロップは元に戻す1回で復元できます。'),
         guideNote('行揃えが優先されます。検索・リンク作成中は移管・並べ替えのドラッグはできません。'))),
     guideSec('transfer','業務の移管・チェック',
       guideTopic('業務・詳細を移す',guideList('現行の業務・詳細を選び、改正後の係の箱へドラッグすると移管、業務・詳細の行へドラッグすると統合します。',
@@ -2658,7 +2659,7 @@ function panelHome(){
         '［詳細を表示する］をオフにすると親業務へ矢印を集約します。一部の詳細だけにリンクがあれば「一部」と表示します。'),
         guideNote('絞り込みや詳細表示の設定は図の出力にも反映します。チェックとCSVは詳細単位です。')),
       guideTopic('部を一時的にたたむ',guideList('編集時に部を右クリックして［部を折りたたむ］。要約の［＋ 展開］で戻します。',
-        '反対側の対応行は維持するので図全体が短くならないことがあります。検索・リンク作成中は一時展開します。'),
+        '反対側の対応行は維持するので図全体が短くならないことがあります。検索では移動先の部だけ、リンク作成中はすべての部を一時展開します。'),
         guideNote('部の折りたたみ・検索・ズーム・強調は一時表示で、保存・履歴・出力には反映しません。付箋一覧・チェックから移動すると対象部を展開します。')),
       guideTopic('矢印と図の寸法',guideList('［表示］の［矢印の形］で曲線／折れ線／直線、［中央の幅］で左右の間隔を調整します。密集する折れ線は中央幅を自動拡張します。',
         '［並び順を整える…］では逆転数の改善前後を確認して、改正後の同じ係内の業務・同じ課内の係だけを並べ替えます。',
@@ -4694,7 +4695,7 @@ document.addEventListener('keydown', e => {
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
   if(mod&&k==='f'&&!ui.linkMode){e.preventDefault();openSearch();return;}
   if(e.key==='F2'&&!ui.linkMode&&ui.mode==='edit'&&['node','task'].includes(ui.selected?.kind)){e.preventDefault();beginInlineName(ui.selected.id);return;}
-  if(e.code==='Space'&&!mod&&!e.altKey&&!e.target.closest?.('button,a,[role=button],[role=separator]')){e.preventDefault();spacePan=true;$('#canvasWrap').classList.add('pan-ready');return;}
+  if(e.code==='Space'&&!mod&&!e.altKey&&!e.target.closest?.('button,a,summary,[role=button],[role=separator]')){e.preventDefault();spacePan=true;$('#canvasWrap').classList.add('pan-ready');return;}
   if (mod && k === 'z' && !e.shiftKey){ e.preventDefault(); undo(); }
   else if (mod && (k === 'y' || (k === 'z' && e.shiftKey))){ e.preventDefault(); redo(); }
   else if ((e.key === 'Delete') && ui.selected && ui.mode === 'edit'){
