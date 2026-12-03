@@ -39,6 +39,7 @@
   .btn:disabled{opacity:.35;cursor:default;background:transparent}
   .btn.ghost{border-color:transparent;background:transparent}
   .btn.ghost:hover,.btn.ghost.active{background:var(--hover)}
+  #btnPanel.active{border-color:var(--sel);background:#EFF6FF}
   .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
   .btn.primary:hover,.btn.primary.active{background:#C95F14;border-color:#C95F14}
   .btn.on{background:var(--accent-weak);border-color:#F6C9A4;color:#B2520E}
@@ -268,6 +269,8 @@
     #toolbar .compact-only{display:block}
     #toolbar #btnCopy,#toolbar #badgeLeak,#toolbar #badgeOrphan{display:none}
     #toolbar .btn[data-menu]:not([data-menu="mMore"]),#toolbar #btnLink,#toolbar .tb-center .seg button{font-size:0;gap:0;padding:0;width:var(--ui-control);justify-content:center}
+    #toolbar #btnPanel{gap:0;padding:0;width:var(--ui-control);justify-content:center}
+    #panelButtonLabel{display:none}
     #toolbar .btn .caret{display:none}
     #toolbar .divider{display:none}
   }
@@ -282,6 +285,32 @@
     #panelResize{position:absolute;right:min(var(--panel-w),calc(100% - 32px));top:0;bottom:0}
     #canvasWrap{padding:12px}
   }
+  /* 初回案内とチュートリアルは操作画面だけに置く。 */
+  #newProjectDlg{width:min(640px,calc(100% - 32px));max-height:calc(100% - 32px);padding:0;border:0;color:var(--ink)}
+  #newProjectDlg:not([open]){display:none}
+  #newProjectDlg::backdrop{background:rgba(16,24,40,.45)}
+  #newProjectDlg .dlg-h{gap:8px}
+  #newProjectDlg .dlg-h span{overflow-wrap:anywhere}
+  .project-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin:12px 0}
+  .project-choices .btn{white-space:normal;min-height:var(--ui-control);height:auto;padding:8px 12px;justify-content:center;text-align:center;line-height:1.5}
+  #welcomeTutorial{grid-column:1/-1}
+  #welcomeTutorial[hidden],#welcomeHelp[hidden],#tutorialJump[hidden],#tutorialAi[hidden],#tutorialCreate[hidden],#tutorialNext[hidden],#tutorialBack[hidden]{display:none}
+  #tutorial{flex:none;background:var(--surface);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px;position:relative}
+  #tutorial[hidden]{display:none}
+  .tutorial-copy{flex:1 1 320px;min-width:0}
+  #tutorialTitle{font-weight:700;margin:0 0 4px;font-size:var(--ui-size)}
+  #tutorialText{margin:0;line-height:1.55;max-height:min(23vh,144px);overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
+  #tutorialStatus{color:var(--muted);font-size:calc(var(--ui-size) - 1px);margin-top:4px;overflow-wrap:anywhere}
+  .tutorial-actions{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+  .tutorial-actions .btn{height:auto;min-height:var(--ui-small);white-space:normal;padding:4px 8px}
+  .tutorial-target{outline:2px dashed var(--sel);outline-offset:2px}
+  #diagram rect.tutorial-target{stroke:#2F6FEB!important;stroke-width:3px!important;stroke-dasharray:5 3;outline:none}
+  #diagram g.tutorial-target{outline:none}
+  #diagram g.tutorial-target path:not(.linkhit),#diagram g.tutorial-target circle,#diagram g.tutorial-target polygon{filter:drop-shadow(0 0 2px #2F6FEB)}
+  @media(max-width:720px){
+    #tutorial{gap:4px;padding:4px 8px}
+    #tutorialText{max-height:min(16vh,104px)}
+  }
   @media print{
     @page{size:A4 landscape;margin:8mm}
     @page printA3{size:A3 landscape;margin:8mm}
@@ -290,7 +319,7 @@
     .printPage{break-inside:avoid;break-after:page}
     .printPage:last-child{break-after:auto}
     body{background:#fff;display:block}
-    #toolbar,#main,#toast{display:none!important}
+    #toolbar,#main,#toast,#tutorial,#newProjectDlg{display:none!important}
     #printArea{display:block}
     #printArea svg{display:block;width:100%;height:auto;print-color-adjust:exact;-webkit-print-color-adjust:exact}
   }
@@ -315,10 +344,6 @@
     <span class="pill edit-only" id="badgeLeak" title="クリックで次の該当業務へ移動"></span>
     <span class="pill edit-only" id="badgeOrphan" title="クリックで次の該当業務へ移動"></span>
     <span class="divider edit-only"></span>
-    <button class="btn ghost icon" id="btnUndo" title="元に戻す（Ctrl+Z）" aria-label="元に戻す（Ctrl+Z）"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
-    <button class="btn ghost icon" id="btnRedo" title="やり直し（Ctrl+Y）" aria-label="やり直し（Ctrl+Y）"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
-    <button class="btn ghost icon" id="btnPanel" title="右側の編集パネルを表示／非表示" aria-label="右側の編集パネルを表示／非表示"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
-    <span class="divider"></span>
     <div class="menu-wrap compact-only edit-only">
       <button class="btn ghost icon" data-menu="mMore" title="その他の操作" aria-label="その他の操作" aria-expanded="false">…</button>
       <div class="menu" id="mMore">
@@ -327,22 +352,12 @@
         <button class="mi" id="moreOrphan">出所不明</button>
       </div>
     </div>
+    <button class="btn ghost icon" id="btnUndo" title="元に戻す（Ctrl+Z）" aria-label="元に戻す（Ctrl+Z）"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button class="btn ghost icon" id="btnRedo" title="やり直し（Ctrl+Y）" aria-label="やり直し（Ctrl+Y）"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+    <span class="divider"></span>
+    <button class="btn ghost" id="btnPanel" title="編集パネルを開く" aria-label="編集パネルを開く" aria-controls="panel" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg><span id="panelButtonLabel">編集パネル</span></button>
     <div class="menu-wrap">
-      <button class="btn ghost" data-menu="mFile" title="ファイル" aria-label="ファイル" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>ファイル<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-      <div class="menu" id="mFile">
-        <button class="mi" id="btnNew"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>新規作成</button>
-        <button class="mi" id="btnSample"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg>サンプルを表示</button>
-        <hr>
-        <button class="mi" id="btnOpen"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>開く…<span class="sub">JSON</span></button>
-        <button class="mi" id="btnImport"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 15 3 3-3 3"/></svg>テキストで取り込む…<span class="sub">現行／改正後</span></button>
-        <button class="mi" id="btnSave"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>保存<span class="sub">Ctrl+S</span></button>
-        <hr>
-        <div class="mrow" title="ブラウザ内に自動保存します（共用端末ではOFF推奨）"><span>ブラウザに自動保存</span><label class="switch"><input type="checkbox" id="chkAutosave" aria-label="ブラウザに自動保存"><span></span></label></div>
-        <button class="mi danger" id="btnClearStore"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>ブラウザの保存データを消去</button>
-      </div>
-    </div>
-    <div class="menu-wrap">
-      <button class="btn ghost" data-menu="mView" title="表示" aria-label="表示" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>表示<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      <button class="btn ghost" data-menu="mView" title="表示設定" aria-label="表示設定" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>表示設定<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="menu" id="mView">
         <label class="mrow"><input type="checkbox" id="chkSlideFrame"> 16:9の枠を表示（画面のみ）</label>
         <button class="mi" id="btnSearch"><svg class="i" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>図内検索<span class="sub">Ctrl+F</span></button>
@@ -372,6 +387,20 @@
         <button class="mi" id="btnHeaders"><svg class="i" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>タイトル・階層名を変更</button>
       </div>
     </div>
+    <span class="divider"></span>
+    <div class="menu-wrap">
+      <button class="btn ghost" data-menu="mFile" title="ファイル" aria-label="ファイル" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>ファイル<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="menu" id="mFile">
+        <button class="mi" id="btnNew"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>新規作成</button>
+        <hr>
+        <button class="mi" id="btnOpen"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>開く…<span class="sub">JSON</span></button>
+        <button class="mi" id="btnImport"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 15 3 3-3 3"/></svg>テキストで取り込む…<span class="sub">現行／改正後</span></button>
+        <button class="mi" id="btnSave"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>保存<span class="sub">Ctrl+S</span></button>
+        <hr>
+        <div class="mrow" title="ブラウザ内に自動保存します（共用端末ではOFF推奨）"><span>ブラウザに自動保存</span><label class="switch"><input type="checkbox" id="chkAutosave" aria-label="ブラウザに自動保存"><span></span></label></div>
+        <button class="mi danger" id="btnClearStore"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>ブラウザの保存データを消去</button>
+      </div>
+    </div>
     <div class="menu-wrap">
       <button class="btn primary" data-menu="mExport" title="出力" aria-label="出力" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>出力<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="menu" id="mExport">
@@ -389,6 +418,21 @@
     </div>
   </div>
 </header>
+<section id="tutorial" aria-label="操作チュートリアル" hidden>
+  <div class="tutorial-copy">
+    <h2 id="tutorialTitle" aria-live="polite"></h2>
+    <p id="tutorialText" tabindex="0"></p>
+    <div id="tutorialStatus" aria-live="polite"></div>
+  </div>
+  <div class="tutorial-actions">
+    <button class="btn small" id="tutorialJump" hidden>対象へ移動</button>
+    <button class="btn small" id="tutorialAi" hidden>AI用プロンプトを開く</button>
+    <button class="btn small" id="tutorialBack">戻る</button>
+    <button class="btn primary small" id="tutorialNext">次へ</button>
+    <button class="btn primary small" id="tutorialCreate" hidden>新規作成</button>
+    <button class="btn small" id="tutorialEnd">終了（スキップ）</button>
+  </div>
+</section>
 <div id="main">
   <div id="stage">
     <div id="canvasWrap"><div id="diagramHost"></div></div>
@@ -405,6 +449,20 @@
   <div id="panelResize" role="separator" tabindex="0" aria-orientation="vertical" aria-label="編集パネルの幅" title="ドラッグで幅調整、ダブルクリックで標準幅。左右キーでも調整できます"></div>
   <aside id="panel"></aside>
 </div>
+<dialog class="dlg" id="newProjectDlg" aria-labelledby="projectTitle" aria-describedby="projectIntro">
+  <div class="dlg-h"><span id="projectTitle">新規作成</span><button class="btn ghost icon" id="projectClose" aria-label="閉じる">✕</button></div>
+  <div class="dlg-b">
+    <p id="projectIntro">作成方法を選択してください。</p>
+    <div class="project-choices">
+      <button class="btn primary" id="welcomeTutorial" hidden>サンプルで試す（チュートリアル）</button>
+      <button class="btn" id="projectSample">新規作成（サンプルあり）</button>
+      <button class="btn" id="projectBlank">新規作成（白紙）</button>
+    </div>
+    <p>サンプルあり：見本の組織・業務・移管をひな形にします。<br>白紙：組織・業務がない状態から作成します。</p>
+    <p id="welcomeHelp" hidden>後からでも［ファイル］→［新規作成］で作成方法を選択できます。</p>
+  </div>
+  <div class="dlg-f"><button class="btn" id="projectCancel">閉じる</button></div>
+</dialog>
 <div class="dlg-back" id="importDlg">
   <div class="dlg" role="dialog" aria-modal="true">
     <div class="dlg-h"><span id="impTitle">組織・業務をテキストで取り込む</span><button class="btn ghost icon" id="impClose" title="閉じる">✕</button></div>
@@ -547,6 +605,7 @@ const ADD_H = 14; // 箱の下余白8pxと箱間の空き8pxを使う（計測�
 const STORE_KEY ='otm:v1:' + location.pathname;
 const AUTOSAVE_KEY = 'otm:autosave:' + location.pathname;
 const UI_SIZE_KEY='otm:ui-size', PANEL_WIDTH_KEY='otm:panel-width', PANEL_DEFAULT_WIDTH=340;
+const WELCOME_KEY='otm:welcome-v1';
 
 /* ---------- ユーティリティ ---------- */
 const $ = s => document.querySelector(s);
@@ -663,15 +722,10 @@ function defaultState(){
     current: [], revised: [], links: [], notes: []
   };
 }
-function blankState(){
+function blankState(){return defaultState();}
+function sampleState(forNew=false){
   const s = defaultState();
-  const d = mkNode(0, 'A部'); const sec = mkNode(1, '○○課'); const tm = mkNode(2, '○○係');
-  tm.tasks.push(mkTask('業務1'), mkTask('業務2'));
-  sec.children.push(tm); d.children.push(sec); s.current.push(d);
-  return s;
-}
-function sampleState(){
-  const s = defaultState();
+  if(!forNew)s.meta.title+='（サンプル）';
   const t = (x, st) => mkTask(x, st);
   const cp = k => cloneTask(k, true);
   const tm = (name, tasks, o) => Object.assign(mkNode(2, name), { tasks }, o || {});
@@ -872,6 +926,7 @@ function runChecks(){
 let state = null;
 let undoStack = [], redoStack = [], lastSnap = '';
 let dirty = false;
+let tutorial=null, tutorialTargets=[], welcomeDialog=false, projectReturnFocus=null, tutorialJumpIndex=0;
 const ui = { mode: 'edit', selected: null, multi: [], anchor: null, linkMode: false, linkSource: null, pendingTarget: null, zoom: 1, focusTask: null, foldedDepts:new Set(), cursor: { leak: -1, orphan: -1 }, autosave: true };
 
 function cleanNoteText(v){return typeof v==='string'?v.replace(/\r\n?/g,'\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu,''):'';}
@@ -894,6 +949,7 @@ function noteLabel(info){
   return sideName(info.side)+' / '+pathOf(info)+(isRow(info)?' / '+(info.task.text||'（未入力）'):info.node.skip?' / '+info.node.name+'（線のみ）':'');
 }
 function setState(s, { resetHistory = true } = {}){
+  endTutorial();
   finishInlineName(false); closeSearch(false); resetPan();
   state = s; ui.foldedDepts.clear(); pruneNotes(); ui.selected = null; ui.multi = []; ui.anchor = null; ui.linkMode = false; ui.linkSource = null; ui.pendingTarget = null;
   if (resetHistory){ undoStack = []; redoStack = []; }
@@ -2408,6 +2464,7 @@ function renderDiagram(){
   el.setAttribute('height', Math.round(H * ui.zoom));
   bindDiagramInteraction(el,layout);
   positionInlineName();
+  refreshTutorialHighlights();
 }
 function renderAll(){ renderDiagram(); renderToolbar(); renderPanel(); }
 
@@ -2426,9 +2483,7 @@ function renderToolbar(){
   document.querySelectorAll('#printPaper input').forEach(e=>e.checked=e.value===state.meta.settings.printPaper);
   renderDeptList();
   const preview=ui.mode!=='edit';
-  $('#btnPanel').classList.toggle('active',preview?!!ui.previewNotesOpen:ui.panelOpen);
-  $('#btnPanel').setAttribute('aria-pressed',String(preview?!!ui.previewNotesOpen:ui.panelOpen));
-  $('#btnPanel').title=preview?'付箋の一覧を表示／非表示':'右側の編集パネルを表示／非表示';
+  updatePanelButton();
   document.body.classList.toggle('preview-notes-open',preview&&!!ui.previewNotesOpen);
   document.querySelectorAll('#segArrow button').forEach(b => { const active=b.dataset.v===state.meta.settings.arrowStyle;b.classList.toggle('cur',active);b.setAttribute('aria-pressed',String(active)); });
   $('#rngGap').value = state.meta.settings.centerGap;
@@ -2471,6 +2526,7 @@ function renderToolbar(){
   bo.title = orphans.length ? 'クリックで次の出所不明の業務へ移動' : '改正後の業務はすべて移行元か新設が決まっています';
   $('#moreLeak').textContent=bl.textContent;$('#moreOrphan').textContent=bo.textContent;
   $('#moreLeak').disabled=!leaks.length;$('#moreOrphan').disabled=!orphans.length;
+  refreshTutorialHighlights();
 }
 
 function renderDeptList(){
@@ -2552,12 +2608,23 @@ function initPanelResize(){
   });
   window.addEventListener('resize',()=>{setPanelWidth(panelWidth,false);closeMenus();});
 }
+function panelButtonInfo(preview,open){
+  const label=preview?'付箋一覧':'編集パネル';
+  return {label,open:!!open,description:label+(open?'を閉じる':'を開く')};
+}
+function updatePanelButton(){
+  const preview=ui.mode!=='edit',info=panelButtonInfo(preview,preview?ui.previewNotesOpen:ui.panelOpen),b=$('#btnPanel');
+  $('#panelButtonLabel').textContent=info.label;
+  b.classList.toggle('active',info.open);b.setAttribute('aria-pressed',String(info.open));
+  b.title=info.description;b.setAttribute('aria-label',info.description);
+}
 function setPanelOpen(open){
   ui.panelOpen = open;
   try { localStorage.setItem('otm:panel', open ? '1' : '0'); } catch (e) {}
   document.body.classList.toggle('panel-closed', !open);
-  const b = $('#btnPanel'); if (b){b.classList.toggle('active', open);b.setAttribute('aria-pressed',String(open));}
+  updatePanelButton();
   positionInlineName();
+  refreshTutorialHighlights();
 }
 function revealNote(id){
   const n=state.notes.find(v=>v.id===id),info=n&&buildIndex().get(n.targetId);if(!info)return;
@@ -2595,6 +2662,9 @@ function panelNote(n){
   return [h('div',{class:'p-head'},'付箋（メモ）'),h('div',null,noteLabel(info)),field('文字',ta),field('色',color),btn('対象へ移動',()=>{const x=buildIndex().get(n.targetId);if(x){if(!lastNoteIds.includes(n.id))revealNote(n.id);selectAndReveal(isRow(x)?'task':'node',n.targetId);}}),btn('付箋を削除',()=>deleteNote(n.id),'danger')];
 }
 function renderPanel(){
+  renderPanelContent();refreshTutorialHighlights();
+}
+function renderPanelContent(){
   if(ui.mode!=='edit'){
     const p=$('#panel');p.innerHTML='';
     if(ui.previewNotesOpen)p.append(h('button',{class:'btn ghost icon pclose',title:'付箋の一覧を閉じる',onclick:()=>{ui.previewNotesOpen=false;renderToolbar();renderPanel();}},'✕'),panelNotes(true));
@@ -2667,18 +2737,19 @@ function panelHome(){
     h('div', { class: 'p-head' }, 'はじめに'),
     h('div', { class: 'quick' },
       h('button', { class: 'btn', onclick: () => openImport(false) }, 'テキストで取込'),
-      h('button', { class: 'btn', onclick: () => openImport(true) }, 'AI用プロンプト')),
+      h('button', { class: 'btn', id:'guideAiPrompt', onclick: () => openImport(true) }, 'AI用プロンプト')),
     ...issue(leaks, '⚠ 引き継ぎ漏れ'),
     ...issue(orphans, '出所不明'),
     leaks.length || orphans.length ? h('div', { style: 'height:10px' }) : null,
     guideSec('flow','基本の流れ',
-      guideSteps('左（現行）に部・課・係・業務を入力します。Excelなどの表から取り込むこともできます。',
+      guideSteps('［ファイル］→［新規作成］でサンプルあり（ひな形）または白紙を選びます。白紙には仮の組織・業務もありません。',
+        '左（現行）に部・課・係・業務を入力します。Excelなどの表から取り込むこともできます。',
         '［改正後へコピー］で右（改正後）に複製します。',
         '右側を改正後の組織に変更します。新しい業務は新設、なくなる現行業務は廃止にします。',
         '移る業務は現行側から改正後側へドラッグするか、移管の操作でつなぎます。',
         '引き継ぎ漏れ・出所不明の一覧を確認し、すべての行き先・移行元を整理します。',
         '［ファイル］→［保存］でJSONを保存し、［出力］から資料を書き出します。'),
-      guideNote('改正後へのコピーは既存の改正後側を置き換えます。すでに作業した内容があるときは確認してください。')),
+      guideNote('改正後へのコピーは廃止指定を除き、既存の改正後側と移管リンクを置き換えます。改正後の編集前に実行し、必要なら元に戻してください。')),
     guideSec('import','取り込み',
       guideTopic('テキスト・Excelの表',guideSteps('［ファイル］→［テキストで取り込む…］を開きます。',
         '部,課,係,業務,詳細,状態 の順のCSVまたはタブ区切りの表を貼り付けます。詳細がなければ空欄にします。従来の5列形式も使えます。',
@@ -2690,11 +2761,12 @@ function panelHome(){
         '確定前は保存データ・履歴を変更しません。確定後は元に戻すで復元できます。'),
         guideNote('置き換えでは対象側の既存データが置き換わり、対応が外れます。必要なデータは事前にJSON保存してください。')),
       guideTopic('AIで表を作る',guideList('［AI用プロンプト］で事務分掌規則などから表を作る指示文をコピーできます。',
-        'AIで作った表も原文と照合し、取り込み前のツリーで確認してください。アプリからAIへの通信は行いません。'))),
+        'プロンプトを所属団体で利用が認められたAIに貼り付け、末尾に元資料を追加します。生成されたCSVは原文と照合し、取り込み先・方式・ツリー・警告を確認してください。',
+        '所属団体の情報セキュリティ・生成AI利用ルールを守り、非公開資料は利用が認められたAIでのみ扱います。アプリからAIへの通信は行いません。'))),
     guideSec('edit','組織・業務の編集',
       guideTopic('追加・名称変更・削除',guideList('箱や行をクリックすると右パネルで編集できます。右クリックには対象に応じた操作が出ます。',
         '係名・業務一覧の箱を選択するか、業務一覧にマウスを合わせると下端に追加ボタンが出ます。',
-        '組織の状態・注釈・階層の省略は右パネルで設定します。［表示］→［タイトル・階層名を変更］で見出しを変えられます。',
+        '組織の状態・注釈・階層の省略は右パネルで設定します。［表示設定］→［タイトル・階層名を変更］で見出しを変えられます。',
         '直接編集はダブルクリック、F2、右クリックの［名前を変更］。確定後は元に戻すで復元できます。',
         '業務・詳細の入力欄にExcel等の複数行を貼り付けると一括登録できます。')),
       guideTopic('直接編集・選択のキー',guideKeys([['名前を直接編集','F2'],['直接編集の確定','Enter'],['直接編集の取消','Esc'],['次／前の表示中の業務・詳細（同じ側）','Tab / Shift+Tab'],['一覧入力で次の行を追加','Enter'],['複数選択','Ctrl+クリック'],['同じ一覧内の範囲選択','Shift+クリック'],['選択中の項目を削除','Delete'],['元に戻す','Ctrl+Z'],['やり直す','Ctrl+Y / Ctrl+Shift+Z']]),
@@ -2721,30 +2793,30 @@ function panelHome(){
           '詳細を廃止・新設に変更すると対応が解除されます。親業務の状態変更は配下の詳細にも適用されます。元に戻すで復元できます。'))),
     guideSec('display','画面操作・表示',
       guideTopic('移動・検索・強調',guideList('編集・プレビュー共通：Ctrl＋ホイールでポインター中心に拡大・縮小。余白の左ドラッグ、スペース＋ドラッグ、中ボタンドラッグで画面を移動します。',
-        '［表示］→［図内検索］で組織・業務・詳細を検索します。隠れた結果は一時表示されます。',
+        '［表示設定］→［図内検索］で組織・業務・詳細を検索します。隠れた結果は一時表示されます。',
         '業務・詳細・係・矢印にマウスを合わせると直接の移管を強調し、空白へ移動すると解除されます。'),
         guideKeys([['図内検索（入力欄の外）','Ctrl+F'],['次／前の検索結果','Enter / Shift+Enter'],['検索を閉じる','Esc']])),
-      guideTopic('行揃え・絞り込み',guideList('［表示］の［揃える単位］で部／課／係を切り替えます。所属部の背景と境界は左右独立です。',
+      guideTopic('行揃え・絞り込み',guideList('［表示設定］の［揃える単位］で部／課／係を切り替えます。所属部の背景と境界は左右独立です。',
         '［変更のある部だけ表示］、［表示する部（出力にも反映）］、［変化のない帯をたたむ］、［変化のない業務を省く］で図を整理します。',
         '［詳細を表示する］をオフにすると親業務へ矢印を集約します。一部の詳細だけにリンクがあれば「一部」と表示します。'),
         guideNote('絞り込みや詳細表示の設定は図の出力にも反映します。チェックとCSVは詳細単位です。')),
       guideTopic('部を一時的にたたむ',guideList('編集時に部を右クリックして［部を折りたたむ］。要約の［＋ 展開］で戻します。',
         '反対側の対応行は維持するので図全体が短くならないことがあります。検索では移動先の部だけ、リンク作成中はすべての部を一時展開します。'),
         guideNote('部の折りたたみ・検索・ズーム・強調は一時表示で、保存・履歴・出力には反映しません。付箋一覧・チェックから移動すると対象部を展開します。')),
-      guideTopic('矢印と図の寸法',guideList('［表示］の［矢印の形］で曲線／折れ線／直線、［中央の幅］で左右の間隔を調整します。密集する折れ線は中央幅を自動拡張します。',
+      guideTopic('矢印と図の寸法',guideList('［表示設定］の［矢印の形］で曲線／折れ線／直線、［中央の幅］で左右の間隔を調整します。密集する折れ線は中央幅を自動拡張します。',
         '［並び順を整える…］では逆転数の改善前後を確認して、改正後の同じ係内の業務・同じ課内の係だけを並べ替えます。',
         '［図の文字サイズ・列幅…］で小／中／大と左右共通の列幅、業務の自動幅（上限480px）を設定します。',
         '［変更件数を表示］・［凡例を表示］で説明を追加します。件数はCSV行単位です。'),
         guideNote('自動整列は実際の交点数や最適解を保証しません。列幅を広げると印刷時に文字が小さくなる場合があります。')),
       guideMore('display-detail','操作画面・パネルの調整',
-        guideList('［表示］の［操作画面の文字サイズ］で小・中・大を選びます。図の文字サイズとは別です。',
+        guideList('［表示設定］の［操作画面の文字サイズ］で小・中・大を選びます。図の文字サイズとは別です。',
           '右パネル境界をドラッグ、またはフォーカスして左右キーで幅を調整。ダブルクリックで標準幅に戻します。',
-          'パネルボタンで開閉します。閉じているときは対象の右クリック［編集パネルで開く］も使えます。',
+          '［編集パネル］で開閉します。［表示設定］は図の設定・絞り込みなどを変更する別のメニューです。閉じているときは対象の右クリック［編集パネルで開く］も使えます。',
           '狭い画面ではアイコンと［…］に操作が整理されます。操作文字サイズ・幅・開閉はブラウザに保存し、JSONや履歴には入りません。'))),
     guideSec('notes','付箋（メモ）',
       guideTopic('追加・編集',guideSteps('部・課・係・業務・詳細を右クリックして［付箋を追加］。',
         '右パネルで文字・色を編集し、不要になったら［付箋を削除］を使います。',
-        '［付箋の一覧］で対象へ移動できます。プレビューのパネルボタンから一覧を開き、選ぶと編集画面に戻ります。'),
+        '［付箋の一覧］で対象へ移動できます。プレビューでは［付箋一覧］から一覧を開き、選ぶと編集画面に戻ります。'),
         guideList('濃い丸点で対象とつなぎ、移管矢印の破線と区別します。詳細非表示時は親業務に付きます。',
           '隠れた対象は一覧から表示を戻せます。移管先やコピー先には自動複製しません。')),
       guideTopic('資料に含める',guideList('［出力］→［付箋を出力に含める］をオンにすると画像・印刷に反映します。既定はオフです。'))),
@@ -2759,7 +2831,7 @@ function panelHome(){
         guideList('全ページ共通倍率で、大きな帯のみ下位組織の境目で分割します。ページをまたぐ移管は箱内の専用行に同じ参照番号を表示します。'),
         guideNote('収まらない場合は列幅・文字サイズ・表示する部・業務省略・付箋の設定を調整するか、矢印の形を変更してください。')),
       guideMore('output-detail','16:9・部別ZIP',
-        guideList('［表示］の［16:9の枠を表示（画面のみ）］は目安です。実際の画像と寸法が異なる場合があります。',
+        guideList('［表示設定］の［16:9の枠を表示（画面のみ）］は目安です。実際の画像と寸法が異なる場合があります。',
           '［出力］の［画像を16:9で出力（余白追加）］でPNG・SVG・コピー・部別ZIPを切り取らず16:9にします。印刷・CSVには適用しません。',
           '［部ごとにPNGで保存（ZIP）］で基準側と全部門／表示中の部を選びます。相手側は直接関係する部を含め、全部門では対応のない部も補足します。基準部の件数を表示し、検索の一時表示は含めません。'))),
     guideSec('about','このアプリについて',
@@ -4041,9 +4113,9 @@ function openImport(showAi, side){
   $('#impAi').open = !!showAi;
   $('#importDlg').classList.add('open');
   updateImportPreview();
-  setTimeout(() => (showAi ? $('#impCopyPrompt') : $('#impText')).focus(), 50);
+  setTimeout(() => {if($('#importDlg').classList.contains('open'))(showAi ? $('#impCopyPrompt') : $('#impText')).focus();}, 50);
 }
-function closeImport(){ $('#importDlg').classList.remove('open'); $('#impTree').textContent=''; $('#impWarnings').textContent=''; }
+function closeImport(){ $('#importDlg').classList.remove('open'); $('#impTree').textContent=''; $('#impWarnings').textContent=''; if(tutorial?.step===5)$('#tutorialAi').focus(); }
 // 入力した組織・業務・詳細だけを確認する。追加時は親の状態変更で影響する既存詳細も表示する。
 function importPlan(rows,side,mode,source=state){
   const next=JSON.parse(JSON.stringify(source)),touched=new Set();
@@ -4654,11 +4726,130 @@ $('#fileInput').addEventListener('change', async e => {
   } catch (err) { alert('読み込めませんでした：' + err.message); }
 });
 
+
+/* ---------- 初回案内・新規作成・操作チュートリアル（#56） ---------- */
+function shouldShowWelcome(saved){return !saved&&getUiPref(WELCOME_KEY)!=='1';}
+function openProjectDialog(welcome=false){
+  const dlg=$('#newProjectDlg');if(dlg.open)return;
+  projectReturnFocus=!welcome&&document.activeElement===$('#tutorialCreate')?$('#tutorialCreate'):$('[data-menu="mFile"]');
+  closeMenus();welcomeDialog=welcome;
+  $('#projectTitle').textContent=welcome?'組織・業務遷移図メーカーへようこそ':'新規作成';
+  $('#projectIntro').textContent=welcome?'現在、操作方法を確認するためのサンプルを表示しています。':'作成方法を選択してください。';
+  $('#welcomeTutorial').hidden=!welcome;$('#welcomeHelp').hidden=!welcome;
+  dlg.showModal();(welcome?$('#welcomeTutorial'):$('#projectSample')).focus();
+}
+function closeProjectDialog(){
+  if(welcomeDialog)saveUiPref(WELCOME_KEY,'1');
+  welcomeDialog=false;
+  const dlg=$('#newProjectDlg');
+  if(dlg.open){dlg.close();projectReturnFocus?.focus();}
+  projectReturnFocus=null;
+}
+function createNewProject(mode,initial=false){
+  if(!['sample','blank'].includes(mode))return false;
+  if(!initial&&!confirm('新規作成します。現在の内容は消えます（必要なら先に「保存」してください）。'))return false;
+  const next=mode==='sample'?sampleState(true):blankState();
+  closeProjectDialog();setState(next);ui.mode='edit';ui.previewNotesOpen=false;
+  dirty=true;persist();renderAll();$('[data-menu="mFile"]')?.focus();return true;
+}
+$('#projectClose').onclick=closeProjectDialog;
+$('#projectCancel').onclick=closeProjectDialog;
+$('#newProjectDlg').addEventListener('cancel',e=>{e.preventDefault();closeProjectDialog();});
+$('#projectSample').onclick=()=>createNewProject('sample',welcomeDialog);
+$('#projectBlank').onclick=()=>createNewProject('blank',welcomeDialog);
+$('#welcomeTutorial').onclick=()=>{if(!welcomeDialog)return;closeProjectDialog();startTutorial();};
+
+// 案内はSVGの生成処理・保存・履歴から独立。生成IDを保持し、改名や再描画でも同じ対象を探す。
+const TUTORIAL_STEPS=[
+  ['業務のつながりを見る','図の移管矢印にマウスを合わせ、移管元・移管先の強調を確認します。空白へ移すと元に戻ります。'],
+  ['改正後へコピーする','現行側の入力・取り込みが終わったら［改正後へコピー］（狭い画面では［…］）で右側のひな形を作ります。廃止指定の組織・業務は除外されます。\n既存の改正後側と移管リンクを置き換えるため、改正後の編集前に行います。サンプルで確定して試したら、直後に［元に戻す］（Ctrl+Z）で元の移管例を復元してください。説明だけでも次へ進めます。'],
+  ['業務名を直接編集する','図の業務行をダブルクリックして名前を変更し、Enterで確定します。Escで取り消せます。編集モードで試してください。'],
+  ['業務をドラッグして移管する','青い点線の現行業務（見本では「公印の管理」）を改正後の係（見本では「人事係」）の業務一覧の箱へドラッグします。継続コピーの削除確認が出た場合は内容を確認してください。対象を変更・削除した場合は別の業務・係でも試せます。'],
+  ['操作を元に戻す','［元に戻す］またはCtrl+Zで直前の編集を取り消します。［やり直し］またはCtrl+Yで復元できます。変更していなければ操作せずに進めます。'],
+  ['AI用プロンプトとテキスト取り込み','右の［編集パネル］→「はじめに」の［AI用プロンプト］を開きます。対象選択中はEscで選択解除するか、ここから既存のプロンプト画面を開けます。\n事務分掌規則・組織図・業務一覧をCSV（部,課,係,業務,詳細,状態）にする指示文です。［プロンプトをコピー］→利用が認められた生成AIに貼り付け、末尾に元資料を追加→CSVを原文と照合→［テキストで取り込む…］に貼り付け→現行／改正後・追加／置き換え・予測ツリー・警告を確認して取り込みます。\n所属団体の情報セキュリティ・生成AI利用ルールを守り、非公開資料は利用が認められたAIでのみ扱ってください。アプリはAIへ接続・送信しません。説明と画面確認だけで進めます。説明欄はスクロールできます。'],
+  ['プレビュー・保存・出力','［プレビュー］に切り替えて仕上がりを確認します。［ファイル］→［保存］で編集用JSON、［出力］から画像や印刷用資料を作れます。実際の保存・印刷は不要です。']
+];
+function startTutorial(){
+  const source=state.current[0]?.children[0]?.children[0],target=state.revised[0]?.children[0]?.children[1];
+  tutorial={step:0,arrow:state.links[0]?.id,task:source?.tasks[0]?.id,drag:source?.tasks[2]?.id,team:target?.id};tutorialJumpIndex=0;
+  renderTutorial();$('#tutorialNext').focus();
+}
+function clearTutorialHighlights(){
+  tutorialTargets.forEach(el=>el.classList.remove('tutorial-target'));tutorialTargets=[];
+}
+function endTutorial(focus=false){
+  if(!tutorial)return;
+  tutorial=null;clearTutorialHighlights();$('#tutorial').hidden=true;
+  if(focus)$('[data-menu="mFile"]')?.focus();
+}
+function tutorialMove(delta){
+  if(!tutorial)return;
+  tutorial.step=Math.max(0,Math.min(TUTORIAL_STEPS.length,tutorial.step+delta));tutorialJumpIndex=0;renderTutorial();
+  // 完了で次へが隠れる場合もフォーカスを失わない。
+  if(tutorial.step===TUTORIAL_STEPS.length)$('#tutorialCreate').focus();
+  else if(delta<0&&tutorial.step===0)$('#tutorialNext').focus();
+}
+function renderTutorial(){
+  if(!tutorial)return;
+  const step=tutorial.step,done=step===TUTORIAL_STEPS.length,info=TUTORIAL_STEPS[step];
+  $('#tutorial').hidden=false;
+  $('#tutorialTitle').textContent=done?'チュートリアル完了':(step+1)+' / '+TUTORIAL_STEPS.length+'　'+info[0];
+  $('#tutorialText').textContent=done?'試した内容はそのまま残っています。［新規作成］でサンプルあり／白紙を選ぶか、サンプルで作業を続けられます。詳しくは編集パネル「はじめに」の操作ガイドをご覧ください。':info[1];
+  $('#tutorialText').scrollTop=0;
+  $('#tutorialBack').disabled=step===0;$('#tutorialNext').hidden=done;
+  $('#tutorialNext').textContent=step===TUTORIAL_STEPS.length-1?'完了':'次へ';
+  $('#tutorialCreate').hidden=!done;$('#tutorialAi').hidden=step!==5;
+  $('#tutorialEnd').textContent=done?'サンプルで続ける':'終了（スキップ）';
+  refreshTutorialHighlights();
+}
+function tutorialElements(){
+  const visible=el=>!!el&&!!el.getClientRects?.().length;
+  const query=sel=>{const el=$(sel);return visible(el)?el:null;};
+  const rect=(kind,id)=>id?query('#diagram rect[data-kind="'+kind+'"][data-id="'+CSS.escape(id)+'"]:not(.hitpad)'):null;
+  if(!tutorial)return [];
+  switch(tutorial.step){
+    case 0:return [...document.querySelectorAll('#diagram g[data-rel-links]')].filter(el=>{
+      try{return visible(el)&&JSON.parse(el.dataset.relLinks).includes(tutorial.arrow);}catch(e){return false;}
+    });
+    case 1:return [query('#btnCopy')||query('#moreCopy')||query('[data-menu="mMore"]')].filter(Boolean);
+    case 2:return [rect('task',tutorial.task)].filter(Boolean);
+    case 3:return [rect('task',tutorial.drag),rect('taskbox',tutorial.team)].filter(Boolean);
+    case 4:return [query('#btnUndo')].filter(Boolean);
+    case 5:return [query('#guideAiPrompt')||query('#btnPanel'),query('[data-menu="mFile"]')].filter(Boolean);
+    case 6:return [query('#segPreview'),query('[data-menu="mFile"]'),query('[data-menu="mExport"]')].filter(Boolean);
+    default:return [];
+  }
+}
+function refreshTutorialHighlights(){
+  if(!tutorial)return;
+  clearTutorialHighlights();
+  const step=tutorial.step;
+  tutorialTargets=tutorialElements();
+  tutorialTargets.forEach(el=>el.classList.add('tutorial-target'));
+  const missing=step===3?tutorialTargets.length<2:!tutorialTargets.length;
+  const text=step===TUTORIAL_STEPS.length?'':missing?'対象が見つからないか非表示です。表示設定・編集モードを確認するか、そのまま次へ進めます。':'点線・青い強調が操作対象です。操作せずに次へ進むこともできます。';
+  const status=$('#tutorialStatus');if(status.textContent!==text)status.textContent=text;
+  const diagramTargets=tutorialTargets.filter(el=>el.closest?.('#diagram'));
+  $('#tutorialJump').hidden=!diagramTargets.length;
+  $('#tutorialJump').textContent=step===3&&diagramTargets.length>1?'移管元・移管先へ順に移動':'対象へ移動';
+}
+$('#tutorialBack').onclick=()=>tutorialMove(-1);
+$('#tutorialNext').onclick=()=>tutorialMove(1);
+$('#tutorialEnd').onclick=()=>endTutorial(true);
+$('#tutorialCreate').onclick=()=>openProjectDialog(false);
+$('#tutorialAi').onclick=()=>openImport(true);
+$('#tutorialJump').onclick=()=>{
+  refreshTutorialHighlights();
+  const targets=tutorialTargets.filter(el=>el.closest?.('#diagram'));
+  if(!targets.length)return;
+  const target=targets[tutorial.step===3?tutorialJumpIndex++%targets.length:0];
+  target.scrollIntoView({block:'center',inline:'center'});
+};
+
 /* ---------- ツールバー配線 ---------- */
 $('#titleInput').addEventListener('input', e => { state.meta.title = e.target.value; renderDiagram(); });
 $('#titleInput').addEventListener('change', () => commit({ panel: false }));
-$('#btnNew').onclick = () => { if (confirm('白紙から作成します。現在の内容は消えます（必要なら先に「保存」してください）。')){ setState(blankState()); persist(); renderAll(); } };
-$('#btnSample').onclick = () => { if (confirm('サンプルを読み込みます。現在の内容は消えます（必要なら先に「保存」してください）。')){ setState(sampleState()); persist(); renderAll(); } };
+$('#btnNew').onclick = () => openProjectDialog(false);
 $('#btnOpen').onclick = () => $('#fileInput').click();
 $('#btnSave').onclick = saveJson;
 $('#btnUndo').onclick = undo;
@@ -4676,7 +4867,7 @@ $('#btnPanel').onclick = togglePanel;
 $('#btnHeaders').onclick = () => { if (ui.mode !== 'edit') setMode('edit'); ui.selected = { kind: 'header' }; setPanelOpen(true);renderAll(); };
 document.querySelectorAll('#segArrow button').forEach(b => b.onclick = e => { e.stopPropagation(); state.meta.settings.arrowStyle = b.dataset.v; commit({ panel: false }); });
 /* ドロップダウンメニュー */
-function closeMenus(){ document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open')); document.querySelectorAll('[data-menu].active').forEach(b => {b.classList.remove('active');b.setAttribute('aria-expanded','false');}); }
+function closeMenus(){ document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open')); document.querySelectorAll('[data-menu].active').forEach(b => {b.classList.remove('active');b.setAttribute('aria-expanded','false');}); refreshTutorialHighlights(); }
 function positionMenu(m,b){
   const top=$('#toolbar').getBoundingClientRect().bottom+6;
   m.style.setProperty('--menu-top',top+'px');
@@ -4689,6 +4880,7 @@ document.querySelectorAll('[data-menu]').forEach(b => b.addEventListener('click'
     m.classList.add('open'); b.classList.add('active');b.setAttribute('aria-expanded','true');
     positionMenu(m,b);
   }
+  refreshTutorialHighlights();
 }));
 document.addEventListener('click', e => { if (!e.target.closest('.menu')) closeMenus(); });
 document.querySelectorAll('.menu .mi').forEach(b => b.addEventListener('click', () => closeMenus()));
@@ -4746,18 +4938,33 @@ $('#btnClearStore').onclick = () => {
 
 document.addEventListener('keydown', e => {
   if(e.defaultPrevented||e.isComposing||e.keyCode===229)return;
+  // ネイティブのモーダル内では図のショートカットを実行しない。
+  if($('#newProjectDlg').open)return;
   const inField=isTypingTarget(e.target);
   if(panDrag||objectDrag){if(e.key==='Escape'){e.preventDefault();resetPan();}return;}
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's'){ e.preventDefault(); saveJson(); return; }
   if ($('#diagramSizeDlg').classList.contains('open')){if(e.key==='Escape')closeDiagramSize();return;}
   if ($('#deptZipDlg').classList.contains('open')){if(e.key==='Escape')closeDeptZip();return;}
-  if ($('#importDlg').classList.contains('open')){ if (e.key === 'Escape') closeImport(); return; }
+  const importDlg=$('#importDlg');
+  if(importDlg.classList.contains('open')){
+    if(e.key==='Escape'){e.preventDefault();closeImport();}
+    if(e.key==='Tab'){
+      // 取り込みを閉じるまでは、背後の編集・案内にキーボードフォーカスを移さない。
+      const first=$('#impClose'),last=$('#impRun').disabled?$('#impCancel'):$('#impRun');
+      const active=document.activeElement;
+      if(!importDlg.contains(active)||active===(e.shiftKey?first:last)){
+        e.preventDefault();(e.shiftKey?last:first).focus();
+      }
+    }
+    return;
+  }
   if (e.key === 'Escape'){
     if (document.querySelector('.menu.open')){ closeMenus(); return; }
     if (ui.linkMode){ exitLinkMode(); return; }
     if (closeCtx()) return;
     if(ui.search){e.preventDefault();closeSearch();return;}
     if(panDrag||spacePan){resetPan();return;}
+    if(tutorial&&e.target.closest?.('#tutorial')){endTutorial(true);return;}
     if (!inField && (ui.selected || ui.multi.length)){ ui.selected = null; ui.multi = []; renderAll(); }
     return;
   }
@@ -4797,7 +5004,7 @@ window.addEventListener('beforeunload', e => { if (!ui.autosave && dirty){ e.pre
   const avail = $('#canvasWrap').clientWidth - 48;
   if (lastSize.W > avail && avail > 0) setZoom(avail / lastSize.W);
   $('#canvasWrap').scrollTop=0;$('#canvasWrap').scrollLeft=0;
-  if (!saved) toast('サンプルを表示しています。「新規」で白紙から作成できます', 4000);
+  if(shouldShowWelcome(saved))openProjectDialog(true);
 })();
 </script>
 </body>
