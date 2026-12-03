@@ -973,6 +973,35 @@ function scenarios(){
       assert(plan.next.current.length===1&&state.current.length===0,'#56 白紙からの取り込み計画は確定前に非破壊');
     }finally{endTutorial();renderAll=oldRender;closeProjectDialog=oldClose;confirm=oldConfirm;if(oldWelcome===null)localStorage.removeItem(WELCOME_KEY);else localStorage.setItem(WELCOME_KEY,oldWelcome);}
   }
+  // #65 編集パネルが生成するHTML属性を確認する。実際のクリック・アクセシビリティツリーは実ブラウザで確認する。
+  {
+    const originalCreate=document.createElement,originalText=document.createTextNode;
+    const element=tag=>({tag,nodeType:1,attrs:{},children:[],style:{},setAttribute(k,v){this.attrs[k]=String(v);},append(c){this.children.push(c);},addEventListener(){}});
+    document.createElement=element;document.createTextNode=text=>({nodeType:3,text});
+    try{
+      setState(normalize(fixtures.sticky));
+      const I=buildIndex(),team=[...I.values()].find(x=>x.kind==='node'&&x.level===2&&x.node.tasks.length);
+      const task=[...I.values()].find(x=>x.kind==='task'&&x.task.details.length);
+      const detail=[...I.values()].find(x=>x.kind==='detail');
+      const renamed=[...I.values()].find(x=>x.kind==='node'&&x.side==='revised');
+      renamed.node.status='renamed';
+      const before=JSON.stringify(state);
+      const panels=[panelHeader(),panelNode(renamed,I),panelNode(team,I),panelTask(task,I),panelTask(detail,I),panelNote(state.notes[0]),panelLink(state.links[0])];
+      const nodes=items=>items.filter(Boolean).flatMap(e=>[e,...nodes(e.children||[])]);
+      for(const panel of panels){
+        const all=nodes(panel),ids=all.map(e=>e.attrs?.id).filter(Boolean),controls=all.filter(e=>['input','textarea','select'].includes(e.tag));
+        assert(new Set(ids).size===ids.length&&controls.every(e=>e.attrs.id||e.attrs.name),'#65 パネル内のID重複・IDとnameのない入力なし');
+        assert(all.filter(e=>e.tag==='label').every(e=>e.attrs.for?controls.some(c=>c.attrs.id===e.attrs.for):nodes(e.children).some(c=>controls.includes(c))),'#65 labelは入力欄に関連付く');
+        assert(all.filter(e=>e.attrs?.role==='radiogroup').every(e=>all.some(l=>l.attrs?.id===e.attrs['aria-labelledby']&&l.className==='field-label')),'#65 選択肢グループは表示名と関連付く');
+        assert(controls.filter(e=>e.attrs['data-task-input']||e.tag==='select').every(e=>e.attrs['aria-label']),'#65 業務・詳細一覧の入力と状態に名前がある');
+      }
+      const linkFields=nodes(panels[6]).filter(e=>e.className==='field');
+      assert(linkFields.length===4&&linkFields.slice(0,3).every(e=>e.children[0].tag==='div'&&!e.children[0].attrs.for)&&linkFields[3].children[1].attrs.role==='radiogroup','#65 説明表示と色の選択肢を区別');
+      const first=nodes(panels[1]),again=nodes(panelNode(renamed,I));
+      assert(first.filter(e=>e.tag==='label'&&e.attrs.for).length===3&&again.filter(e=>e.tag==='label'&&e.attrs.for).every(e=>!first.some(a=>a.attrs?.id===e.attrs.for)),'#65 旧名称を含む再描画後の入力ID');
+      assert(JSON.stringify(state)===before,'#65 パネル生成で保存データ不変');
+    }finally{document.createElement=originalCreate;document.createTextNode=originalText;}
+  }
   return report;
 }
 function execute(html,fixtures){
