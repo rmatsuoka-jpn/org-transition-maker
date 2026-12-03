@@ -288,6 +288,51 @@ function scenarios(){
     const [id]=stable;const layout7=buildSvg('preview',{search:{id,hits:new Set([id])}});
     assert(!!layout7.anchors.task[id],'#7 変更なしの折りたたみ・省略を一時解除');
   }
+  // #14: 比率、部別範囲、ZIP構造の重点確認。
+  {
+    setState(normalize(fixtures.sticky));state.meta.settings.includeNotes=true;
+    const normal=buildSvg('export'),slide=padSlide(normal),frame=padSlide(buildSvg('edit'),true);
+    const vb=x=>x.svg.match(/viewBox="([^"]+)"/)[1].split(' ').map(Number);
+    const [x,y,w,h]=vb(normal),[sx,sy,sw,sh]=vb(slide);
+    assert(sw*9===sh*16&&sx<=x&&sy<=y&&sx+sw>=x+w&&sy+sh>=y+h,'#14 付箋込み全体を切らず16:9へ');
+    assert(slide.svg.includes(normal.svg.slice(normal.svg.indexOf('>')+1,-6))&&!slide.svg.includes('slide-frame')&&frame.svg.includes('slide-frame'),'#14 元座標維持、枠は画面のみ');
+    for(const [W,H] of [[1900,400],[400,1900],[1920,1080]]){
+      const p=padSlide({W,H,svg:'<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'"></svg>'}),d=pngDimensions(p);
+      assert(p.W*9===p.H*16&&d.width*9===d.height*16&&p.W>=W&&p.H>=H,'#14 縦長・横長のSVG/PNG比率 '+W+'×'+H);
+    }
+    const saved=JSON.stringify(state),hist=undoStack.length,csv=transitionRows(),print=makePrintPages()?.map(p=>p.svg);
+    ui.slideFrame=true;ui.slideExport=true;
+    assert(imageLayout().slide&&buildSvg('export').svg===normal.svg&&same(transitionRows(),csv)&&same(makePrintPages()?.map(p=>p.svg),print),'#14 16:9は画像のみ、印刷・CSV不変');
+    assert(JSON.stringify(state)===saved&&undoStack.length===hist,'#14 一時設定は保存・履歴に入らない');
+    ui.slideFrame=false;ui.slideExport=false;
+    setState(normalize(fixtures.detail));
+    const old=mkNode(0,'廃止部','abolished'),added=mkNode(0,'新設部','new');
+    state.current.push(old);state.revised.push(added);
+    const I=buildIndex(),section=I.get('dept_rb').node.children[0];
+    section.originId=I.get('dept_d').node.children[0].id;section.status='normal';
+    Object.assign(state.meta.settings,{hidden:['dept_a','dept_rb'],onlyChanged:false,showDetails:false,includeNotes:false,showCounts:true});
+    const all=departmentExportPlan('current','all'),visible=departmentExportPlan('current','visible'),a=all.find(p=>p.focusId==='dept_a');
+    assert(eqSet(a.current,['dept_a'])&&eqSet(a.revised,['dept_ra','dept_rb']),'#14 非表示相手部を含め連鎖先を除外');
+    assert(!visible.some(p=>p.focusId==='dept_a'||p.supplement)&&visible.find(p=>p.focusId==='dept_d').revised.includes('dept_rb'),'#14 表示中基準部・非表示相手部');
+    assert(all.some(p=>p.focusId===added.id&&p.supplement)&&all.some(p=>p.focusId===old.id&&!p.revised.length)&&departmentExportPlan('revised','all').some(p=>p.focusId===old.id&&p.supplement),'#14 両基準側で対応なしの部も全出力');
+    const snapshot=JSON.stringify(state),history=undoStack.length,globalRows=transitionRows(),globalSvg=buildSvg('export').svg;
+    ui.search={query:'保存',ids:['detail_store'],index:0};
+    const scoped=imageLayout({deptScope:a},true);
+    assert(scoped.anchors.task.task_doc&&!scoped.anchors.task.detail_store&&!scoped.svg.includes('search-hit')&&scoped.svg.includes('基準部・CSV行単位'),'#14 部別出力は詳細非表示維持、基準部件数');
+    assert(transitionRows(a.focusId).length<globalRows.length&&same(transitionRows(),globalRows)&&buildSvg('export').svg===globalSvg&&JSON.stringify(state)===snapshot&&undoStack.length===history,'#14 部別出力は保存・全体CSV・通常出力不変');
+    ui.search=null;
+    const names=departmentFileNames([{side:'current',name:'総務/部'},{side:'current',name:'総務:部'},{side:'revised',name:'総務/部'}],'20261203');
+    assert(new Set(names).size===3&&names.every(n=>n.includes('総務_部')&&n.endsWith('_20261203.png')),'#14 日本語名・日付・重複回避');
+    const bytes=Uint8Array.from([49,50,51,52,53,54,55,56,57]),crc=crc32(bytes);
+    assert(crc===0xcbf43926,'#14 CRC32既知ベクトル');
+    const parts=makeStoredZip([{name:'部.png',bytes},{name:'二.png',bytes}],new Date(2026,11,3));
+    const l=new DataView(parts[0].buffer),d=new DataView(parts[6].buffer),e=new DataView(parts.at(-1).buffer);
+    const offset2=parts[0].length+parts[1].length+parts[2].length,centralOffset=parts.slice(0,6).reduce((n,p)=>n+p.length,0);
+    assert(l.getUint32(0,true)===0x04034b50&&l.getUint16(6,true)===0x800&&l.getUint16(8,true)===0&&l.getUint32(14,true)===crc&&l.getUint32(18,true)===bytes.length&&same([...parts[1]],[233,131,168,46,112,110,103]),'#14 STOREローカルヘッダ・UTF-8・CRC');
+    assert(d.getUint32(0,true)===0x02014b50&&d.getUint16(8,true)===0x800&&d.getUint32(16,true)===crc&&new DataView(parts[8].buffer).getUint32(42,true)===offset2&&e.getUint32(0,true)===0x06054b50&&e.getUint16(10,true)===2&&e.getUint32(16,true)===centralOffset&&e.getUint32(12,true)===parts.slice(6,-1).reduce((n,p)=>n+p.length,0),'#14 中央ディレクトリ・EOCD・オフセット');
+    let rejected=0;for(const fn of [()=>pngDimensions({W:1e7,H:1e7}),()=>makeStoredZip(Array(201).fill({name:'部.png',bytes}))])try{fn();}catch{rejected++;}
+    assert(rejected===2,'#14 過大な出力を拒否');
+  }
   return report;
 }
 function execute(html,fixtures){
@@ -303,8 +348,8 @@ function execute(html,fixtures){
   const cache=new Map(),storage={getItem(k){return cache.get(k)??null;},setItem(k,v){cache.set(k,v);},removeItem(k){cache.delete(k);}};
   const script=html.split('<script>')[1].split('</script>')[0];new Function(script);
   const code=script.split('/* ---------- 起動 ---------- */')[0];
-  const run=new Function('document','location','localStorage','window','confirm','fixtures','listeners','CSS',code+'\nreturn ('+scenarios.toString()+')();');
-  return run(doc,{pathname:'/test'},storage,{innerWidth:1280,addEventListener(){}},()=>true,fixtures,listeners,{escape:s=>String(s)});
+  const run=new Function('document','location','localStorage','window','confirm','fixtures','listeners','CSS','TextEncoder',code+'\nreturn ('+scenarios.toString()+')();');
+  return run(doc,{pathname:'/test'},storage,{innerWidth:1280,addEventListener(){}},()=>true,fixtures,listeners,{escape:s=>String(s)},TextEncoder);
 }
 const fixtures=Object.fromEntries(Object.entries({city:'city-reorg',detail:'task-details',sticky:'sticky-notes',elbow:'elbow-arrows'}).map(([k,v])=>[k,JSON.parse(read('samples/sample-'+v+'.json'))]));
 const results=execute(read('org-transition-maker.html'),fixtures);
