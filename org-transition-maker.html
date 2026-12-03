@@ -2209,10 +2209,14 @@ function collectArrowHoverShapes(groups){
     // 透明なクリック用パスは距離計算に含めない。実際に描いた図形だけを使う。
     for(const el of g.el.querySelectorAll('path:not(.linkhit):not(.rel-trunk-hit),circle,polygon')){
       const attr=k=>el.getAttribute(k),kind=el.localName;
-      const points=kind==='path'?hoverPathPoints(attr('d')):kind==='circle'?[[+attr('cx'),+attr('cy')]]:
-        attr('points').trim().split(/\s+/).map(p=>p.split(',').map(Number));
-      const shape=arrowHoverShape(kind,points,g.links,kind==='circle'?+attr('r'):0);
-      if(shape)shapes.push(shape);
+      // 折れ線の切れ目をまたいだ仮の線を、強調用の距離判定に含めない。
+      const parts=kind==='path'?attr('d').split(/(?=M)/).map(hoverPathPoints):[
+        kind==='circle'?[[+attr('cx'),+attr('cy')]]:attr('points').trim().split(/\s+/).map(p=>p.split(',').map(Number))
+      ];
+      for(const points of parts){
+        const shape=arrowHoverShape(kind,points,g.links,kind==='circle'?+attr('r'):0);
+        if(shape)shapes.push(shape);
+      }
     }
   }
   return shapes;
