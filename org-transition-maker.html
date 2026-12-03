@@ -2809,7 +2809,7 @@ $('#canvasWrap').addEventListener('pointerdown',e=>{
   if(!(e.button===1||(e.button===0&&spacePan)))return;
   e.preventDefault();closeCtx();lastNameClick=null;
   const w=$('#canvasWrap');
-  panDrag={id:e.pointerId,x:e.clientX,y:e.clientY,left:w.scrollLeft,top:w.scrollTop};updateDiagramInteraction(null);
+  panDrag={id:e.pointerId,button:e.button,x:e.clientX,y:e.clientY,left:w.scrollLeft,top:w.scrollTop};updateDiagramInteraction(null);
   suppressPanClick=true;w.setPointerCapture?.(e.pointerId);w.classList.add('panning');
 });
 $('#canvasWrap').addEventListener('pointermove',e=>{
@@ -2830,7 +2830,12 @@ $('#canvasWrap').addEventListener('dblclick',e=>{
   if(ui.linkMode||panDrag||spacePan||suppressPanClick||e.ctrlKey||e.metaKey||e.shiftKey)return;
   const hit=e.target.closest('[data-kind]');if(hit&&['node','task'].includes(hit.dataset.kind)){e.preventDefault();beginInlineName(hit.dataset.id);}
 });
-document.addEventListener('keyup',e=>{if(e.code==='Space'){spacePan=false;$('#canvasWrap').classList.remove('pan-ready');}});
+document.addEventListener('keyup',e=>{
+  if(e.code!=='Space')return;
+  spacePan=false;$('#canvasWrap').classList.remove('pan-ready');
+  // スペースを先に離したら左ドラッグだけ終了する。中ボタンは独立した操作。
+  if(panDrag?.button===0)endPan({pointerId:panDrag.id});
+});
 window.addEventListener('blur',()=>{resetPan();lastNameClick=null;});
 function nameRect(id,kind){
   return document.querySelector('#diagram rect[data-kind="'+kind+'"][data-id="'+CSS.escape(id)+'"]:not(.hitpad)');
