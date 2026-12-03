@@ -795,7 +795,7 @@ function runChecks(){
 let state = null;
 let undoStack = [], redoStack = [], lastSnap = '';
 let dirty = false;
-const ui = { mode: 'edit', selected: null, multi: [], anchor: null, linkMode: false, linkSource: null, pendingTarget: null, zoom: 1, focusTask: null, cursor: { leak: -1, orphan: -1 }, autosave: true };
+const ui = { mode: 'edit', selected: null, multi: [], anchor: null, linkMode: false, linkSource: null, pendingTarget: null, zoom: 1, focusTask: null, foldedDepts:new Set(), cursor: { leak: -1, orphan: -1 }, autosave: true };
 
 function cleanNoteText(v){return typeof v==='string'?v.replace(/\r\n?/g,'\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu,''):'';}
 function pruneNotes(s=state){const I=buildIndex(s);s.notes=(s.notes||[]).filter(n=>I.has(n.targetId));}
@@ -818,7 +818,7 @@ function noteLabel(info){
 }
 function setState(s, { resetHistory = true } = {}){
   finishInlineName(false); closeSearch(false); resetPan();
-  state = s; pruneNotes(); ui.selected = null; ui.multi = []; ui.anchor = null; ui.linkMode = false; ui.linkSource = null; ui.pendingTarget = null;
+  state = s; ui.foldedDepts.clear(); pruneNotes(); ui.selected = null; ui.multi = []; ui.anchor = null; ui.linkMode = false; ui.linkSource = null; ui.pendingTarget = null;
   if (resetHistory){ undoStack = []; redoStack = []; }
   lastSnap = JSON.stringify(state);
 }
@@ -849,6 +849,7 @@ function redo(){
 }
 function validateSelection(){
   const I0 = buildIndex();
+  for(const id of ui.foldedDepts)if(I0.get(id)?.level!==0)ui.foldedDepts.delete(id);
   ui.multi = ui.multi.filter(id => I0.has(id));
   if (ui.selected && ui.selected.kind === 'multi'){ if (ui.multi.length > 1) return; ui.selected = ui.multi.length ? { kind: 'task', id: ui.multi[0] } : null; }
   if (!ui.selected) return;
@@ -1021,6 +1022,7 @@ function makeBands(level, I, vis){
 }
 
 function bandRows(b){
+  if(b.editRows)return b.editRows;
   // 直接のコピー元・同名を優先し、移管リンクは残った組織の対応に使う。
   // 現行側の順序を基準とし、各組の高さは左右の大きい方で共有する。
   const left=new Map(b.current.map(u=>[u.n.id,u])),right=new Map(b.revised.map(u=>[u.n.id,u]));
@@ -1049,6 +1051,38 @@ function bandRows(b){
   return result;
 }
 
+// 編集時だけ、既存の対応行を基に部の最初の行を要約に置き換える。
+ // 反対側の対応行を詰め替えず、両側とも省略された行だけ取り除く。
+function foldDeptBands(bands,folded){
+  if(!folded.size)return bands;
+  const seen=new Set(),out=[];
+  for(const b of bands){
+    let changed=false;const omitted={current:false,revised:false};
+    const rows=bandRows(b).map(row=>{
+      const next={...row};
+      for(const side of ['current','revised']){
+        const u=row[side],d=u&&(u.parents[0]||u.n);
+        if(!d||!folded.has(d.id))continue;
+        changed=true;
+        if(seen.has(d.id)){next[side]=null;omitted[side]=true;}
+        else{seen.add(d.id);next[side]={...u,n:d,lv:0,parents:[],folded:true};}
+      }
+      return next;
+    }).filter(row=>row.current||row.revised);
+    if(!rows.length)continue;
+    if(!changed){out.push(b);continue;}
+    const current=rows.flatMap(row=>row.current?[row.current]:[]),revised=rows.flatMap(row=>row.revised?[row.revised]:[]);
+    out.push({...b,current,revised,editRows:rows,foldedOmitted:omitted,unchangedSource:b});
+  }
+  return out;
+}
+function deptFoldCounts(d,I){
+  const sections=d.children.filter(c=>!c.skip).length,teams=d.children.reduce((n,c)=>n+c.children.filter(t=>!t.skip).length,0);
+  const tasks=d.children.reduce((n,c)=>n+c.children.reduce((m,t)=>m+t.tasks.length,0),0);
+  const links=state.links.filter(l=>I.get(l.fromId)?.dept.id===d.id||I.get(l.toId)?.dept.id===d.id).length;
+  const notes=state.notes.filter(n=>n.targetId!==d.id&&I.get(n.targetId)?.dept.id===d.id).length;
+  return {sections,teams,tasks,links,notes};
+}
 function unchangedTaskIds(I,chk){
   const blocked=new Set([...chk.leaks,...chk.orphans]),copied=new Map(),out=new Set();
   for(const l of state.links)for(const [type,id] of [[l.fromType,l.fromId],[l.toType,l.toId]]){
@@ -1324,14 +1358,17 @@ function buildSvgLayout(mode, options = {}){
   const XR = []; XR[3] = leftEnd + G; for(let c=2;c>=0;c--)XR[c]=XR[c+1]+W[c+1]+widths.revised[c+1]+structureWidths.revised[c+1];
   const totalW = XR[0] + W[0] + margin;
 
-  const bands = options.bands || makeBands(state.meta.settings.alignLevel,I,vis);
+  // 検索の対象部とリンク作成中は一時展開。プレビュー・出力では折りたたまない。
+  const folded=editing&&!options.print&&!ui.linkMode?new Set([...ui.foldedDepts].filter(id=>id!==reveal?.dept.id)):new Set();
+  ctx.folded=folded;ctx.index=I;
+  const bands = options.bands || foldDeptBands(makeBands(state.meta.settings.alignLevel,I,vis),folded);
   const L=layoutSide('current',XL,1,ctx),R=layoutSide('revised',XR,-1,ctx);
   const backgrounds=[],bandBounds=[];
   const headerTop=options.print?12:LY.margin;
   let y=options.print?96:LY.top;
   bands.forEach((b,i)=>{
     const containsReveal=reveal&&[...b.current,...b.revised].some(u=>[reveal.dept,reveal.section,reveal.team].some(n=>n?.id===u.n.id)||u.parents.some(n=>n.id===search.id));
-    const collapsed=!containsReveal&&!b.noCollapse&&state.meta.settings.collapseUnchanged&&unchangedBand(b,ctx.unchanged);
+    const collapsed=!containsReveal&&!b.noCollapse&&state.meta.settings.collapseUnchanged&&unchangedBand(b.unchangedSource||b,ctx.unchanged);
     L.measureBand(b.current,collapsed);R.measureBand(b.revised,collapsed);
     const rows=bandRows(b), placed={current:[],revised:[]};
     const topPad=options.notePlan?.padding.get(b)||12;
@@ -1345,8 +1382,8 @@ function buildSvgLayout(mode, options = {}){
     const h=Math.max(36,offset-rowGap)+topPad+12;
     backgrounds.push(rectS(margin,y,totalW-margin*2,h,{fill:i%2?'#FFFFFF':'#F7F7F7',stroke:'none'}));
     backgrounds.push(`<line x1="${margin}" y1="${y}" x2="${totalW-margin}" y2="${y}" stroke="#E6E6E6" stroke-width="1"/>`);
-    L.placeBand(placed.current,y+topPad,collapsed,b.filtered.current,b.continuation);
-    R.placeBand(placed.revised,y+topPad,collapsed,b.filtered.revised,b.continuation);
+    L.placeBand(placed.current,y+topPad,collapsed,b.filtered.current,b.continuation,b.foldedOmitted?.current);
+    R.placeBand(placed.revised,y+topPad,collapsed,b.filtered.revised,b.continuation,b.foldedOmitted?.revised);
     bandBounds.push({top:y,bottom:y+h,bodyTop:y+topPad,band:b});y+=h;
   });
   const bL=L.finish(y),bR=R.finish(y);
@@ -1771,6 +1808,7 @@ function layoutSide(side, X, dir, ctx){
 // 上位の箱は最初の帯だけに描く。ページごとに再描画する場合も同じ規則。
   const ancestors=new Map();
   const unitHeight=(u,collapsed)=>{
+    if(u.folded)return Math.max(48,M.get(u.n.id).ownH);
     const own=Math.max(0,...u.parents.map(n=>M.get(n.id).ownH));
     return Math.max(own,collapsed?36:M.get(u.n.id).H,36);
   };
@@ -1778,7 +1816,8 @@ function layoutSide(side, X, dir, ctx){
     if(!units.length)return 36;
     units.forEach(u=>{
       u.parents.forEach((n,lv)=>{if(!M.has(n.id))M.set(n.id,measureOrg(n,lv));});
-      if(!collapsed)size(u.n,u.lv);
+      if(u.folded)M.set(u.n.id,measureOrg(u.n,0));
+      else if(!collapsed)size(u.n,u.lv);
     });
     return units.reduce((h,u)=>h+unitHeight(u,collapsed),0)+(units.length-1)*16;
   };
@@ -1792,9 +1831,19 @@ function layoutSide(side, X, dir, ctx){
     }else drawOrgBox(n,lv,me,top);
     const a={lv,anchor,children:[]};ancestors.set(n.id,a);return a;
   };
-  const placeBand=(units,top,collapsed,filtered,continuation)=>{
+  const drawFoldedDept=(d,y)=>{
+    drawOrgBox(d,0,M.get(d.id),y);
+    const x=dir>0?X[1]:X[3],w=dir>0?X[3]+W[3]-x:X[1]+W[1]-x;
+    const c=deptFoldCounts(d,ctx.index),label=`${c.sections}${lvName(1)}・${c.teams}${lvName(2)}・${c.tasks}${lvName(3)}`;
+    const hidden=`遷移リンク ${c.links}本（省略）${c.notes?'／付箋 '+c.notes+'件（省略）':''}`;
+    ctx.shapes.push(rectS(x,y,w,48,{fill:'#FFFFFF',stroke:COL.gray,dash:'3 3',tip:'折りたたみ中：'+label+'／'+hidden+'。クリックで展開',data:{kind:'deptFold',id:d.id}}));
+    ctx.shapes.push(txt(x+12,y+4,20,'＋ 展開　'+label,{fs:LY.fs,bold:true,fill:COL.ink}));
+    ctx.shapes.push(txt(x+12,y+24,20,hidden,{fs:LY.nfs,fill:COL.muted}));
+  };
+  const placeBand=(units,top,collapsed,filtered,continuation,foldedOmitted)=>{
     const xs=dir>0?X[0]:X[3],wAll=dir>0?X[3]+W[3]-X[0]:X[0]+W[0]-X[3];
     if(!units.length){
+      if(foldedOmitted)return; // 手動で省略した側を新設・廃止と誤表示しない。
       const msg=filtered?'（表示対象外）':continuation?'（別の帯・ページに対応組織）':side==='current'?'（新設のため現行なし）':'（廃止）';
       // 対応なしの帯をまたぐ既存の縦幹を、空欄の白い背景で隠さない。
       ctx.emptyBandBackgrounds.push(rectS(xs,top,wAll,36,{fill:'#FFFFFF',stroke:'#8C8C8C',sw:1,dash:'3 3'}));
@@ -1802,6 +1851,7 @@ function layoutSide(side, X, dir, ctx){
       return;
     }
     for(const {u,y} of units){
+      if(u.folded){drawFoldedDept(u.n,y);continue;}
       let parent=null;
       u.parents.forEach((n,lv)=>{
         const a=ancestor(n,lv,y);
@@ -2175,7 +2225,8 @@ function revealNote(id){
   ui.mode='edit';ui.previewNotesOpen=false;
   ui.selected={kind:'note',id};ui.multi=[];ui.anchor=null;ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null;setPanelOpen(true);
   // 出力設定オフでも編集では付箋が見える。編集用の座標で絞り込みの解除要否を判定する。
-  if(wasPreview)renderDiagram();
+  const expanded=ui.foldedDepts.delete(info.dept.id);
+  if(wasPreview||expanded)renderDiagram();
   if(!lastNoteIds.includes(id)){
     const st=state.meta.settings;
     st.hidden=st.hidden.filter(v=>v!==info.dept.id);
@@ -2269,6 +2320,7 @@ function panelHome(){
       h('b', null, '右クリック'), 'で、その項目に使える操作のメニューが出ます。', h('br'),
       h('span', { class: 'kbd' }, 'Ctrl'), '＋クリックで業務を複数選択、', h('span', { class: 'kbd' }, 'Shift'), '＋クリックで範囲選択（Windowsと同じ）。選んだ業務はまとめて移す・廃止・削除できます。', h('br'),
       h('span', { class: 'kbd' }, 'Ctrl+Z'), ' 元に戻す　', h('span', { class: 'kbd' }, 'Ctrl+S'), ' 保存　', h('span', { class: 'kbd' }, 'Delete'), ' 選択中の項目を削除'),
+    guideSec('fold','部の折りたたみ','編集時に部の箱を右クリックして［部を折りたたむ］、または部の編集パネルから操作します。部の箱と課・係・業務数、表示を省略した遷移リンク・付箋の件数を残します。要約の［＋ 展開］で戻せます。反対側の部・対応行は維持するため、相手側が大きい場合は図全体の高さが縮まらないことがあります。検索の対象部・リンク作成中は一時展開し、付箋一覧・チェックから対象へ移ると部を展開します。保存・Undo/Redo・プレビュー・出力には反映しません。［表示］の既存の帯折りたたみ・部の絞り込みとは別の操作です。'),
     guideSec('order','矢印の交差を減らす','編集時に［表示］→［並び順を整える］を選ぶと、表示中の矢印の端点の上下順が逆転する組数を評価し、改善前後の数を表示します。確認して適用すると改正後の同じ係内の業務・同じ課内の係の順だけを変更します。現行、所属、詳細の順、リンク、付箋、行揃え設定は維持します。交差が減らない場合は変更せず、適用はUndo1回で戻せます。絞り込みや詳細表示の条件に応じた評価で、実際の線の交点数や最適解を保証するものではありません。'),
     guideSec('drag','ドラッグ＆ドロップ','現行の業務・詳細を改正後の係の箱へドラッグすると移管、業務・詳細の行へドラッグすると統合します。複数選択した行をドラッグすると一括移管でき、係全体の確認も従来どおりです。同じ一覧の行や同じ親の組織は対象の上半分／下半分へドロップすると前／後に並べ替えます。左右の対応行は行揃えが優先されます。青い破線の枠が候補、太い枠が移行先、横線が挿入位置です。Escで中止、1回のドロップはUndo1回。検索・リンク作成中は移管・並べ替えのドラッグを行いません。'),
     guideSec('navigation','図の移動・直接編集・検索','Ctrl＋ホイールでポインターを中心に拡大・縮小、余白の左ドラッグ、スペース＋ドラッグまたは中ボタンドラッグで画面移動（編集・プレビュー共通）。編集時は組織・業務・詳細のダブルクリック、F2、右クリックの名前変更で直接編集できます。Enterで確定、Escで取り消し、Tabで次の表示中の業務・詳細へ。Ctrl+Fまたは［表示］の図内検索で検索し、Enter／Shift+Enterで前後の結果へ、Escで閉じます。隠れた検索結果は一時表示され、保存・出力には反映されません。'),
@@ -2363,6 +2415,7 @@ function panelNode(info, I){
   const items = [
     h('div', { class: 'p-head' }, `${sideName(side)}｜${lvName(lv)}`),
     info.parent ? h('div', { class: 'p-sub' }, pathOf(info.level === 2 ? { dept: info.dept, section: info.section } : { dept: info.dept })) : null,
+    lv===0?btn(ui.foldedDepts.has(n.id)?'部を展開':'部を折りたたむ',()=>toggleDeptFold(n.id)):null,
     field('名称', textInput(n, 'name')),
     field('状態', choices(n.id,'組織の状態',stOpts,n.status,v=>{n.status=v;commit();})),
     n.status === 'renamed' ? field('旧名称（「旧：○○」と表示）', textInput(n, 'prevName')) : null,
@@ -2684,7 +2737,17 @@ function applyDrop(plan){
   if(!t||items.some(x=>!x||x.list!==t.list))return;
   if(reorderItems(t.list,items.map(x=>x.task||x.node),t.task||t.node,plan.after))commit();
 }
+// 折りたたみは編集画面だけの状態。保存・履歴には触れない。
+function toggleDeptFold(id){
+  const info=buildIndex().get(id);
+  if(ui.mode!=='edit'||ui.linkMode||ui.search||info?.level!==0)return false;
+  if(inlineName||panDrag||objectDrag)return false;
+  if(ui.foldedDepts.has(id))ui.foldedDepts.delete(id);else ui.foldedDepts.add(id);
+  lastNameClick=null;ui.selected={kind:'node',id};ui.multi=[];ui.anchor=null;
+  renderAll();return true;
+}
 function addChild(n, lv, side){
+  if(lv===0)ui.foldedDepts.delete(n.id);
   const st = side === 'revised' ? 'new' : 'normal';
   const c = mkNode(lv + 1, '新しい' + lvName(lv + 1), st);
   if (lv + 1 === 1) c.children.push(mkNode(2, '新しい' + lvName(2), st));
@@ -3025,6 +3088,7 @@ function ctxForNode(x){
   const n = x.node, lv = x.level, side = x.side;
   const stOpts = side === 'current' ? [['normal', '通常'], ['abolished', '廃止']] : [['normal', '通常'], ['new', '新設'], ['renamed', '名称変更']];
   const items = [{label:'編集パネルで開く',fn:()=>editField({kind:'node',id:n.id},'name')},{label:'付箋を追加',fn:()=>addNote(n.id)},'-'];
+  if(lv===0)items.unshift({label:ui.foldedDepts.has(n.id)?'部を展開':'部を折りたたむ',disabled:!!ui.search||ui.linkMode,fn:()=>toggleDeptFold(n.id)},'-');
   if (lv === 2){
     items.push({ label: '業務を追加', fn: () => { const nk = mkTask('', side === 'revised' ? 'new' : 'normal'); n.tasks.push(nk); ui.selected = { kind: 'node', id: n.id }; ui.multi = []; ui.focusTask = nk.id; setPanelOpen(true); commit(); } });
     if (side === 'current') items.push({ label: '係ごと改正後へ移す…', fn: () => startLink({ type: 'team', id: n.id }) });
@@ -3365,6 +3429,7 @@ $('#canvasWrap').addEventListener('click', e => {
     const prev=lastNameClick;lastNameClick={id,at:e.timeStamp,x:e.clientX,y:e.clientY};
     if(prev?.id===id&&e.timeStamp-prev.at<=500&&Math.hypot(e.clientX-prev.x,e.clientY-prev.y)<=5){lastNameClick=null;beginInlineName(id);return;}
   }else lastNameClick=null;
+  if(kind==='deptFold'){toggleDeptFold(id);return;}
   if(kind==='note'){if(!ui.linkMode){ui.selected={kind:'note',id};ui.multi=[];renderAll();}return;}
   if (kind === 'addDept'){ const d = mkDeptFull(t.dataset.side); state[t.dataset.side].push(d); ui.selected = { kind: 'node', id: d.id }; setPanelOpen(true);commit(); return; }
   if (kind === 'title' || kind === 'header'){ ui.selected = { kind: 'header' }; renderAll(); return; }
@@ -3385,6 +3450,7 @@ $('#canvasWrap').addEventListener('click', e => {
   renderAll();
 });
 function selectAndReveal(kind, id, openPanel=false){
+  const info=buildIndex().get(id);if(info)ui.foldedDepts.delete(info.dept.id);
   if(openPanel)setPanelOpen(true);
   if(buildIndex().get(id)?.kind==='detail'&&!state.meta.settings.showDetails){state.meta.settings.showDetails=true;commit({panel:false});}
   ui.selected = { kind, id }; ui.multi = kind === 'task' ? [id] : []; ui.anchor = kind === 'task' ? id : null; renderAll();
