@@ -1863,7 +1863,7 @@ function updateDiagramInteraction(target,event){
   const hit=target?.closest('[data-kind]'),arrow=target?.closest('[data-rel-links]'),button=target?.closest('[data-add-owner]');
   const id=hit?.dataset.id,kind=hit?.dataset.kind;
   const owner=button?.dataset.addOwner||(['task','taskbox'].includes(kind)?v.index.owners.get(id):null);
-  const ids=ui.linkMode?[]:arrow?arrowHoverLinks(v,arrow,event):(['task','taskbox','node'].includes(kind)||button)?[...(v.index.byTarget.get(button?owner:id)||[])]:[];
+  const ids=ui.linkMode||panDrag||ui.search?.ids.length?[]:arrow?arrowHoverLinks(v,arrow,event):(['task','taskbox','node'].includes(kind)||button)?[...(v.index.byTarget.get(button?owner:id)||[])]:[];
   const key=JSON.stringify([owner,ids,ui.linkMode]);if(key===v.key)return;v.key=key;
   const focus=connectionFocus(v.index,ids);
   for(const g of v.groups)g.el.classList.toggle('rel-dim',!relationIsFocused(focus,g.kind,g.id,g.links));
@@ -2009,6 +2009,7 @@ function setPanelWidth(value,save=true){
   const {min,max}=panelWidthBounds(window.innerWidth),el=$('#panelResize');
   el.setAttribute('aria-valuemin',min);el.setAttribute('aria-valuemax',max);el.setAttribute('aria-valuenow',Math.min(panelWidth,max));
   if(save)saveUiPref(PANEL_WIDTH_KEY,panelWidth);
+  positionInlineName();
 }
 function initPanelResize(){
   const el=$('#panelResize');let drag=null;
@@ -2034,6 +2035,7 @@ function setPanelOpen(open){
   try { localStorage.setItem('otm:panel', open ? '1' : '0'); } catch (e) {}
   document.body.classList.toggle('panel-closed', !open);
   const b = $('#btnPanel'); if (b){b.classList.toggle('active', open);b.setAttribute('aria-pressed',String(open));}
+  positionInlineName();
 }
 function revealNote(id){
   const n=state.notes.find(v=>v.id===id),info=n&&buildIndex().get(n.targetId);if(!info)return;
@@ -2364,7 +2366,8 @@ function panelTask(info, I){
 function panelLink(l){
   const I = buildIndex(); const f = I.get(l.fromId), t = I.get(l.toId);
   const sc = linkScope(l, I);
-  const group=displayLinks(I).find(g=>g.members.includes(l.id));
+  const reveal=I.get(ui.search?.ids[ui.search.index]);
+  const group=displayLinks(I,x=>state.meta.settings.showDetails||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id)).find(g=>g.members.includes(l.id));
   const desc = x => isRow(x) ? `「${x.task.text}」（${pathOf(x)}）` : `${pathOf(x)} の業務すべて`;
   return [
     h('div', { class: 'p-head' }, '遷移リンク'),
@@ -2746,7 +2749,8 @@ function ctxForNode(x){
   return items;
 }
 function ctxForLink(l){
-  const group=displayLinks(buildIndex()).find(g=>g.members.includes(l.id));
+  const I=buildIndex(),reveal=I.get(ui.search?.ids[ui.search.index]);
+  const group=displayLinks(I,x=>state.meta.settings.showDetails||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id)).find(g=>g.members.includes(l.id));
   if(group?.members.length>1)return [{label:'まとめられた'+group.members.length+'本の個別リンクを編集',fn:()=>{ui.selected={kind:'link',id:l.id};setPanelOpen(true);renderAll();}}];
   return [
     {label:'編集パネルで開く',fn:()=>{ui.selected={kind:'link',id:l.id};setPanelOpen(true);renderAll();}},
@@ -2802,7 +2806,7 @@ $('#canvasWrap').addEventListener('pointerdown',e=>{
   if(!(e.button===1||(e.button===0&&spacePan)))return;
   e.preventDefault();closeCtx();lastNameClick=null;
   const w=$('#canvasWrap');
-  panDrag={id:e.pointerId,x:e.clientX,y:e.clientY,left:w.scrollLeft,top:w.scrollTop};
+  panDrag={id:e.pointerId,x:e.clientX,y:e.clientY,left:w.scrollLeft,top:w.scrollTop};updateDiagramInteraction(null);
   suppressPanClick=true;w.setPointerCapture?.(e.pointerId);w.classList.add('panning');
 });
 $('#canvasWrap').addEventListener('pointermove',e=>{
@@ -2819,6 +2823,10 @@ $('#canvasWrap').addEventListener('pointerup',endPan);
 $('#canvasWrap').addEventListener('pointercancel',e=>{endPan(e);resetPan();});
 $('#canvasWrap').addEventListener('lostpointercapture',endPan);
 $('#canvasWrap').addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault();});
+$('#canvasWrap').addEventListener('dblclick',e=>{
+  if(ui.linkMode||panDrag||spacePan||suppressPanClick||e.ctrlKey||e.metaKey||e.shiftKey)return;
+  const hit=e.target.closest('[data-kind]');if(hit&&['node','task'].includes(hit.dataset.kind)){e.preventDefault();beginInlineName(hit.dataset.id);}
+});
 document.addEventListener('keyup',e=>{if(e.code==='Space'){spacePan=false;$('#canvasWrap').classList.remove('pan-ready');}});
 window.addEventListener('blur',()=>{resetPan();lastNameClick=null;});
 function nameRect(id,kind){
@@ -2830,12 +2838,13 @@ function positionInlineName(){
   if(!el){finishInlineName(false);return;}
   const r=el.getBoundingClientRect(),stage=$('#stage').getBoundingClientRect(),w=$('#canvasWrap').getBoundingClientRect();
   const left=Math.max(r.left,w.left),right=Math.min(Math.max(r.right,r.left+72),w.right-2);
-  const height=Math.max(25,r.height),top=Math.max(w.top,Math.min(r.top,w.bottom-height));
+  const height=Math.min(w.height,Math.max(25,r.height)),top=Math.max(w.top,Math.min(r.top,w.bottom-height));
   input.style.left=(left-stage.left)+'px';input.style.top=(top-stage.top)+'px';
   input.style.width=Math.max(1,right-left)+'px';input.style.height=height+'px';
   input.style.fontSize=Math.max(12,(inlineName.kind==='task'?LY.tfs:LY.fs)*ui.zoom)+'px';
   // フォーカスを失わずに、画面外にある入力欄だけを不可視にする。
-  input.style.visibility=r.bottom<=w.top||r.top>=w.bottom||r.right<=w.left||r.left>=w.right?'hidden':'visible';
+  const outside=r.bottom<=w.top||r.top>=w.bottom||r.right<=w.left||r.left>=w.right;
+  input.style.opacity=outside?'0':'1';input.style.pointerEvents=outside?'none':'auto';
 }
 function renameValue(id,value){
   const x=buildIndex().get(id);if(!x)return false;
@@ -2846,11 +2855,11 @@ function renameValue(id,value){
 function finishInlineName(apply){
   if(!inlineName)return;
   const edit=inlineName,input=$('#inlineName'),value=input.value;
-  inlineName=null;input.hidden=true;input.style.visibility='';
+  inlineName=null;input.hidden=true;input.style.opacity='';input.style.pointerEvents='';
   if(apply)renameValue(edit.id,value);
 }
 function beginInlineName(id){
-  if(ui.mode!=='edit'||ui.linkMode||panDrag)return;
+  if(ui.mode!=='edit'||ui.linkMode||panDrag||spacePan)return;
   if(inlineName?.id===id)return;
   finishInlineName(true);const x=buildIndex().get(id);if(!x)return;
   const kind=x.kind==='node'?'node':'task';
@@ -2858,7 +2867,7 @@ function beginInlineName(id){
   ui.selected={kind,id};ui.multi=kind==='task'?[id]:[];ui.anchor=kind==='task'?id:null;renderAll();
   const el=nameRect(id,kind);if(!el)return;
   el.scrollIntoView({block:'nearest',inline:'nearest'});
-  const input=$('#inlineName');inlineName={id,kind,composing:false};
+  const input=$('#inlineName');inlineName={id,kind,composing:false};lastNameClick=null;
   input.value=kind==='node'?x.node.name:x.task.text;input.hidden=false;positionInlineName();input.focus({preventScroll:true});input.select();
 }
 function nextInlineRow(id,backward){
@@ -2896,8 +2905,9 @@ function refreshSearch(){
   const q=ui.search;if(!q)return;
   const current=q.ids[q.index];q.ids=findDiagramNames(q.query);
   const i=q.ids.indexOf(current);q.index=i>=0?i:q.ids.length?Math.max(0,Math.min(q.index,q.ids.length-1)):-1;
+  $('#searchQuery').disabled=$('#searchClose').disabled=ui.linkMode;
   $('#searchCount').textContent=(q.index+1)+'/'+q.ids.length;
-  $('#searchPrev').disabled=$('#searchNext').disabled=!q.ids.length;
+  $('#searchPrev').disabled=$('#searchNext').disabled=!q.ids.length||ui.linkMode;
 }
 function revealSearchResult(){
   const q=ui.search;if(!q)return;
@@ -2907,20 +2917,22 @@ function revealSearchResult(){
 }
 function openSearch(){
   if(ui.linkMode)return;
+  closeMenus();closeCtx();
   if(!ui.search){const w=$('#canvasWrap');ui.search={query:'',ids:[],index:-1,left:w.scrollLeft,top:w.scrollTop};$('#searchQuery').value='';$('#searchBar').hidden=false;refreshSearch();}
   $('#searchQuery').focus();$('#searchQuery').select();
 }
 function closeSearch(render=true){
   if(!ui.search)return;
+  if(ui.linkMode&&render)return;
   const q=ui.search;ui.search=null;$('#searchBar').hidden=true;
   if(render){renderDiagram();const w=$('#canvasWrap');w.scrollLeft=q.left;w.scrollTop=q.top;}
 }
 function updateSearch(query){
-  if(!ui.search)return;
+  if(!ui.search||ui.linkMode)return;
   ui.search.query=query;ui.search.ids=findDiagramNames(query);ui.search.index=ui.search.ids.length?0:-1;revealSearchResult();
 }
 function cycleSearch(step){
-  if(!ui.search)return;refreshSearch();
+  if(!ui.search||ui.linkMode)return;refreshSearch();
   const q=ui.search;if(!q.ids.length)return;
   q.index=(q.index+step+q.ids.length)%q.ids.length;revealSearchResult();
 }
