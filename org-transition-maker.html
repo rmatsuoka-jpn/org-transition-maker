@@ -1021,10 +1021,9 @@ function makeBands(level, I, vis){
     state[side].forEach(d => walk(d,0,[],null));
   }
   function find(id){ let p=root.get(id); while(p!==root.get(p))p=root.get(p); while(root.get(id)!==p){const q=root.get(id);root.set(id,p);id=q;}return p; }
-  const edges=[];
+  let edges=[];
   function join(a,b,priority){
     if(a && b && a.side==='current' && b.side==='revised'){
-      root.set(find(b.n.id),find(a.n.id));
       edges.push({a:a.n.id,b:b.n.id,priority});
     }
   }
@@ -1068,54 +1067,125 @@ function makeBands(level, I, vis){
       (i===0||v.parents[i-1]?.id===parentMatches.get(b.parents[i-1].id)));
     parentMatches.set(p.id,matches.length===1?matches[0].node.id:null);
   }
+  // #55: 部そのものの対応がない場合、移管リンクは部の配置を決める弱い根拠とする。
+  const dept=u=>u.parents[0]||u.n;
+  const matchedDepts=new Set(state.revised.filter(d=>state.current.some(c=>c.id===d.originId)||
+    (d.status!=='new'&&!d.skip&&!!(d.prevName||d.name).trim()&&state.current.filter(c=>c.status!=='abolished'&&!c.skip&&c.name.trim()===(d.prevName||d.name).trim()).length===1)).map(d=>d.id));
+  const directCurrent=new Set(edges.map(e=>e.a)),pending=new Map(),transferred=new Map();
   for(const l of state.links){
-    const a=owner.get(l.fromId),b=owner.get(l.toId);if(!a||!b)continue;
+    const a=owner.get(l.fromId),b=owner.get(l.toId);if(!a||!b||a.side!=='current'||b.side!=='revised')continue;
     // 移管された課の直下では、その課の直接対応を部より優先する。
     const depth=b.parents.findLastIndex(p=>parentMatches.get(p.id));
     const outside=!directRevised.has(b.n.id)&&depth>=0&&a.parents[depth]?.id!==parentMatches.get(b.parents[depth].id);
-    if(!outside)join(a,b,3);
+    if(outside)continue;
+    const d=dept(b).id;
+    if(matchedDepts.has(d)){join(a,b,3);continue;}
+    if(!pending.has(d)){pending.set(d,[]);transferred.set(d,new Set());}
+    pending.get(d).push({a:a.n.id,b:b.n.id,priority:3});
+    transferred.get(d).add(l.fromId);
   }
-  const groups=new Map();
-  for(const side of ['current','revised'])for(const u of units[side]){
-    const k=find(u.n.id);
-    if(!groups.has(k))groups.set(k,{current:[],revised:[]});
-    groups.get(k)[side].push(u);
+  function arrangeBands(edges){
+    for(const id of byId.keys())root.set(id,id);
+    for(const e of edges)root.set(find(e.b),find(e.a));
+    const groups=new Map();
+    for(const side of ['current','revised'])for(const u of units[side]){
+      const k=find(u.n.id);
+      if(!groups.has(k))groups.set(k,{current:[],revised:[]});
+      groups.get(k)[side].push(u);
+    }
+    let bands=[...groups.values()];
+    // 対応なしの下位組織は、左右対応を崩さず同じ親の近くへ挿入する。
+    // 複数行の連結成分を一つの帯として扱うため、帯の末尾への一律追加はしない。
+    const paired=bands.filter(b=>b.current.length&&b.revised.length);
+    const pairedOwner=new Map(paired.flatMap(b=>[...b.current,...b.revised].map(u=>[u.n.id,b])));
+    const pairedUnits=Object.fromEntries(['current','revised'].map(side=>[side,paired.flatMap(b=>b[side])]));
+    const pairedRanks=new Map(paired.map(b=>[b,b.current[0].order]));
+    const isolatedAnchors=new Map();
+    if(level>0){
+      bands=bands.filter(b=>{
+        if(b.current.length&&b.revised.length)return true;
+        const side=b.current.length?'current':'revised',u=b[side][0];
+        const near=nearbyOrgUnit(u,pairedUnits[side]);
+        if(!near)return true;
+        const target=pairedOwner.get(near.n.id);
+        // 現行・改正後とも、複数行の帯では同じ親の近くに収める。
+        if(target.current.length>1||target.revised.length>1){
+          target[side].push(u);return false;
+        }
+        if(side==='revised')isolatedAnchors.set(b,{target,before:u.order<near.order});
+        return true;
+      });
+      paired.forEach(b=>['current','revised'].forEach(side=>b[side].sort((a,b)=>a.order-b.order)));
+    }
+    const ranked=bands.filter(b=>b.current.length);
+    for(const b of bands){
+      if(b.current.length){b.rank=pairedRanks.get(b)??b.current[0].order;continue;}
+      const anchor=isolatedAnchors.get(b);
+      if(anchor){b.rank=pairedRanks.get(anchor.target)+(anchor.before?-.25:.25);continue;}
+      const related=ranked.filter(a=>a.revised.some(r=>b.revised.some(u=>dept(r).id===dept(u).id))||
+        a.current.some(c=>b.revised.some(u=>sameOrg(dept(c),dept(u)))));
+      b.rank=related.length?Math.max(...related.map(a=>pairedRanks.get(a)??a.current[0].order))+.5:units.current.length+1;
+    }
+    bands.sort((a,b)=>a.rank-b.rank||(a.revised[0]?.order??0)-(b.revised[0]?.order??0));
+    const bandOf=new Map(bands.flatMap(b=>[...b.current,...b.revised].map(u=>[u.n.id,b])));
+    for(const b of bands)b.edges=[];
+    for(const e of edges)bandOf.get(e.a).edges.push(e);
+    return bands;
   }
-  let bands=[...groups.values()];
-  const dept=u=>u.parents[0]||u.n;
-  // 対応なしの下位組織は、左右対応を崩さず同じ親の近くへ挿入する。
-  // 複数行の連結成分を一つの帯として扱うため、帯の末尾への一律追加はしない。
-  const paired=bands.filter(b=>b.current.length&&b.revised.length);
-  const pairedOwner=new Map(paired.flatMap(b=>[...b.current,...b.revised].map(u=>[u.n.id,b])));
-  const pairedUnits=Object.fromEntries(['current','revised'].map(side=>[side,paired.flatMap(b=>b[side])]));
-  const pairedRanks=new Map(paired.map(b=>[b,b.current[0].order]));
-  const isolatedAnchors=new Map();
-  if(level>0){
-    bands=bands.filter(b=>{
-      if(b.current.length&&b.revised.length)return true;
-      const side=b.current.length?'current':'revised',u=b[side][0];
-      const near=nearbyOrgUnit(u,pairedUnits[side]);
-      if(!near)return true;
-      const target=pairedOwner.get(near.n.id);
-      // 現行・改正後とも、複数行の帯では同じ親の近くに収める。
-      if(target.current.length>1||target.revised.length>1){
-        target[side].push(u);return false;
+  // 対応が残っていない組織の全業務移管は、単なる個別移管と区別する。
+  // 組織の直接対応と同様、実際の分割・統合に必要な帯は連続性のために解体しない。
+  const liveRows=new Map();
+  for(const [id,x] of I){
+    if(x.side!=='current'||!isRow(x)||x.task.status==='abolished'||
+      (x.kind==='task'&&detailsOf(x.task).length)||x.parentTask?.status==='abolished'||
+      [x.dept,x.section,x.team].some(n=>n?.status==='abolished'))continue;
+    const a=owner.get(id);if(!a)continue;
+    if(!liveRows.has(a.n.id))liveRows.set(a.n.id,[]);
+    liveRows.get(a.n.id).push([id,x.parentTask?.id,x.team.id]);
+  }
+  function wholeTransfer(id,targets){
+    if(directCurrent.has(id))return false;
+    const rows=liveRows.get(id)||[];
+    return rows.length?rows.every(row=>row.some(k=>k&&targets.has(k))):targets.has(id);
+  }
+  // 対応のない部は部単位で候補を評価する。リンク追加順に依存させない。
+  // 直接対応が残る複数部からの個別移管は、その部の対応を示すものではない。
+  // その他の移管による帯対応も、部の連続性を悪化させる場合は採用しない。
+  function deptRuns(bands){
+    const counts=new Map();
+    for(const side of ['current','revised']){
+      let previous=null;
+      for(const row of bands.flatMap(b=>bandRows(b))){
+        if(!row[side])continue;
+        const id=dept(row[side]).id;
+        if(id!==previous)counts.set(id,(counts.get(id)||0)+1);
+        previous=id;
       }
-      if(side==='revised')isolatedAnchors.set(b,{target,before:u.order<near.order});
-      return true;
-    });
-    paired.forEach(b=>['current','revised'].forEach(side=>b[side].sort((a,b)=>a.order-b.order)));
+    }
+    return counts;
   }
-  const ranked=bands.filter(b=>b.current.length);
-  for(const b of bands){
-    if(b.current.length){b.rank=pairedRanks.get(b)??b.current[0].order;continue;}
-    const anchor=isolatedAnchors.get(b);
-    if(anchor){b.rank=pairedRanks.get(anchor.target)+(anchor.before?-.25:.25);continue;}
-    const related=ranked.filter(a=>a.revised.some(r=>b.revised.some(u=>dept(r).id===dept(u).id))||
-      a.current.some(c=>b.revised.some(u=>sameOrg(dept(c),dept(u)))));
-    b.rank=related.length?Math.max(...related.map(a=>pairedRanks.get(a)??a.current[0].order))+.5:units.current.length+1;
+  const optionalByDept=new Map();
+  for(const [id,candidates] of pending){
+    const sources=new Set(candidates.map(e=>dept(byId.get(e.a)).id));
+    const complete=new Set([...new Set(candidates.map(e=>e.a))].filter(a=>wholeTransfer(a,transferred.get(id))));
+    const optional=[];
+    for(const e of candidates){
+      if(complete.has(e.a))edges.push(e);
+      else if(sources.size===1||!directCurrent.has(e.a))optional.push({...e,priority:4});
+    }
+    if(optional.length)optionalByDept.set(id,optional);
   }
-  bands.sort((a,b)=>a.rank-b.rank||(a.revised[0]?.order??0)-(b.revised[0]?.order??0));
+  // 全業務移管を先に確定し、一部移管の評価でその対応を取り消さない。
+  let bands=arrangeBands(edges);
+  if(optionalByDept.size){
+    let counts=deptRuns(bands);
+    for(const d of state.revised){
+      const candidates=optionalByDept.get(d.id);if(!candidates)continue;
+      const nextEdges=[...edges,...candidates],next=arrangeBands(nextEdges),nextCounts=deptRuns(next);
+      if([...nextCounts].some(([id,n])=>n>(counts.get(id)||0)))continue;
+      edges=nextEdges;bands=next;counts=nextCounts;
+    }
+  }
   const allowed={current:new Set(vis.current.map(d=>d.id)),revised:new Set(vis.revised.map(d=>d.id))};
   return bands.map(b=>{
     const current=b.current.filter(u=>allowed.current.has(dept(u).id)),revised=b.revised.filter(u=>allowed.revised.has(dept(u).id));
