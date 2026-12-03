@@ -3338,6 +3338,141 @@ function exportSvg(){
   const { svg } = imageLayout();
   download(safeFile(state.meta.title) + '.svg', new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + svg], { type: 'image/svg+xml' }));
 }
+// 部の対応は明示リンク、組織・業務・詳細のコピー元、曖昧でない部名の対応から求める。
+// 基準部から1辺だけをたどり、相手部から先には広げない。
+function deptRelations(I=buildIndex()){
+  const rel=new Map([...state.current,...state.revised].map(d=>[d.id,new Set()]));
+  const join=(a,b)=>{
+    if(!a||!b||a.side===b.side)return;
+    rel.get(a.dept.id)?.add(b.dept.id);rel.get(b.dept.id)?.add(a.dept.id);
+  };
+  for(const l of state.links)join(I.get(l.fromId),I.get(l.toId));
+  for(const x of I.values()){
+    if(x.side!=='revised')continue;
+    const obj=x.kind==='node'?x.node:x.task,origin=I.get(obj.originId);
+    if(obj.status!=='new'&&origin?.side==='current'&&(origin.node||origin.task).status!=='abolished')join(origin,x);
+  }
+  for(const d of state.revised){
+    if(d.status==='new'||I.get(d.originId)?.side==='current')continue;
+    const name=(d.prevName||d.name).trim();
+    const candidates=state.current.filter(c=>c.status!=='abolished'&&name&&c.name.trim()===name);
+    const matches=state.revised.filter(v=>v.status!=='new'&&(v.prevName||v.name).trim()===name);
+    if(candidates.length===1&&matches.length===1)join(I.get(candidates[0].id),I.get(d.id));
+  }
+  return rel;
+}
+function departmentExportPlan(side,range){
+  if(!['current','revised'].includes(side)||!['all','visible'].includes(range))throw Error('出力範囲が不正です');
+  const other=side==='current'?'revised':'current',rel=deptRelations();
+  const changed=state.meta.settings.onlyChanged?changedDepts():new Set();
+  const basis=range==='all'?state[side]:visibleDepts(side,changed);
+  const included=new Set();
+  const make=(d,base,supplement)=>{
+    const opposite=base==='current'?'revised':'current';
+    const partners=state[opposite].filter(v=>rel.get(d.id)?.has(v.id)).map(v=>v.id);
+    return {focusId:d.id,side:base,supplement,name:d.name,[base]:[d.id],[opposite]:partners};
+  };
+  const plan=basis.map(d=>{const entry=make(d,side,false);entry[other].forEach(id=>included.add(id));return entry;});
+  if(range==='all')for(const d of state[other])if(!included.has(d.id))plan.push(make(d,other,true));
+  return plan;
+}
+// Windowsでも展開できるファイル名にし、大小文字・全半角の違いも重複回避する。
+function zipNamePart(name){
+  return [...String(name||'').replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g,'_').trim().replace(/[. ]+$/g,'')].slice(0,60).join('')||'名称未入力';
+}
+function departmentFileNames(plan,date=ymd()){
+  const used=new Set();
+  return plan.map(p=>{
+    const base=sideName(p.side)+'_'+zipNamePart(p.name),suffix='_'+date;
+    let n=1,name=base+suffix+'.png';
+    const key=v=>v.normalize('NFKC').toLowerCase();
+    while(used.has(key(name)))name=base+'_'+(++n)+suffix+'.png';
+    used.add(key(name));return name;
+  });
+}
+const CRC32_TABLE=Uint32Array.from({length:256},(_,i)=>{
+  let c=i;for(let j=0;j<8;j++)c=c&1?(c>>>1)^0xEDB88320:c>>>1;return c>>>0;
+});
+function crc32(bytes){
+  let c=0xffffffff;for(const v of bytes)c=CRC32_TABLE[(c^v)&255]^(c>>>8);return (c^0xffffffff)>>>0;
+}
+function zipDosDate(date){
+  const year=Math.max(1980,Math.min(2107,date.getFullYear()));
+  return {day:((year-1980)<<9)|((date.getMonth()+1)<<5)|date.getDate(),time:(date.getHours()<<11)|(date.getMinutes()<<5)|(date.getSeconds()>>1)};
+}
+// ZIP32 / STORE。ローカルヘッダ、中央ディレクトリ、EOCDを生成する。UTF-8フラグ付き。
+function makeStoredZip(entries,date=new Date()){
+  if(!entries.length||entries.length>MAX_ZIP_FILES)throw Error('ZIPの画像数が上限を超えています');
+  const encoder=new TextEncoder(),{day,time}=zipDosDate(date),parts=[],central=[];
+  let offset=0,centralSize=0;
+  for(const {name,bytes} of entries){
+    const filename=encoder.encode(name),size=bytes.length;
+    if(!filename.length||filename.length>65535||offset+size+76+2*filename.length+centralSize+22>MAX_ZIP_BYTES)throw Error('ZIPが256MBの上限を超えます。対象部を絞ってください。');
+    const crc=crc32(bytes),local=new Uint8Array(30),l=new DataView(local.buffer);
+    l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(6,0x0800,true);
+    l.setUint16(10,time,true);l.setUint16(12,day,true);l.setUint32(14,crc,true);
+    l.setUint32(18,size,true);l.setUint32(22,size,true);l.setUint16(26,filename.length,true);
+    const dir=new Uint8Array(46),d=new DataView(dir.buffer);
+    d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint16(8,0x0800,true);
+    d.setUint16(12,time,true);d.setUint16(14,day,true);d.setUint32(16,crc,true);
+    d.setUint32(20,size,true);d.setUint32(24,size,true);d.setUint16(28,filename.length,true);d.setUint32(42,offset,true);
+    parts.push(local,filename,bytes);central.push(dir,filename);
+    offset+=30+filename.length+size;centralSize+=46+filename.length;
+  }
+  const end=new Uint8Array(22),e=new DataView(end.buffer);
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,entries.length,true);e.setUint16(10,entries.length,true);
+  e.setUint32(12,centralSize,true);e.setUint32(16,offset,true);
+  return [...parts,...central,end];
+}
+function deptZipOptions(){
+  return {side:document.querySelector('input[name="zipSide"]:checked')?.value||'current',range:document.querySelector('input[name="zipRange"]:checked')?.value||'all'};
+}
+function updateDeptZipInfo(){
+  const {side,range}=deptZipOptions(),plan=departmentExportPlan(side,range);
+  const supplemental=plan.filter(p=>p.supplement).length;
+  $('#deptZipInfo').textContent=plan.length?plan.length+'枚のPNG（補足 '+supplemental+'枚）／'+(ui.slideExport?'16:9':'図の比率')+(plan.length>MAX_ZIP_FILES?'：上限200枚を超えています':''):'出力対象の部がありません';
+  $('#deptZipRun').disabled=!plan.length||plan.length>MAX_ZIP_FILES||!!ui.zipBusy;
+}
+function openDeptZip(){
+  if(ui.zipBusy)return;
+  closeMenus();closeCtx();resetPan();updateDeptZipInfo();
+  $('#deptZipDlg').classList.add('open');$('#deptZipRun').focus();
+}
+function closeDeptZip(){$('#deptZipDlg').classList.remove('open');}
+async function exportDeptZip(){
+  if(ui.zipBusy)return;
+  const {side,range}=deptZipOptions();
+  ui.zipBusy=true;$('#btnDeptZip').disabled=true;closeDeptZip();
+  try{
+    const plan=departmentExportPlan(side,range),date=ymd(),names=departmentFileNames(plan,date),slide=!!ui.slideExport;
+    if(!plan.length)throw Error('出力対象の部がありません');
+    if(plan.length>MAX_ZIP_FILES)throw Error('出力は最大200枚です。対象部を絞ってください。');
+    const filename=zipNamePart(state.meta.title||'業務遷移図')+'_部別_'+date+'.zip';
+    // 最初のawaitより前に図・名称・設定を確定し、編集や保存状態を触らない。
+    let chars=0;
+    const layouts=plan.map(deptScope=>{
+      const layout=imageLayout({deptScope},slide);pngDimensions(layout);
+      chars+=layout.svg.length;if(chars>MAX_ZIP_SVG)throw Error('図の合計が大きすぎます。対象部を絞ってください。');
+      return {svg:layout.svg,W:layout.W,H:layout.H,slide:layout.slide};
+    });
+    let bytesTotal=0;const entries=[];
+    for(let i=0;i<layouts.length;i++){
+      toast('部別PNGを生成中 '+(i+1)+' / '+layouts.length,10000);
+      const bytes=new Uint8Array(await (await toPngBlob(layouts[i])).arrayBuffer());
+      layouts[i]=null;
+      bytesTotal+=bytes.length+76+2*new TextEncoder().encode(names[i]).length;
+      if(bytesTotal+22>MAX_ZIP_BYTES)throw Error('ZIPが256MBの上限を超えます。対象部を絞ってください。');
+      entries.push({name:names[i],bytes});
+    }
+    download(filename,new Blob(makeStoredZip(entries),{type:'application/zip'}));
+    toast(entries.length+'枚の部別PNGをZIPにまとめました',4000);
+  }catch(e){toast('部別出力を中止しました：'+(e.message||e.name),6000);}
+  finally{ui.zipBusy=false;$('#btnDeptZip').disabled=false;}
+}
+document.querySelectorAll('#deptZipDlg input').forEach(e=>e.addEventListener('change',updateDeptZipInfo));
+$('#deptZipClose').onclick=closeDeptZip;$('#deptZipCancel').onclick=closeDeptZip;
+$('#deptZipDlg').addEventListener('click',e=>{if(e.target.id==='deptZipDlg')closeDeptZip();});
+$('#deptZipRun').onclick=exportDeptZip;
 // CSVの行生成を出力処理と分け、表示設定に依存させない。
 function transitionRows(focusId){
   const I=buildIndex(),H=state.meta.headers;
