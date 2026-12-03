@@ -753,6 +753,57 @@ function scenarios(){
     const bad=JSON.parse(JSON.stringify(state));Object.assign(bad.meta.settings,{diagramSize:'unknown',diagramWidths:[-10,9999,null,'300'],autoTaskWidth:'yes'});
     const norm=normalize(bad).meta.settings;assert(norm.diagramSize==='medium'&&same(norm.diagramWidths,[96,260,130,236])&&!norm.autoTaskWidth,'#15 不正値の正規化と幅の上下限');
   }
+  // #42 背景は行揃えと独立して所属部の連続区間だけを示す。
+  {
+    setState(sampleState());ui.mode='edit';state.meta.settings.alignLevel=2;commit();
+    const snap=JSON.stringify(state),hist=JSON.stringify([undoStack,redoStack,lastSnap]),save=localStorage.getItem(STORE_KEY);
+    const verify=p=>{
+      const I=buildIndex();
+      for(const side of ['current','revised']){
+        const runs=p.deptRuns[side];
+        if(!runs.every((r,i)=>r.bottom>r.top&&I.get(r.id)?.side===side&&(!i||runs[i-1].bottom<=r.top)&&(!i||runs[i-1].bottom!==r.top||runs[i-1].id!==r.id)))return false;
+        const rows=p.bands.flatMap(b=>bandRows(b)).filter(r=>r[side]).map(r=>r[side]);
+        const unique=rows.map(u=>(u.parents[0]||u.n).id).filter((id,i,a)=>!i||id!==a[i-1]);
+        const actual=runs.map(v=>v.id).filter((id,i,a)=>!i||id!==a[i-1]);
+        if(!same(unique,actual))return false;
+        for(const u of rows){
+          const a=p.anchors.box[u.n.id];
+          if(a&&!runs.some(r=>r.id===(u.parents[0]||u.n).id&&a.y>=r.top&&a.y<=r.bottom)){
+            // 省略階層には個別の箱がなく、上位箱は複数帯の中央に配置され得る。
+            if(u.lv===2&&!u.n.skip)return false;
+          }
+        }
+      }
+      const backgrounds=[...p.svg.matchAll(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)" fill="([^"]+)" stroke="none" stroke-width="1" class="dept-background"\/>/g)].map(m=>({x:+m[1],y:+m[2],w:+m[3],h:+m[4],fill:m[5]}));
+      const leftCount=p.deptRuns.current.length,rightCount=p.deptRuns.revised.length;
+      if(backgrounds.length!==leftCount+rightCount)return false;
+      const left=backgrounds.slice(0,leftCount),right=backgrounds.slice(leftCount);
+      if(left.length&&right.length&&right[0].x-(left[0].x+left[0].w)<p.centerGap-1e-7)return false;
+      const lines=[...p.svg.matchAll(/<line class="dept-boundary" x1="([^"]+)" y1="([^"]+)" x2="([^"]+)" y2="([^"]+)" stroke="#C8C8C8" stroke-width="1"\/>/g)];
+      return lines.every(m=>+m[2]===+m[4]&&backgrounds.some(r=>r.x===+m[1]&&r.x+r.w===+m[3]&&(r.y===+m[2]||r.y+r.h===+m[2])));
+    };
+    const e=buildSvg('edit'),p=buildSvg('preview'),o=buildSvg('export');
+    assert([e,p,o].every(verify)&&same(e.deptRuns,p.deptRuns)&&same(e.deptRuns,o.deptRuns),'#42 実SVGの左右独立背景・区切りと中央白地');
+    const a=state.current[1],b=state.revised[2],ct=a.children[0].children[1],rt=b.children[0].children[0];
+    const y=e.anchors.box[ct.id].y,yy=e.anchors.box[rt.id].y;
+    assert(e.deptRuns.current.some(r=>r.id===a.id&&y>=r.top&&y<=r.bottom)&&e.deptRuns.revised.some(r=>r.id===b.id&&yy>=r.top&&yy<=r.bottom),'#42 係揃えで企画部とDX推進部を別の所属として表示');
+    assert(JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===save,'#42 背景の描画は保存・履歴・自動保存に影響しない');
+    const d=state.current[0],other=state.current[1];
+    const runs=deptBackgroundRuns([{top:0,bottom:10,dept:d},{top:10,bottom:20,dept:d},{top:20,bottom:30,dept:other},{top:30,bottom:40,dept:d},{top:40,bottom:50,dept:null},{top:50,bottom:60,dept:d}],'current');
+    assert(same(runs.map(r=>[r.id,r.top,r.bottom]),[[d.id,0,20],[other.id,20,30],[d.id,30,40],[d.id,50,60]])&&runs[0].fill===runs[2].fill&&runs[0].fill!==runs[1].fill,'#42 分断された部と空欄を越えて塗らず同じ部の色を維持');
+    for(const lv of [0,1,2]){
+      state.meta.settings.alignLevel=lv;const full=buildSvg('export');
+      assert(verify(full),'#42 部・課・係揃え '+lv);
+    }
+    state.meta.settings.hidden=[a.id];const hidden=buildSvg('edit'),search=buildSvg('edit',{search:{id:ct.id,hits:new Set([ct.id])}});
+    assert(verify(hidden)&&verify(search)&&!hidden.deptRuns.current.some(r=>r.id===a.id)&&search.deptRuns.current.some(r=>r.id===a.id),'#42 絞り込みと検索の一時表示に追従');
+    state.meta.settings.hidden=[];ui.foldedDepts.add(a.id);
+    const folded=buildSvg('edit'),unfolded=buildSvg('export');
+    assert(verify(folded)&&verify(unfolded)&&folded.deptRuns.current.filter(r=>r.id===a.id).length===1&&folded.anchors.box[a.id]&&!folded.anchors.box[ct.id]&&unfolded.anchors.box[ct.id],'#42 部の折りたたみは表示した要約行のみ');
+    ui.foldedDepts.clear();
+    const scoped=buildSvg('export',{deptScope:departmentExportPlan('revised','all').find(v=>v.focusId===b.id)}),pages=makePrintPages();
+    assert(verify(scoped)&&pages?.length&&pages.every(verify),'#42 部別出力・印刷ページの部境界');
+  }
   return report;
 }
 function execute(html,fixtures){
