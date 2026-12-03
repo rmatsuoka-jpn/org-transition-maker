@@ -86,7 +86,7 @@
   #canvasWrap.pan-ready #diagram [data-kind]{cursor:grab}
   #inlineName{position:absolute;z-index:12;border:2px solid var(--accent);background:#fff;color:#1A1A1A;padding:2px 5px;min-width:0;box-sizing:border-box;font-family:inherit;outline:none;border-radius:3px}
   #searchBar{position:absolute;z-index:11;top:8px;right:8px;max-width:calc(100% - 16px);display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:6px;background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:var(--shadow);font-size:var(--ui-size)}
-  #searchBar[hidden],#inlineName[hidden]{display:none}
+  #searchBar[hidden],#inlineName[hidden],body.linking #searchBar{display:none}
   #searchQuery{width:clamp(80px,25vw,210px);min-width:0;font-size:var(--ui-size)}
   #searchCount{white-space:nowrap;min-width:40px;text-align:center}
   #canvasWrap svg{display:block;background:#fff;border-radius:10px;box-shadow:0 1px 3px rgba(16,24,40,.08),0 0 0 1px rgba(16,24,40,.04);margin:0 auto}
@@ -308,6 +308,8 @@
     <div class="menu-wrap">
       <button class="btn ghost" data-menu="mView" title="表示" aria-label="表示" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>表示<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="menu" id="mView">
+        <button class="mi" id="btnSearch"><svg class="i" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>図内検索<span class="sub">Ctrl+F</span></button>
+        <hr>
         <div class="mlabel">操作画面の文字サイズ</div>
         <div class="mrow"><div class="choices" id="uiSizeChoices" role="group" aria-label="操作画面の文字サイズ"><label><input type="radio" name="uiSize" value="small">小</label><label><input type="radio" name="uiSize" value="medium" checked>中</label><label><input type="radio" name="uiSize" value="large">大</label></div></div>
         <hr>
@@ -1922,6 +1924,7 @@ function renderToolbar(){
   $('#chkAutosave').checked = ui.autosave;
   document.body.classList.toggle('preview', ui.mode !== 'edit');
   document.body.classList.toggle('linking', ui.linkMode);
+  $('#btnSearch').disabled=ui.linkMode;
   let hint = '';
   if (ui.linkMode){
     const n = ui.linkSource && ui.linkSource.type === 'tasks' ? ui.linkSource.ids.length : 0;
@@ -2137,7 +2140,7 @@ function panelHome(){
       h('b', null, '右クリック'), 'で、その項目に使える操作のメニューが出ます。', h('br'),
       h('span', { class: 'kbd' }, 'Ctrl'), '＋クリックで業務を複数選択、', h('span', { class: 'kbd' }, 'Shift'), '＋クリックで範囲選択（Windowsと同じ）。選んだ業務はまとめて移す・廃止・削除できます。', h('br'),
       h('span', { class: 'kbd' }, 'Ctrl+Z'), ' 元に戻す　', h('span', { class: 'kbd' }, 'Ctrl+S'), ' 保存　', h('span', { class: 'kbd' }, 'Delete'), ' 選択中の項目を削除'),
-    guideSec('navigation','図の移動・直接編集・検索','Ctrl＋ホイールでポインターを中心に拡大・縮小、スペース＋ドラッグまたは中ボタンドラッグで画面移動。編集時は組織・業務・詳細のダブルクリック、F2、右クリックの名前変更で直接編集できます。Enterで確定、Escで取り消し、Tabで次の表示中の業務・詳細へ。Ctrl+Fで検索し、Enter／Shift+Enterで前後の結果へ、Escで閉じます。隠れた検索結果は一時表示され、保存・出力には反映されません。'),
+    guideSec('navigation','図の移動・直接編集・検索','Ctrl＋ホイールでポインターを中心に拡大・縮小、スペース＋ドラッグまたは中ボタンドラッグで画面移動。編集時は組織・業務・詳細のダブルクリック、F2、右クリックの名前変更で直接編集できます。Enterで確定、Escで取り消し、Tabで次の表示中の業務・詳細へ。Ctrl+Fまたは［表示］の図内検索で検索し、Enter／Shift+Enterで前後の結果へ、Escで閉じます。隠れた検索結果は一時表示され、保存・出力には反映されません。'),
     guideSec('details','業務の詳細',
       '業務の行をクリックし、右の詳細一覧で追加・編集・削除・上下移動ができます。業務の右クリックでも追加できます。',h('br'),
       '詳細の行を選んで移行先の係・業務・詳細へつなぎます。改正後の親業務の一覧から「現行から詳細を移す」も使えます。Ctrlで複数、Shiftで同じ一覧内の範囲を選択できます。',h('br'),
@@ -2943,6 +2946,7 @@ $('#searchQuery').addEventListener('keydown',e=>{
   if(e.key==='Enter'){e.preventDefault();e.stopPropagation();cycleSearch(e.shiftKey?-1:1);}
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeSearch();}
 });
+$('#btnSearch').onclick=openSearch;
 $('#searchPrev').onclick=()=>cycleSearch(-1);
 $('#searchNext').onclick=()=>cycleSearch(1);
 $('#searchClose').onclick=()=>closeSearch();
