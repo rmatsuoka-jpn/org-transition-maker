@@ -1348,6 +1348,89 @@ function elbowPath(x1,y1,x2,y2,lane){
   if(y1===y2)return `M${x1},${y1} L${x2},${y2}`;
   return `M${x1},${y1} L${lane},${y1} L${lane},${y2} L${x2},${y2}`;
 }
+// #47: 同じ始点・終点の同じ線種は実際の分岐・合流として扱う。
+// 異なる端点群の水平区間は4px以上離す。縦レーンと独立に割り当てる。
+function elbowRoutes(branches,minX,maxX){
+  const groups=new Map(),step=ELBOW_MIN_SPACING;
+  const add=(b,i,role)=>{
+    const start=role==='s',key=role+'|'+(start?b.from:b.to)+'|'+b.style,y=start?b.y1:b.y2;
+    if(!groups.has(key))groups.set(key,{key,role,y,indices:[],track:y});
+    const g=groups.get(key);g.indices.push(i);return g;
+  };
+  const ends=branches.map((b,i)=>[add(b,i,'s'),add(b,i,'t')]);
+  const ordered=[...groups.values()].sort((a,b)=>a.y-b.y||(a.role===b.role?0:a.role==='s'?-1:1));
+  // 直結する1対1の水平線に限り、左右のトラックを共用できる。
+  const compatible=(a,b)=>a.role!==b.role&&a.y===b.y&&a.indices.length===1&&b.indices.length===1&&a.indices[0]===b.indices[0];
+  // 高さ順の局所配置。隣接グループの元の高さも予約し、無関係な始終点の上へずらさない。
+  const occupied=new Map(),bucket=y=>Math.floor(y/step);
+  const nearby=(map,y)=>[...(map.get(bucket(y)-1)||[]),...(map.get(bucket(y))||[]),...(map.get(bucket(y)+1)||[])];
+  const store=(map,y,g)=>{const k=bucket(y);if(!map.has(k))map.set(k,[]);map.get(k).push(g);};
+  const original=new Map();ordered.forEach(g=>store(original,g.y,g));
+  for(const g of ordered){
+    const free=y=>nearby(occupied,y).every(h=>compatible(g,h)||Math.abs(h.track-y)>=step-1e-7)&&
+      nearby(original,y).every(h=>h===g||h.y===g.y||compatible(g,h)||Math.abs(h.y-y)>=step-1e-7);
+    let offset=0;
+    // 通常は同じ高さにある受け側を4pxずらすだけ。密集時も有限個の候補を調べる。
+    while(!free(g.y+offset)){
+      offset=offset>0?-offset:step-offset;
+    }
+    g.track=g.y+offset;store(occupied,g.track,g);
+  }
+  const ys=ends.map(([a,b])=>[a.track,b.track]);
+  const lanes=allocateElbowLanes(ys,minX,maxX);
+  const routes=branches.map((b,i)=>{
+    const [sy,ty]=ys[i],lane=lanes.xs[i],p=[[b.x1,b.y1]];
+    // 端点の丸・矢じり・共通幹を動かさず、中央側に短い直角の迂回を置く。
+    if(sy!==b.y1){const jog=b.startJog??b.x1+2;p.push([jog,b.y1],[jog,sy]);}
+    if(lane!==null)p.push([lane,sy],[lane,ty]);
+    if(ty!==b.y2)p.push([b.x2-2,ty],[b.x2-2,b.y2]);
+    p.push([b.x2,b.y2]);
+    return {points:p,trackStart:sy,trackEnd:ty,lane,from:b.from,to:b.to,style:b.style};
+  });
+  const tracks=[...new Set(ordered.map(g=>g.track))].sort((a,b)=>a-b);
+  const trackSpacing=tracks.slice(1).reduce((n,y,i)=>Math.min(n,y-tracks[i]),Infinity);
+  return {...lanes,routes,trackSpacing};
+}
+function elbowRoutePath(p){return p.map(([x,y],i)=>(i?'L':'M')+x+','+y).join(' ');}
+// 真の共通幹以外の交点は、縦線に小さな切れ目を作って非接続を表す。
+// 描画だけを切り、当たり判定は連続した経路を維持する。背景色による隠蔽はしない。
+function elbowVisiblePaths(routes){
+  const horizontal=[],vertical=[];
+  routes.forEach((r,i)=>r.points.slice(1).forEach((b,j)=>{
+    const a=r.points[j];
+    if(a[1]===b[1]&&a[0]!==b[0])horizontal.push({i,x0:Math.min(a[0],b[0]),x1:Math.max(a[0],b[0]),y:a[1]});
+    else if(a[0]===b[0]&&a[1]!==b[1]&&a[0]===r.lane)vertical.push({i,j,x:a[0],lo:Math.min(a[1],b[1]),hi:Math.max(a[1],b[1]),cuts:[]});
+  }));
+  // 高さ順に走査し、交差する水平区間だけを見る。
+  horizontal.sort((a,b)=>a.y-b.y);
+  for(const v of vertical){
+    let lo=0,hi=horizontal.length;
+    while(lo<hi){const mid=(lo+hi)>>1;if(horizontal[mid].y<=v.lo+3)lo=mid+1;else hi=mid;}
+    for(let k=lo;k<horizontal.length&&horizontal[k].y<v.hi-3;k++){
+      const h=horizontal[k],a=routes[v.i],b=routes[h.i];
+      if(v.i!==h.i&&a.from!==b.from&&a.to!==b.to&&v.x>h.x0+2&&v.x<h.x1-2)v.cuts.push(h.y);
+    }
+  }
+  const byKey=new Map(vertical.filter(v=>v.cuts.length).map(v=>[v.i+'|'+v.j,v]));
+  return routes.map((r,i)=>{
+    let d='M'+r.points[0].join(',');
+    r.points.slice(1).forEach((b,j)=>{
+      const a=r.points[j],v=byKey.get(i+'|'+j);
+      if(v){
+        const dir=Math.sign(b[1]-a[1]),cuts=[...new Set(v.cuts)].sort((x,y)=>dir*(x-y));
+        let last=null;
+        for(const y of cuts){
+          const lo=y-dir*1.8,hi=y+dir*1.8;
+          if(last&&dir*(lo-last[1])<=0)last[1]=hi;
+          else{if(last)d+=' L'+v.x+','+last[0]+' M'+v.x+','+last[1];last=[lo,hi];}
+        }
+        if(last)d+=' L'+v.x+','+last[0]+' M'+v.x+','+last[1];
+      }
+      d+=' L'+b.join(',');
+    });
+    return d;
+  });
+}
 // 組織構造線専用。縦幹は重なる区間で8px間隔、交差は半径3pxの橋と縦幹の切れ目。
 const emptyStructureWidths=()=>({current:[0,0,0,0],revised:[0,0,0,0]});
 const mergeStructureWidths=(a,b)=>Object.fromEntries(['current','revised'].map(side=>[side,a[side].map((v,i)=>Math.max(v,b[side][i]))]));
@@ -1501,6 +1584,22 @@ function buildSvgLayout(mode, options = {}){
   const items = displayLinks(I,showDetail).map(l => ({ l, a: anchorOf(l.fromType, l.fromId), b: anchorOf(l.toType, l.toId), col: linkColor(l, I) })).filter(o => o.a && o.b);
   const groupBy = keyFn => { const m = new Map(); items.forEach(o => { const k = keyFn(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }); return m; };
   const styleKey=o=>o.col+'|'+linkScope(o.l,I);
+  // 係移管と個別移管が同じ箱に混在するとき、括弧の端点を近くの空きへ移す。
+  const individualRows={current:new Map(),revised:new Map()};
+  for(const o of items)for(const [side,type,id,a] of [['current',o.l.fromType,o.l.fromId,o.a],['revised',o.l.toType,o.l.toId,o.b]]){
+    if(type==='team')continue;
+    const team=I.get(id)?.team?.id;if(!team)continue;
+    const map=individualRows[side];if(!map.has(team))map.set(team,new Set());map.get(team).add(a.y);
+  }
+  if(elbow)for(const o of items)for(const [side,type,id,a] of [['current',o.l.fromType,o.l.fromId,o.a],['revised',o.l.toType,o.l.toId,o.b]]){
+    const ys=individualRows[side].get(id);if(type!=='team'||!ys)continue;
+    if([...ys].every(y=>Math.abs(y-a.y)>=7))continue;
+    const origin=a.y;
+    for(let delta=1;delta<=16;delta++){
+      const fit=[origin-delta,origin+delta].find(y=>y>=a.top+8&&y<=a.bottom-8&&[...ys].every(v=>Math.abs(v-y)>=7));
+      if(fit!==undefined){a.y=fit;break;}
+    }
+  }
   const merges = groupBy(o => `${o.l.toId}|${styleKey(o)}`), splits = groupBy(o => o.l.fromId);
   // 異なる区分の共通幹は中立色。各枝の色・線種は個別に維持する。
   const trunkStyle=group=>new Set(group.map(styleKey)).size===1
@@ -1511,13 +1610,17 @@ function buildSvgLayout(mode, options = {}){
   const mergeGap=elbow?ELBOW_MERGE_GAP:splitGap;
   const isMerged=o=>merges.get(`${o.l.toId}|${styleKey(o)}`).length>1;
   let minX=leftEnd+4,maxX=XR[3]-4;
-  if(elbow)for(const o of items){
-    if(o.a.y===o.b.y)continue;
-    minX=Math.max(minX,o.a.x+3+(splits.get(o.l.fromId).length>1?splitGap:0)+4);
-    maxX=Math.min(maxX,o.b.x-3-(isMerged(o)?mergeGap:ah)-4);
-  }
-  // 共通幹は従来どおり共有するが、その先の枝の縦区間は別々に割り当てる。
-  const lanes=elbow?allocateElbowLanes(items.map(o=>[o.a.y,o.b.y]),minX,maxX):{xs:[],spacing:Infinity,extraWidth:0};
+  const teamSources=new Set(items.filter(o=>o.l.fromType==='team').map(o=>o.l.fromId));
+  const branches=items.map(o=>{
+    const x1=o.a.x+3+(splits.get(o.l.fromId).length>1?splitGap:0),x2=o.b.x-3-(isMerged(o)?mergeGap:ah);
+    // 個別始点が係括弧を横切るときは、短い迂回を括弧より中央側に置く。
+    const mixed=o.l.fromType!=='team'&&teamSources.has(I.get(o.l.fromId)?.team?.id);
+    return {from:o.l.fromId,to:o.l.toId,style:styleKey(o),x1,y1:o.a.y,x2,y2:o.b.y,startJog:mixed?Math.max(x1+2,o.a.x+11):x1+2};
+  });
+  // 水平経路にも迂回が発生し得るので、全枝の端点を使って中央のレーン範囲を決める。
+  if(elbow)for(const b of branches){minX=Math.max(minX,b.startJog+2);maxX=Math.min(maxX,b.x2-4);}
+  const lanes=elbow?elbowRoutes(branches,minX,maxX):{xs:[],spacing:Infinity,extraWidth:0,routes:[]};
+  const visiblePaths=elbow?elbowVisiblePaths(lanes.routes):[];
   const seg = (x1, y1, x2, y2, lane) => {
     if (elbow) return elbowPath(x1,y1,x2,y2,lane);
     if (!curve) return `M${x1},${y1} L${x2},${y2}`;
@@ -1573,13 +1676,16 @@ function buildSvgLayout(mode, options = {}){
       if (!trunkDone.has(k)){ trunkDone.add(k); arrowPart(merges.get(`${l.toId}|${styleKey(o)}`),true,`<path d="M${ex},${ey} L${x2 - ah},${y2}" fill="none" stroke="${col}" stroke-width="2"${dash}/>`, arrowHead(x2, y2, 0, col), `<circle cx="${ex}" cy="${ey}" r="3" fill="${col}"/>`); }
     }
     let d;
-    if (isMerge) d = seg(sx, sy, ex, ey, lanes.xs[i]);
+    if(elbow)d=elbowRoutePath(lanes.routes[i].points);
+    else if (isMerge) d = seg(sx, sy, ex, ey, lanes.xs[i]);
     else {
       if (curve || elbow){ d = seg(sx, sy, x2 - ah, y2, lanes.xs[i]); ang = 0; }
       else { ang = Math.atan2(y2 - sy, x2 - sx); d = `M${sx},${sy} L${x2 - ah * Math.cos(ang)},${y2 - ah * Math.sin(ang)}`; }
       arrowPart([o],false,arrowHead(x2, y2, ang, col));
     }
-    arrowPart([o],false,`<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw}"${dash}/>`);
+    // 折れ線の非接続交点は見た目だけ切る。矢じり・操作用経路は同じ端点。
+    if(elbow&&!isMerge)arrowPart([o],false,arrowHead(x2,y2,0,col));
+    arrowPart([o],false,`<path d="${elbow?visiblePaths[i]:d}" fill="none" stroke="${col}" stroke-width="${sw}"${dash}/>`);
     if (l.fromType !== 'team'){
       const k='start'+l.fromId;
       if(!trunkDone.has(k)){trunkDone.add(k);arrowPart(splitGroup,true,`<circle cx="${x1}" cy="${y1}" r="2.8" fill="${trunkStyle(splitGroup).col}"/>`);}
@@ -1587,28 +1693,31 @@ function buildSvgLayout(mode, options = {}){
     else addTeamBracket(a, o);
     if (l.toType === 'team') addTeamBracket(b, o);
     // 密集した折れ線では隣の縦レーンを当たり判定で覆わない（交点では従来どおり描画順を優先）。
-    const hitWidth=elbow&&sy!==ey?Math.min(16,lanes.spacing):16;
+    const hitWidth=elbow?Math.min(16,lanes.spacing,lanes.trackSpacing):16;
     if (interactive) arrowPart([o],false,`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="${hitWidth}" data-kind="link" data-id="${esc(l.id)}"/>`);
   });
 
-  // ページをまたぐリンクは両端に同じ参照番号を表示する。
+  // #35: ページ間参照番号は中央の矢印領域ではなく、箱内の専用行に置く。
+  // 改ページ計算でも全参照行の高さを予約する。分岐幹・合流線・矢じりと文字が重ならない。
   for(const [id,{type,outgoing,styles}] of options.printRefs||[]){
-    const anchor=anchorOf(type,id);if(!anchor)continue;
-    const sign=outgoing?1:-1,x=anchor.x+sign*3,startY=anchor.printRefY??anchor.y,end=x+sign*14;
+    const anchor=anchorOf(type,id);if(!anchor||anchor.printRefY===undefined)continue;
+    const sign=outgoing?1:-1,edge=type==='team'?anchor.edge:anchor.x;
+    const startY=anchor.printRefY,iconX=outgoing?edge-22:edge+6;
     let offset=0;
     for(const {link,lines} of styles.values()){
-      const y=startY+offset*PRINT_REF_LINE_H,col=linkColor(link,I),dash=linkScope(link,I)==='outer'?' stroke-dasharray="6 4"':'';
-      ctx.legendUsed.add(linkScope(link,I));
-      ctx.legendUsed.add('reference');
+      const col=linkColor(link,I),dash=linkScope(link,I)==='outer'?' stroke-dasharray="6 4"':'';
+      ctx.legendUsed.add(linkScope(link,I));ctx.legendUsed.add('reference');
       if(type==='team')addTeamBracket(anchor,{l:link,col});
-      else if(outgoing)arrows.push(`<circle cx="${x}" cy="${startY}" r="2.8" fill="${col}"/>`);
-      arrows.push(`<path d="M${x},${startY} L${end},${y}" fill="none" stroke="${col}" stroke-width="1.5"${dash}/>`);
-      if(!outgoing)arrows.push(arrowHead(x,startY,Math.atan2(startY-y,x-end),col));
-      lines.forEach((line,i)=>arrows.push(txt(end+sign*3,y-8+i*PRINT_REF_LINE_H,14,line,{fs:PRINT_REF_FONT,fill:col,anchor:outgoing?'start':'end'})));
+      lines.forEach((line,i)=>{
+        const y=startY+(offset+i)*PRINT_REF_LINE_H;
+        arrows.push('<g class="print-reference">',
+          `<path d="M${iconX},${y} L${iconX+10},${y}" fill="none" stroke="${col}" stroke-width="1.5"${dash}/>`,
+          `<polygon points="${iconX+16},${y} ${iconX+10},${y-3} ${iconX+10},${y+3}" fill="${col}"/>`,
+          txt(edge-sign*26,y-7,14,line,{fs:PRINT_REF_FONT,fill:col,anchor:outgoing?'end':'start'}),'</g>');
+      });
       offset+=lines.length;
     }
   }
-
 
   // 両区分がある係では、括弧を上下に分けて実線が破線の切れ目を埋めないようにする。
   for (const [anchor, scopes] of teamBrackets){
@@ -1624,6 +1733,25 @@ function buildSvgLayout(mode, options = {}){
         path = outer
           ? `M${x1},${middle + 2} L${x1},${bottom} L${x0},${bottom}`
           : `M${x0},${top} L${x1},${top} L${x1},${middle - 2}`;
+      }
+      if(elbow){
+        const side=anchor.dir>0?'current':'revised',id=side==='current'?group[0].l.fromId:group[0].l.toId;
+        const ys=individualRows[side].get(id);
+        if(ys?.size){
+          const cuts=[];
+          const rad=side==='current'?3:5;
+          for(const y of ys)cuts.push([y-rad,y+rad]);
+          const lo=scopes.size===1||!outer?top:middle+2,hi=scopes.size===1||outer?bottom:middle-2;
+          let y=lo,d=(scopes.size===1||!outer?'M'+x0+','+top+' L'+x1+','+top:'M'+x1+','+lo);
+          for(const [a,b] of cuts.sort((a,b)=>a[0]-b[0])){
+            if(b<=y||a>=hi)continue;
+            if(a>y)d+=' M'+x1+','+y+' L'+x1+','+Math.min(a,hi);
+            y=Math.max(y,b);
+          }
+          if(y<hi)d+=' M'+x1+','+y+' L'+x1+','+hi;
+          if(scopes.size===1||outer)d+=' M'+x1+','+bottom+' L'+x0+','+bottom;
+          path=d;
+        }
       }
       arrowPart(group,true,`<path d="${path}" fill="none" stroke="${col}" stroke-width="2"${dash}/>`);
     }
@@ -1753,8 +1881,8 @@ function layoutSide(side, X, dir, ctx){
       const partial=!ctx.showDetail({parentTask:k})&&ctx.partial.has(k.id);
       const lines = wrap(k.text || '（未入力）', LY.tfs, iw - indent - (k.status === 'new' ? 34 : 0) - (partial?32:0), true, k.status === 'new' || partial);
       const bodyH = Math.max(LY.tlh,lines.length * LY.tlh + LY.rowPad * 2);
-      const refRows = ctx.printRefRows?.get(k.id) || 1;
-      return { k, lines, bodyH, indent, partial, h: bodyH + (refRows - 1) * PRINT_REF_LINE_H };
+      const refRows = ctx.printRefRows?.get(k.id) || 0;
+      return { k, lines, bodyH, indent, partial, refRows, h: bodyH + refRows * PRINT_REF_LINE_H };
     });
     const bodyH = rows.length || omitted ? LY.padY * 2 + rows.reduce((a, r) => a + r.h, 0) + (omitted?20:0) : 30;
     // 係ごとの移管番号は、業務の参照番号と重ならないよう箱の末尾に置く。
@@ -1836,7 +1964,7 @@ function layoutSide(side, X, dir, ctx){
       });
       if (k.status === 'new') ctx.shapes.push(badge(x + w - LY.padX - 30, y + (r.bodyH - 14) / 2, 'NEW', COL.newBadge));
       if(r.partial){const last=r.lines[r.lines.length-1];const bx=Math.min(tx+textW(last,LY.tfs,bold)+4,x+w-LY.padX-(k.status==='new'?62:30));ctx.shapes.push(badge(bx,y+LY.rowPad+(r.lines.length-1)*LY.tlh+2,'一部','#6B6B6B'));}
-      ctx.anchors.task[k.id] = { x: inner(3), y: y + r.bodyH / 2 };
+      ctx.anchors.task[k.id] = { x: inner(3), y: y + r.bodyH / 2, ...(r.refRows?{printRefY:y+r.bodyH+PRINT_REF_LINE_H/2}:{}) };
       ctx.noteAnchors[k.id]={x:outer(3),y:y+r.bodyH/2,col:3};
       ctx.searchMark(k.id,x+2,y,w-4,r.h);
       wrapRelation(ctx.shapes,start,interactive,'row',k.id);
@@ -2081,10 +2209,14 @@ function collectArrowHoverShapes(groups){
     // 透明なクリック用パスは距離計算に含めない。実際に描いた図形だけを使う。
     for(const el of g.el.querySelectorAll('path:not(.linkhit):not(.rel-trunk-hit),circle,polygon')){
       const attr=k=>el.getAttribute(k),kind=el.localName;
-      const points=kind==='path'?hoverPathPoints(attr('d')):kind==='circle'?[[+attr('cx'),+attr('cy')]]:
-        attr('points').trim().split(/\s+/).map(p=>p.split(',').map(Number));
-      const shape=arrowHoverShape(kind,points,g.links,kind==='circle'?+attr('r'):0);
-      if(shape)shapes.push(shape);
+      // 折れ線の切れ目をまたいだ仮の線を、強調用の距離判定に含めない。
+      const parts=kind==='path'?attr('d').split(/(?=M)/).map(hoverPathPoints):[
+        kind==='circle'?[[+attr('cx'),+attr('cy')]]:attr('points').trim().split(/\s+/).map(p=>p.split(',').map(Number))
+      ];
+      for(const points of parts){
+        const shape=arrowHoverShape(kind,points,g.links,kind==='circle'?+attr('r'):0);
+        if(shape)shapes.push(shape);
+      }
     }
   }
   return shapes;
@@ -2427,12 +2559,12 @@ function panelHome(){
       '・係の箱どうし：係の業務が丸ごと移る（移行先の背景に色が付く）', h('br'),
       '・複数の業務 → 改正後の1つの業務：統合（すべてがその業務につながる）', h('br'),
       '色は自動で部内は赤、他部は青です。部内は実線、他部は破線で、手動の色変更でも線種は変わりません。［表示］で変更件数（全体のCSV行単位）と凡例を切り替えられます。', h('br'),
-      '［表示］の「矢印の形」で曲線（既定）／折れ線／直線を切り替えられます。折れ線は縦区間を4px以上離し、必要な場合だけ中央の幅を自動で広げます。印刷では文字サイズを保つため拡張を制限し、収まらない場合は表示する部を絞るか矢印の形を変えてください。'),
+      '［表示］の「矢印の形」で曲線（既定）／折れ線／直線を切り替えられます。折れ線は縦・横の経路を分け、無関係な交差には切れ目を入れます。必要な場合だけ中央の幅を自動で広げます。印刷では文字サイズを保つため拡張を制限し、収まらない場合は表示する部を絞るか矢印の形を変えてください。'),
     guideSec('dimensions','図の文字サイズ・列幅','［表示］→［図の文字サイズ・列幅…］で小・中・大と部・課・係・業務の左右共通幅を調整できます。自動幅は非表示も含む全業務・詳細名から236～480pxで計算します。適用で図と出力に反映し、保存・Undo/Redoに対応します。印刷は印刷専用列幅の比率で調整して用紙に収めるため、幅を広げると文字が小さく印刷される場合があります。操作画面の文字サイズ・ズームとは別です。'),
     guideSec('alignment', '左右の行揃え・印刷',
       '［表示］の「揃える単位」で部・課・係を切り替えます。分割・統合・移管は帯の対応の手がかりになります。組織の直接対応を優先し、既存の親に対応がある新設課・係は別の親からの業務移管だけで所属を越えて配置しないようにします。', h('br'),
       '「変化のない帯をたたむ」「変化のない業務を省く」で図を短くできます。隠れた業務を編集する場合は設定をオフにしてください。', h('br'),
-      '［出力］でA4横／A3横を選んで印刷・PDF保存します。大きな帯だけ下位組織の境目で分け、ページをまたぐ矢印は同じ参照番号を付けます。最小単位でも収まらない場合は省略設定を変更してください。'),
+      '［出力］でA4横／A3横を選んで印刷・PDF保存します。大きな帯だけ下位組織の境目で分け、ページをまたぐ矢印は業務・係の箱内の専用行に同じ参照番号を付けます。最小単位でも収まらない場合は省略設定を変更してください。'),
     guideSec('check', 'チェックの意味',
       '・引き継ぎ漏れ：現行の業務で、改正後への行き先（コピー・リンク）がなく「廃止」でもないもの', h('br'),
       '・出所不明：改正後の業務で、移行元がなく「新設」でもないもの'),
@@ -4280,7 +4412,7 @@ function makePrintPagesAtGap(centerGap,structureWidths){
       grew = true;
     }
     for (const [id, { type, rows }] of printRefs){
-      const reserved = printRefRows.get(id) || (type !== 'team' ? 1 : 0);
+      const reserved = printRefRows.get(id) || 0;
       if (rows <= reserved) continue;
       printRefRows.set(id, rows);
       grew = true;

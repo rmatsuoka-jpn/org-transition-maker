@@ -138,6 +138,12 @@ function scenarios(){
   assert(eqSet(nearestArrowLinks(crossing,0,100,['link_2']),['link_2']),'#6 遠い図形は候補外');
   assert(same(hoverPathPoints('M1e-7,-2.5 L10.25,3e+2'),[[1e-7,-2.5],[10.25,300]]),'#6 座標の小数・指数表記');
   const primitive=(localName,attrs)=>({localName,getAttribute:k=>attrs[k]});
+  const gapShapes=collectArrowHoverShapes([
+    {kind:'arrow',links:['link_1'],el:{querySelectorAll:()=>[primitive('path',{d:'M0,20 L100,20'})]}},
+    {kind:'arrow',links:['link_2'],el:{querySelectorAll:()=>[primitive('path',{d:'M50,0 L50,18.2 M50,21.8 L50,40'})]}}
+  ]);
+  assert(eqSet(nearestArrowLinks(gapShapes,50,20,['link_2']),['link_1'])&&
+    eqSet(nearestArrowLinks(gapShapes,50,26,['link_1']),['link_2']),'#47 非接続交点では表示線を強調し、切れ目の前後は従来どおり');
   arrow.querySelectorAll=sel=>{assert(sel.includes(':not(.linkhit)')&&sel.includes(':not(.rel-trunk-hit)'),'#6 透明パスを距離判定から除外');return [primitive('path',{d:'M0,0 L100,40'})];};
   const arrow2=node({relKind:'arrow',relLinks:'["link_2"]'});
   arrow2.querySelectorAll=()=>[primitive('path',{d:'M0,40 L100,0'})];
