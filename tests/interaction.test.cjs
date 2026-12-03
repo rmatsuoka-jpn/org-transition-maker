@@ -647,7 +647,7 @@ function scenarios(){
     const head='部,課,係,業務,詳細,状態\n';
     const d=defaultState(),cur=parseImport(head+'A部,,係,受付,,\n,,,移管,,\n,,,文書,保存,\n,,,,送付,\n,,,廃止済,,廃止');
     buildFromRows(cur.rows,d.current);setState(d);ui.mode='edit';
-    const input=head+'A部,,係,受付,,\n,,,文書,保存,\n,,,,送付,\nB部,課,,移管,,\n,,,未登録,,\n,,,新規,,新設\nB部,課,,,孤立,\n"未閉鎖\nB部,課,係,余剰,,,余分\n,,,,,廃止';
+    const input=head+'A部,,係,受付,,\n,,,文書,保存,\n,,,,送付,\nB部,課,,移管,,\n,,,未登録,,\n,,,新規,,新設\nC部,課,,,孤立,\n"未閉鎖\nB部,課,係,余剰,,,余分\n,,,,,廃止';
     const parsed=parseImport(input),raw=JSON.stringify(parsed.rows),snap=JSON.stringify(state),hist=JSON.stringify([undoStack,redoStack,lastSnap,dirty,ui.selected]),saved=localStorage.getItem(STORE_KEY),svg=buildSvg('export').svg;
     assert(parsed.warns.length===4&&parsed.warns.every((w,i)=>w.startsWith((i+8)+'行目')),'#11 読めない行をすべて行番号付きで報告');
     const flatten=tree=>tree.flatMap(n=>[n,...flatten(n.children)]);
