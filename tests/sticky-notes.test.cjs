@@ -22,13 +22,21 @@ const testSource=String.raw`
   updateNote(a.id,{text:'<確認>&"\n'+ '長文'.repeat(45),color:'pink'});
   updateNote(b.id,{text:'別のメモ',color:'yellow'});
   const edit=buildSvg('edit');
-  assert(edit.noteIds.includes(a.id)&&edit.svg.includes('&lt;確認&gt;&amp;&quot;')&&edit.svg.includes('stroke-dasharray="3 3"'),'長文・特殊文字・点線');
+  assert(edit.noteIds.includes(a.id)&&edit.svg.includes('&lt;確認&gt;&amp;&quot;')&&edit.svg.includes('stroke-dasharray="1 4"'),'長文・特殊文字・点線');
+  // #39 接続線の色・丸点・太さを実際のSVGで確認。枠色は変更しない。
+  const leaders=svg=>[...svg.matchAll(/<polyline class="note-leader"[^>]*>/g)].map(m=>m[0]);
+  const actual=leaders(edit.svg);
+  assert(actual.length===edit.noteIds.length&&actual.every(tag=>tag.includes('stroke-width="2"')&&tag.includes('stroke-dasharray="1 4"')&&tag.includes('stroke-linecap="round"')),'#39 接続線のみ2pxの丸点');
+  const luminance=hex=>hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((v,x,i)=>v+x*[.2126,.7152,.0722][i],0);
+  assert(Object.values(NOTE_COLORS).every(c=>actual.some(t=>t.includes('stroke="'+c.leader+'"'))&&c.stroke!==c.leader&&['#FFFFFF','#F7F7F7'].every(bg=>(luminance(bg)+.05)/(luminance(c.leader)+.05)>=4.5)),'#39 3色の接続線と背景のコントラスト4.5以上・枠色とは別');
+  assert(!leaders(buildSvg('export').svg).length,'#39 出力オフで接続線なし');
   assert(edit.notePositions[b.id].y>=edit.notePositions[a.id].y+edit.notePositions[a.id].height,'同じ対象の複数付箋は重ならない');
   assert(edit.notePositions[a.id].y+edit.notePositions[a.id].height<=edit.H,'長文は描画範囲内');
   assert(buildSvg('export').svg===baseline.svg,'出力既定オフ：余白・点線・凡例を含め従来と同一');
   assert(JSON.stringify(transitionRows())===csv&&JSON.stringify(runChecks())===checks&&JSON.stringify([...changedDepts()])===changed,'CSV・チェック・変更判定への影響なし');
   state.meta.settings.includeNotes=true;commit();
   const output=buildSvg('export');
+  assert(leaders(output.svg).length===output.noteIds.length&&JSON.stringify(leaders(output.svg))===JSON.stringify(leaders(buildSvg('preview').svg)),'#39 プレビューと出力の点線共通');
   assert(output.W>baseline.W&&output.svg.includes('付箋（メモ）')&&!output.svg.includes('data-kind='),'出力オン・純粋SVG');
   for(const level of [0,1,2]){
     state.meta.settings.alignLevel=level;
@@ -111,6 +119,7 @@ const testSource=String.raw`
     state.meta.settings.printPaper=paper;state.meta.settings.alignLevel=level;state.meta.settings.showDetails=show;
     const full=buildSvg('export',{print:true}),pages=makePrintPages();
     assert(pages&&pages.every(p=>p.W===full.W&&p.contentH+24<=p.H),'付箋サンプル印刷 '+paper+' '+level+' '+show);
+    assert(pages.every(p=>leaders(p.svg).length===p.noteIds.length&&leaders(p.svg).every(t=>t.includes('stroke-width="2"')&&t.includes('stroke-dasharray="1 4"'))),'#39 印刷の接続線 '+paper+' '+level+' '+show);
     const ids=pages.flatMap(p=>p.noteIds);
     assert(ids.length===full.noteIds.length&&new Set(ids).size===ids.length&&full.noteIds.every(id=>ids.includes(id)),'付箋サンプル各対象を一度だけ印刷 '+paper+' '+level+' '+show);
   }
