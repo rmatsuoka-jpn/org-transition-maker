@@ -230,6 +230,21 @@ for(const show of [true,false])for(const paper of ['A4','A3']){
   assert(pages.every(p=>p.contentH+24<=p.H),'ページ番号を含めた印刷高さ '+show+' '+paper);
   assert(pages.at(-1).svg.includes('ページをまたぐ移管（同じ番号）')&&
     pages.slice(0,-1).every(p=>!p.svg.includes('diagram-legend')),'跨ページ参照の凡例は最終ページのみ '+show+' '+paper);
+  // #35: 参照番号の実SVG文字・矢じりが業務箱の専用行にあり、中央の分岐線に重ならない。
+  let refs=0;
+  for(const page of pages){
+    const bounds=Object.values(page.anchors.box),rows=Object.values(page.anchors.task).filter(a=>a.printRefY!==undefined);
+    for(const m of page.svg.matchAll(/<g class="print-reference">([\s\S]*?)<\/g>/g)){
+      const text=m[1].match(/<text x="([^"]+)" y="([^"]+)" font-size="([^"]+)"[^>]*text-anchor="([^"]+)"[^>]*>([^<]*)<\/text>/);
+      if(!text)throw Error('#35 参照番号なし');
+      const [,xs,ys,fs,align,label]=text,x=+xs,y=+ys-Number(fs)*.36,w=textW(label,+fs,false),edge=x+(align==='end'?26:-26);
+      const row=rows.find(a=>Math.abs(a.x-edge)<1e-7&&y>=a.printRefY-1&&Math.abs((y-a.printRefY)%PRINT_REF_LINE_H)<1);
+      const box=bounds.find(a=>Math.abs(a.edge-edge)<1e-7&&y>=a.top&&y<a.bottom);
+      if(!row||!box||align==='end'&&x-w<edge-diagramMetrics(state,true).colW[3]||align==='start'&&x+w>edge+diagramMetrics(state,true).colW[3])throw Error('#35 参照番号が専用行・箱外');
+      refs++;
+    }
+  }
+  assert(refs>0,'#35 全参照番号が業務箱内の専用行にある '+show+' '+paper);
   const projected=displayLinks(buildIndex());
   const across=projected.filter(l=>pages.findIndex(p=>p.anchors.task[l.fromId])!==pages.findIndex(p=>p.anchors.task[l.toId]));
   assert(across.length>0&&across.every(l=>{const token='#'+l.number;const a=pages.find(p=>p.anchors.task[l.fromId]),b=pages.find(p=>p.anchors.task[l.toId]);return a?.svg.includes(token)&&b?.svg.includes(token); }),'同じ参照番号で追える '+show+' '+paper);
