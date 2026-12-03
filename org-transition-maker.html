@@ -328,6 +328,7 @@
         <div class="mrow"><span>凡例を表示</span><label class="switch"><input type="checkbox" id="chkLegend" aria-label="凡例を表示"><span></span></label></div>
         <div class="mlabel">矢印の形</div>
         <div class="mrow"><div class="seg" id="segArrow"><button data-v="curve">曲線</button><button data-v="elbow">折れ線</button><button data-v="straight">直線</button></div></div>
+        <button class="mi edit-only" id="btnOptimizeOrder">並び順を整える…</button>
         <div class="mlabel">中央の幅</div>
         <div class="mrow"><input type="range" id="rngGap" min="80" max="420" step="10" style="width:100%"></div>
         <div class="mlabel" id="elbowDensity" hidden>折れ線の間隔を確保するため、中央の幅を自動で広げています。</div>
@@ -2052,6 +2053,7 @@ function renderToolbar(){
   document.body.classList.toggle('preview', ui.mode !== 'edit');
   document.body.classList.toggle('linking', ui.linkMode);
   $('#btnSearch').disabled=ui.linkMode;
+  $('#btnOptimizeOrder').disabled=ui.linkMode||!!ui.search;
   let hint = '';
   if (ui.linkMode){
     const n = ui.linkSource && ui.linkSource.type === 'tasks' ? ui.linkSource.ids.length : 0;
@@ -2267,6 +2269,7 @@ function panelHome(){
       h('b', null, '右クリック'), 'で、その項目に使える操作のメニューが出ます。', h('br'),
       h('span', { class: 'kbd' }, 'Ctrl'), '＋クリックで業務を複数選択、', h('span', { class: 'kbd' }, 'Shift'), '＋クリックで範囲選択（Windowsと同じ）。選んだ業務はまとめて移す・廃止・削除できます。', h('br'),
       h('span', { class: 'kbd' }, 'Ctrl+Z'), ' 元に戻す　', h('span', { class: 'kbd' }, 'Ctrl+S'), ' 保存　', h('span', { class: 'kbd' }, 'Delete'), ' 選択中の項目を削除'),
+    guideSec('order','矢印の交差を減らす','編集時に［表示］→［並び順を整える］を選ぶと、表示中の矢印の端点の上下順が逆転する組数を評価し、改善前後の数を表示します。確認して適用すると改正後の同じ係内の業務・同じ課内の係の順だけを変更します。現行、所属、詳細の順、リンク、付箋、行揃え設定は維持します。交差が減らない場合は変更せず、適用はUndo1回で戻せます。絞り込みや詳細表示の条件に応じた評価で、実際の線の交点数や最適解を保証するものではありません。'),
     guideSec('drag','ドラッグ＆ドロップ','現行の業務・詳細を改正後の係の箱へドラッグすると移管、業務・詳細の行へドラッグすると統合します。複数選択した行をドラッグすると一括移管でき、係全体の確認も従来どおりです。同じ一覧の行や同じ親の組織は対象の上半分／下半分へドロップすると前／後に並べ替えます。左右の対応行は行揃えが優先されます。青い破線の枠が候補、太い枠が移行先、横線が挿入位置です。Escで中止、1回のドロップはUndo1回。検索・リンク作成中は移管・並べ替えのドラッグを行いません。'),
     guideSec('navigation','図の移動・直接編集・検索','Ctrl＋ホイールでポインターを中心に拡大・縮小、余白の左ドラッグ、スペース＋ドラッグまたは中ボタンドラッグで画面移動（編集・プレビュー共通）。編集時は組織・業務・詳細のダブルクリック、F2、右クリックの名前変更で直接編集できます。Enterで確定、Escで取り消し、Tabで次の表示中の業務・詳細へ。Ctrl+Fまたは［表示］の図内検索で検索し、Enter／Shift+Enterで前後の結果へ、Escで閉じます。隠れた検索結果は一時表示され、保存・出力には反映されません。'),
     guideSec('details','業務の詳細',
@@ -2514,19 +2517,137 @@ function panelLink(l){
 }
 
 /* ---------- 編集操作 ---------- */
-// 同一リストの順序だけを変更する。ボタン・ドラッグ・今後の順序調整で共用する。
+// 同一リスト内の並べ替えをボタン・ドラッグ・自動整列で共用する。
+function setListOrder(list,next){
+  const unique=new Set(next),original=new Set(list);
+  if(next.length!==list.length||unique.size!==list.length||next.some(v=>!original.has(v)))return false;
+  if(next.every((v,i)=>v===list[i]))return false;
+  list.splice(0,list.length,...next);return true;
+}
 function reorderItems(list, items, target, after){
   const selected=new Set(items);
   if(!selected.size||selected.has(target)||!list.includes(target)||items.some(v=>!list.includes(v)))return false;
   const moving=list.filter(v=>selected.has(v)),next=list.filter(v=>!selected.has(v));
   next.splice(next.indexOf(target)+(after?1:0),0,...moving);
-  if(next.every((v,i)=>v===list[i]))return false;
-  list.splice(0,list.length,...next);return true;
+  return setListOrder(list,next);
 }
 function moveIn(list, item, d){
   const i=list.indexOf(item),j=i+d;
   if(i<0||j<0||j>=list.length||!d)return;
   if(reorderItems(list,[item],list[j],d>0))commit();
+}
+/* ---------- 矢印の交差を減らす並び順（#16） ---------- */
+// 表示リンクを描画と同じ端点へ投影する。詳細非表示時の集約・絞り込みも同じ。
+function orderEdges(layout){
+  const a=layout.anchors;
+  return layout.interactionLinks.map(l=>({
+    id:l.id,fromId:l.fromId,toId:l.toId,
+    from:(l.fromType==='team'?a.box:a.task)[l.fromId]?.y,
+    to:(l.toType==='team'?a.box:a.task)[l.toId]?.y
+  })).filter(e=>Number.isFinite(e.from)&&Number.isFinite(e.to));
+}
+// 上下順の逆転を数える。共有端点・同じ高さは交差に数えない。
+// 左端の同値を一括処理し、右端の順位をFenwick木で集計する（O(n log n)）。
+function countOrderCrossings(edges){
+  const sorted=[...edges].sort((a,b)=>a.from-b.from||a.to-b.to);
+  const ys=[...new Set(sorted.map(e=>e.to))].sort((a,b)=>a-b);
+  const ranks=new Map(ys.map((y,i)=>[y,i+1])),tree=new Float64Array(ys.length+1);
+  const sum=i=>{let n=0;for(;i>0;i-=i&-i)n+=tree[i];return n;};
+  const add=i=>{for(;i<tree.length;i+=i&-i)tree[i]++;};
+  let count=0;
+  for(let i=0;i<sorted.length;){
+    let j=i+1;while(j<sorted.length&&sorted[j].from===sorted[i].from)j++;
+    for(let k=i;k<j;k++)count+=i-sum(ranks.get(sorted[k].to));
+    for(let k=i;k<j;k++)add(ranks.get(sorted[k].to));
+    i=j;
+  }
+  return count;
+}
+// 改正後の業務一覧・課内の係一覧だけを対象とする。親・詳細・現行の順は固定。
+function optimizationLists(s=state){
+  const lists=new Map();
+  for(const d of s.revised)for(const c of d.children){
+    lists.set('teams:'+c.id,{kind:'teams',list:c.children});
+    for(const t of c.children)lists.set('tasks:'+t.id,{kind:'tasks',list:t.tasks});
+  }
+  return lists;
+}
+function orderWeights(edges,I){
+  const tasks=new Map(),teams=new Map();
+  const add=(m,id,y)=>{if(!m.has(id))m.set(id,[]);m.get(id).push(y);};
+  for(const e of edges){
+    const x=I.get(e.toId);if(x?.side!=='revised')continue;
+    if(isRow(x))add(tasks,(x.parentTask||x.task).id,e.from);
+    if(x.team)add(teams,x.team.id,e.from);
+  }
+  return {tasks,teams};
+}
+// リンクが見えている要素の位置だけを使って安定整列する。
+// 非表示・対応のない項目のスロットを動かさない。詳細は親業務にまとめる。
+function suggestListOrder(list,weights,method){
+  const score=ys=>{
+    if(method==='mean')return ys.reduce((a,b)=>a+b,0)/ys.length;
+    const sorted=[...ys].sort((a,b)=>a-b),m=Math.floor(sorted.length/2);
+    return sorted.length%2?sorted[m]:(sorted[m-1]+sorted[m])/2;
+  };
+  const movable=list.filter(v=>weights.has(v.id)).map((v,i)=>({v,i,y:score(weights.get(v.id))}));
+  movable.sort((a,b)=>a.y-b.y||a.i-b.i);
+  let i=0;return list.map(v=>weights.has(v.id)?movable[i++].v:v);
+}
+// 候補を複製データ上で実際に描画・採点し、改善した場合だけ採用。
+// 2巡×平均/中央値×業務/係/両方（最大12候補）で処理量を制限する。
+function planOrderOptimization(){
+  const live=state,snapshot=JSON.stringify(live);
+  const measure=()=>{const edges=orderEdges(buildSvg('edit'));return {edges,count:countOrderCrossings(edges),ids:JSON.stringify(edges.map(e=>e.id).sort())};};
+  let initial,best,bestSnapshot=snapshot,orders=[];
+  try{
+    state=JSON.parse(snapshot);initial=measure();best=initial;
+    for(let pass=0;pass<2&&best.count>0;pass++){
+      const start=bestSnapshot,weights=orderWeights(best.edges,buildIndex(JSON.parse(start)));
+      let improved=false;
+      for(const scope of ['both','tasks','teams'])for(const method of ['median','mean']){
+        if(!best.count)break;
+        state=JSON.parse(start);let changed=false;
+        for(const {kind,list} of optimizationLists().values()){
+          if(scope==='both'||scope===kind)changed=setListOrder(list,suggestListOrder(list,weights[kind],method))||changed;
+        }
+        if(!changed)continue;
+        const candidate=measure();
+        // 表示対象の変化で交差が減ったように見える候補は採用しない。
+        if(candidate.ids===initial.ids&&candidate.count<best.count){
+          best=candidate;bestSnapshot=JSON.stringify(state);improved=true;
+        }
+      }
+      if(!improved)break;
+    }
+    const original=optimizationLists(live);
+    for(const [key,{list}] of optimizationLists(JSON.parse(bestSnapshot))){
+      const ids=list.map(v=>v.id);
+      if(ids.some((id,i)=>id!==original.get(key).list[i].id))orders.push({key,ids});
+    }
+  }finally{state=live;}
+  return {snapshot,before:initial.count,after:best.count,visible:initial.edges.length,orders};
+}
+function applyOrderOptimization(plan){
+  if(!plan||plan.after>=plan.before||!plan.orders.length||JSON.stringify(state)!==plan.snapshot)return false;
+  const lists=optimizationLists(),changes=[];
+  for(const {key,ids} of plan.orders){
+    const list=lists.get(key)?.list;
+    if(!list)return false;
+    const byId=new Map(list.map(v=>[v.id,v])),next=ids.map(id=>byId.get(id));
+    if(next.length!==list.length||next.some(v=>!v)||new Set(next).size!==list.length)return false;
+    changes.push({list,next});
+  }
+  for(const {list,next} of changes)setListOrder(list,next);
+  commit();return true;
+}
+function optimizeOrder(){
+  if(ui.mode!=='edit'||ui.linkMode||ui.search||inlineName||panDrag||objectDrag)return;
+  closeMenus();closeCtx();
+  const plan=planOrderOptimization(),label='交差（端点の上下順が逆転する組数）：'+plan.before+' → '+plan.after;
+  if(!plan.orders.length){alert(label+'\n現在の表示条件・行揃えの範囲で、交差を減らせる並べ替えは見つかりませんでした。\n保存順は変更していません。');return;}
+  if(!confirm(label+'\n表示中の矢印 '+plan.visible+'本を評価しました（実際の線の交点数とは異なります）。\n改正後の同じ係内の業務・同じ課内の係だけを並べ替えます。\n現在の行揃えと所属・リンクは維持します。適用しますか？'))return;
+  if(applyOrderOptimization(plan))toast('並び順を整えました（交差 '+plan.before+' → '+plan.after+'）');
 }
 // ドラッグ元と移行先の判定はDOM・倍率から独立。詳細も既存の移管単位に従う。
 function dragSource(I,kind,id,selection){
@@ -3222,6 +3343,7 @@ $('#searchQuery').addEventListener('keydown',e=>{
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeSearch();}
 });
 $('#btnSearch').onclick=openSearch;
+$('#btnOptimizeOrder').onclick=optimizeOrder;
 $('#searchPrev').onclick=()=>cycleSearch(-1);
 $('#searchNext').onclick=()=>cycleSearch(1);
 $('#searchClose').onclick=()=>closeSearch();
