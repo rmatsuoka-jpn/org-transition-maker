@@ -625,10 +625,16 @@ function scenarios(){
     assert(same(revOrder(),teamOrder)&&revOrder().indexOf(newTeam.id)===revOrder().indexOf(last.id)+1,'#48 既存課の新設係に詳細を紐づけても同じ課内');
     performLink({type:'team',id:source.id},'team',newTeam.id);
     assert(same(revOrder(),teamOrder)&&revOrder().indexOf(newTeam.id)===revOrder().indexOf(last.id)+1&&state.links.some(l=>l.fromId===source.id&&l.toId===newTeam.id),'#48 係移管でも既存親を優先');
+    // 同じ部内でも別課からのリンクだけで、直接対応がない新設係の位置を変えない。
+    const otherSource=state.current[0].children[1].children[0].tasks[0];
+    performLink({type:'task',id:otherSource.id},'team',newTeam.id);
+    assert(same(revOrder(),teamOrder)&&state.links.some(l=>l.fromId===otherSource.id&&buildIndex().get(l.toId)?.team?.id===newTeam.id),'#48 同一部の別課からの移管でも新設係の位置を維持');
     // 取り込みで自動生成された移管リンクも同じ配置規則。組織のコピー元がない同名親を扱う。
     const d=setup();delete d.dept.originId;
     d.team.tasks.push(mkTask(d.source.tasks[0].text));const m=autoMatchRevised();commit();
-    assert(m.moved>=1&&state.links.some(l=>l.fromId===d.source.tasks[0].id&&buildIndex().get(l.toId)?.team?.id===d.team.id)&&checkPosition(d,1),'#48 同名親・自動対応づけによる移管でも所属内');
+    assert(m.moved>=1&&state.links.some(l=>l.fromId===d.source.tasks[0].id&&buildIndex().get(l.toId)?.team?.id===d.team.id)&&checkPosition(d,1),'#48 自動対応づけによる移管でも所属内');
+    delete d.dept.originId;commit();
+    assert(checkPosition(d,1),'#48 親のコピー元がなくても一意の同名部で所属を優先');
     // 都市サンプルの明示組織移管・既存部内分割統合・新設部への分割は従来の対応を維持する。
     setState(normalize(fixtures.city));
     const I2=buildIndex(),find=(side,name)=>[...I2.values()].find(x=>x.kind==='node'&&x.side===side&&x.node.name===name).node.id;
