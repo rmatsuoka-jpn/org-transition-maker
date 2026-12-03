@@ -1,0 +1,46 @@
+name: 体験版をGitHub Pagesへ公開
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 公開処理にだけ必要な権限。アプリ本体には依存を追加しない。
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: mainを取得
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Pagesを設定
+        uses: actions/configure-pages@v5
+      - name: アプリ本体のみを公開用にコピー
+        run: |
+          mkdir -p _site
+          cp org-transition-maker.html _site/org-transition-maker.html
+          cp org-transition-maker.html _site/index.html
+          cmp org-transition-maker.html _site/index.html
+          cmp org-transition-maker.html _site/org-transition-maker.html
+      - name: 公開用ファイルをアップロード
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - name: GitHub Pagesへ公開
+        id: deployment
+        uses: actions/deploy-pages@v4
