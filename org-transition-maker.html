@@ -903,6 +903,16 @@ function normalize(obj){
 /* =========================================================
    レイアウト＆SVG描画
    ========================================================= */
+// 同じ親、次いで同じ部の保存順を基準に、前の組織（なければ後ろ）を探す。
+function nearbyOrgUnit(u, candidates){
+  for(let depth=u.parents.length;depth>0;depth--){
+    const related=candidates.filter(v=>v.parents[depth-1]?.id===u.parents[depth-1].id);
+    if(!related.length)continue;
+    const before=related.filter(v=>v.order<u.order).sort((a,b)=>b.order-a.order)[0];
+    return before||related.sort((a,b)=>a.order-b.order)[0];
+  }
+  return null;
+}
 function makeBands(level, I, vis){
   // 表示を絞る前に対応を決める。空の上位組織も行として扱う。
   const units = { current: [], revised: [] }, byId = new Map(), owner = new Map(), root = new Map();
@@ -956,11 +966,36 @@ function makeBands(level, I, vis){
     if(!groups.has(k))groups.set(k,{current:[],revised:[]});
     groups.get(k)[side].push(u);
   }
-  const bands=[...groups.values()];
+  let bands=[...groups.values()];
   const dept=u=>u.parents[0]||u.n;
+  // 対応なしの下位組織は、左右対応を崩さず同じ親の近くへ挿入する。
+  // 複数行の連結成分を一つの帯として扱うため、帯の末尾への一律追加はしない。
+  const paired=bands.filter(b=>b.current.length&&b.revised.length);
+  const pairedOwner=new Map(paired.flatMap(b=>[...b.current,...b.revised].map(u=>[u.n.id,b])));
+  const pairedUnits=Object.fromEntries(['current','revised'].map(side=>[side,paired.flatMap(b=>b[side])]));
+  const isolatedAnchors=new Map();
+  if(level>0){
+    bands=bands.filter(b=>{
+      if(b.current.length&&b.revised.length)return true;
+      const side=b.current.length?'current':'revised',u=b[side][0];
+      const near=nearbyOrgUnit(u,pairedUnits[side]);
+      if(!near)return true;
+      const target=pairedOwner.get(near.n.id);
+      // 現行は既存の帯順を基準にする。連結成分の内部にある行だけを吸収する。
+      const inside=target.current.some(v=>v.order<u.order)&&target.current.some(v=>v.order>u.order);
+      if(side==='current'?inside:target.current.length>1||target.revised.length>1){
+        target[side].push(u);return false;
+      }
+      if(side==='revised')isolatedAnchors.set(b,{target,before:u.order<near.order});
+      return true;
+    });
+    paired.forEach(b=>['current','revised'].forEach(side=>b[side].sort((a,b)=>a.order-b.order)));
+  }
   const ranked=bands.filter(b=>b.current.length);
   for(const b of bands){
     if(b.current.length){b.rank=b.current[0].order;continue;}
+    const anchor=isolatedAnchors.get(b);
+    if(anchor){b.rank=anchor.target.current[0].order+(anchor.before?-.25:.25);continue;}
     const related=ranked.filter(a=>a.revised.some(r=>b.revised.some(u=>dept(r).id===dept(u).id))||
       a.current.some(c=>b.revised.some(u=>sameOrg(dept(c),dept(u)))));
     b.rank=related.length?Math.max(...related.map(a=>a.current[0].order))+.5:units.current.length+1;
@@ -984,15 +1019,23 @@ function bandRows(b){
     const row=rowOf.get(e.a);
     if(!row.revised&&!used.has(e.b)){row.revised=right.get(e.b);used.add(e.b);}
   }
-  const extra=new Map();
+  const extra=new Map(),unmatched=[];
   for(const u of b.revised){
     if(used.has(u.n.id))continue;
     const match=edges.find(e=>e.b===u.n.id);
-    const anchor=match?match.a:null;
+    if(!match){unmatched.push(u);continue;}
+    const anchor=match.a;
     if(!extra.has(anchor))extra.set(anchor,[]);
     extra.get(anchor).push({current:null,revised:u});
   }
-  return [...rows.flatMap(r=>[r,...(extra.get(r.current.n.id)||[])]),...(extra.get(null)||[])];
+  const result=rows.flatMap(r=>[r,...(extra.get(r.current.n.id)||[])]);
+  // 分割・統合の既存行は移動せず、対応のない行だけを所属内の保存順で挿入する。
+  for(const u of unmatched){
+    const near=nearbyOrgUnit(u,result.flatMap(r=>r.revised?[r.revised]:[]));
+    const index=near?result.findIndex(r=>r.revised===near)+(near.order<u.order?1:0):result.length;
+    result.splice(index,0,{current:null,revised:u});
+  }
+  return result;
 }
 
 function unchangedTaskIds(I,chk){
