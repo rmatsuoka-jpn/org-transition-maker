@@ -235,6 +235,28 @@ function scenarios(){
   // #9: ズームの範囲とポインターの相対座標（実際のスクロールはブラウザで確認）。
   assert(clampZoom(.01)===.2&&clampZoom(3)===2&&clampZoom(.456)===.46,'#9 倍率20〜200%');
   assert(same(zoomAnchor({left:-200,top:100,width:800,height:600},{x:200,y:250}),{x:.5,y:.25}),'#9 スクロール済み図の相対座標');
+  // PR #36 回帰: スペースを先に離す順序でも、左ドラッグの停止と誤クリック抑止を確認。
+  {
+    setState(normalize(fixtures.detail));ui.mode='edit';
+    const w=$('#canvasWrap'),event=(button,x,y)=>({button,pointerId:7,clientX:x,clientY:y,preventDefault(){}});
+    const send=(name,e)=>listeners['#canvasWrap:'+name](e);
+    const releaseSpace=()=>listeners['document:keyup']({code:'Space'});
+    const saved=JSON.stringify(state);
+    w.scrollLeft=400;w.scrollTop=500;spacePan=true;
+    send('pointerdown',event(0,100,100));send('pointermove',event(0,160,160));
+    assert(w.scrollLeft===340&&w.scrollTop===440&&w.hasPointerCapture(7),'#9 スペース左ドラッグで移動・捕捉');
+    releaseSpace();send('pointermove',event(0,100,100));
+    assert(w.scrollLeft===340&&w.scrollTop===440&&!panDrag&&!spacePan&&!w.hasPointerCapture(7)&&!w.classList.contains('panning'),'#9 スペース先行解放で移動と捕捉を終了');
+    send('pointerup',event(0,100,100));click('task','detail_store');
+    assert(!ui.selected&&JSON.stringify(state)===saved&&undoStack.length===0,'#9 ドラッグ後のクリックは選択・履歴に影響しない');
+    send('pointerdown',event(0,100,100));click('task','detail_store');
+    assert(ui.selected?.id==='detail_store','#9 次の通常クリックは有効');
+    spacePan=true;send('pointerdown',event(1,100,100));releaseSpace();send('pointermove',event(1,140,130));
+    assert(w.scrollLeft===300&&w.scrollTop===410&&panDrag?.button===1&&w.hasPointerCapture(7),'#9 中ボタン起点はスペース解放後も移動');
+    send('pointerup',event(1,140,130));send('pointermove',event(1,100,100));
+    assert(w.scrollLeft===300&&w.scrollTop===410&&!panDrag&&!w.hasPointerCapture(7),'#9 中ボタン解放で移動終了');
+    suppressPanClick=false;
+  }
   // #5: 名前のみの変更と単一履歴。UI操作・IMEは実ブラウザで確認。
   setState(normalize(fixtures.detail));ui.mode='edit';
   const nameBefore=JSON.stringify(state),linkBefore=JSON.stringify(state.links);
@@ -271,7 +293,13 @@ function scenarios(){
 function execute(html,fixtures){
   const listeners={};
   const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{setProperty(k,v){this[k]=v;}},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(t){const fs=Number(this.font.match(/[\d.]+(?=px)/)?.[0]||12.5);return {width:[...String(t)].reduce((w,c)=>w+fs*(c.charCodeAt(0)>255?1:0.6),0)};}};}};
-  const doc={querySelector(sel){if(sel==='#diagramHost'||sel==='#canvasWrap')return {...stub,addEventListener(name,fn){listeners[sel+':'+name]=fn;}};return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(){},body:stub};
+  const captures=new Set(),classes=new Set();
+  const canvas={...stub,scrollLeft:0,scrollTop:0,
+    classList:{add(...v){v.forEach(x=>classes.add(x));},remove(...v){v.forEach(x=>classes.delete(x));},contains(v){return classes.has(v);}},
+    setPointerCapture(id){captures.add(id);},hasPointerCapture(id){return captures.has(id);},releasePointerCapture(id){captures.delete(id);},
+    addEventListener(name,fn){listeners['#canvasWrap:'+name]=fn;}
+  };
+  const doc={querySelector(sel){if(sel==='#canvasWrap')return canvas;if(sel==='#diagramHost')return {...stub,addEventListener(name,fn){listeners[sel+':'+name]=fn;}};return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(name,fn){listeners['document:'+name]=fn;},body:stub};
   const cache=new Map(),storage={getItem(k){return cache.get(k)??null;},setItem(k,v){cache.set(k,v);},removeItem(k){cache.delete(k);}};
   const script=html.split('<script>')[1].split('</script>')[0];new Function(script);
   const code=script.split('/* ---------- 起動 ---------- */')[0];
