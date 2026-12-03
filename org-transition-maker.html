@@ -1052,7 +1052,7 @@ function bandRows(b){
 }
 
 // 編集時だけ、既存の対応行を基に部の最初の行を要約に置き換える。
- // 反対側の対応行を詰め替えず、両側とも省略された行だけ取り除く。
+// 反対側の対応行を詰め替えず、両側とも省略された行だけ取り除く。
 function foldDeptBands(bands,folded){
   if(!folded.size)return bands;
   const seen=new Set(),out=[];
@@ -1836,9 +1836,11 @@ function layoutSide(side, X, dir, ctx){
     const x=dir>0?X[1]:X[3],w=dir>0?X[3]+W[3]-x:X[1]+W[1]-x;
     const c=deptFoldCounts(d,ctx.index),label=`${c.sections}${lvName(1)}・${c.teams}${lvName(2)}・${c.tasks}${lvName(3)}`;
     const hidden=`遷移リンク ${c.links}本（省略）${c.notes?'／付箋 '+c.notes+'件（省略）':''}`;
+    // 見出しを長く変更しても要約の箱から文字をはみ出させない。
+    const fit=(str,fs,bold)=>{if(textW(str,fs,bold)<=w-24)return str;while(str&&textW(str+'…',fs,bold)>w-24)str=str.slice(0,-1);return str+'…';};
     ctx.shapes.push(rectS(x,y,w,48,{fill:'#FFFFFF',stroke:COL.gray,dash:'3 3',tip:'折りたたみ中：'+label+'／'+hidden+'。クリックで展開',data:{kind:'deptFold',id:d.id}}));
-    ctx.shapes.push(txt(x+12,y+4,20,'＋ 展開　'+label,{fs:LY.fs,bold:true,fill:COL.ink}));
-    ctx.shapes.push(txt(x+12,y+24,20,hidden,{fs:LY.nfs,fill:COL.muted}));
+    ctx.shapes.push(txt(x+12,y+4,20,fit('＋ 展開　'+label,LY.fs,true),{fs:LY.fs,bold:true,fill:COL.ink}));
+    ctx.shapes.push(txt(x+12,y+24,20,fit(hidden,LY.nfs,false),{fs:LY.nfs,fill:COL.muted}));
   };
   const placeBand=(units,top,collapsed,filtered,continuation,foldedOmitted)=>{
     const xs=dir>0?X[0]:X[3],wAll=dir>0?X[3]+W[3]-X[0]:X[0]+W[0]-X[3];
@@ -2740,7 +2742,8 @@ function applyDrop(plan){
 // 折りたたみは編集画面だけの状態。保存・履歴には触れない。
 function toggleDeptFold(id){
   const info=buildIndex().get(id);
-  if(ui.mode!=='edit'||ui.linkMode||ui.search||info?.level!==0)return false;
+  if(ui.mode!=='edit'||info?.level!==0)return false;
+  if(ui.linkMode||ui.search){toast('検索・リンク作成を終了してから部を折りたたむ・展開してください');return false;}
   if(inlineName||panDrag||objectDrag)return false;
   if(ui.foldedDepts.has(id))ui.foldedDepts.delete(id);else ui.foldedDepts.add(id);
   lastNameClick=null;ui.selected={kind:'node',id};ui.multi=[];ui.anchor=null;
@@ -3127,8 +3130,13 @@ $('#canvasWrap').addEventListener('contextmenu', e => {
   const kind = t.dataset.kind, id = t.dataset.id;
   if (!['task', 'node', 'taskbox', 'link','note'].includes(kind)) return;
   e.preventDefault();
-  if (ui.linkMode) exitLinkMode();
   const I = buildIndex();
+  if (ui.linkMode){
+    // 一時展開中の部の配下を右クリックした場合は、その対象を編集できるよう展開を維持する。
+    const info=kind==='note'?I.get(state.notes.find(n=>n.id===id)?.targetId):I.get(id);
+    if(info&&info.dept.id!==id)ui.foldedDepts.delete(info.dept.id);
+    exitLinkMode();
+  }
   if(kind==='note'){ui.selected={kind:'note',id};ui.multi=[];renderAll();openCtx(e.clientX,e.clientY,'付箋（メモ）',[{label:'編集',fn:()=>revealNote(id)}, {label:'削除',danger:true,fn:()=>deleteNote(id)}]);return;}
   if (kind === 'link'){
     const l = state.links.find(v => v.id === id); if (!l) return;
