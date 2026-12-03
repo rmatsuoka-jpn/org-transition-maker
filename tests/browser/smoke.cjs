@@ -111,6 +111,26 @@ async function main() {
     report.pngSize = [png.readUInt32BE(16), png.readUInt32BE(20)];
     assert.deepEqual(await snapshot(), after);
     pass('PNG/SVG実ダウンロード・保存状態不変');
+
+    // #71・#73: 架空見本の詳細を実ブラウザ上で移管し、保存IDと表示を確認する。
+    const detailCase = await page.evaluate(() => {
+      const c=state.current[0].children[0].children[0],r=state.revised[0].children[0].children[1];
+      const p=mkTask('CI詳細移管');p.details=[mkDetail('CI受付'),mkDetail('CI保存')];c.tasks.push(p);commit();
+      performLink({type:'detail',id:p.details[0].id},'team',r.id);
+      const q=r.tasks.find(k=>k.text===p.text);
+      return {source:p.id,team:r.id,parent:q.id,detail:q.details[0].id,from:p.details[0].id};
+    });
+    const detailBefore=await snapshot();
+    await page.evaluate(({detail})=>{removeTasks([detail]);commit();},detailCase);
+    assert.equal(await page.evaluate(id=>buildIndex().has(id),detailCase.parent),false);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),detailBefore);
+    await click('#btnRedo');assert.equal(await page.evaluate(id=>buildIndex().has(id),detailCase.parent),false);
+    await click('#btnUndo');
+    await page.evaluate(({source,team})=>performLink({type:'task',id:source},'team',team),detailCase);
+    assert.equal(await page.evaluate(id=>buildIndex().get(id).task.details.length,detailCase.parent),2);
+    await snap('07-detail-transfer');
+    pass('詳細移管・自動生成親削除・Undo/Redo・個別再移管');
+
     await page.setViewportSize({ width: 1024, height: 768 });
     await assertDiagram();
     await snap('06-narrow');
