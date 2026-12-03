@@ -61,7 +61,7 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 | 取り込み | `parseImport()`、`buildFromRows()`、`autoMatchRevised()`、`importPlan()`、`importTree()`、`normText()`、`AI_PROMPT` | 予測と確定は同じ計画処理。複製データを明示的に渡し、確定前に保存状態・履歴を変更しない。ツリーには入力対象と影響する詳細を表示 |
 | 出力 | `toPngBlob()`、`exportPng()`、`copyPng()`、`exportSvg()`、`exportCsv()`、`doPrint()`、`saveJson()` | |
 
-初回案内・新規作成・チュートリアル（#56）は `openProjectDialog()`、`createNewProject()`、`startTutorial()`、`refreshTutorialHighlights()` を参照する。既読はブラウザ設定、進行・強調は画面の一時状態。保存データ・履歴・SVG生成に混入させない。ツールバー（#57）の表示設定と編集パネル・付箋一覧の役割は区別する。
+初回案内・新規作成・チュートリアル（#56）は `openProjectDialog()`、`createNewProject()`、`startTutorial()`、`refreshTutorialHighlights()` を参照する。既読はブラウザ設定、進行・強調は画面の一時状態。#62の再実行は `restartTutorial()`、目印・スクロールは `drawTutorialMarkers()`・`revealTutorialTarget()` を参照する。保存データ・履歴・SVG生成に混入させない。ツールバー（#57）の表示設定と編集パネル・付箋一覧の役割は区別する。
 
 ## 作業の進め方
 
