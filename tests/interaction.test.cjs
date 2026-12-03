@@ -583,6 +583,65 @@ function scenarios(){
     assert(plan.visible===buildSvg('edit').interactionLinks.length&&ui.foldedDepts.size===2,'#10 自動整列は実際の表示リンクを評価し折りたたみ状態を維持');
     setState(normalize(fixtures.city));assert(ui.foldedDepts.size===0,'#10 読み込み時に一時状態を初期化');
   }
+  // #48: 業務の紐づけは組織そのものの対応とは限らない。
+  {
+    const rows=lv=>makeBands(lv,buildIndex(),{current:state.current,revised:state.revised}).flatMap(b=>bandRows(b));
+    const order=(lv,side)=>rows(lv).flatMap(r=>r[side]?[r[side].n.id]:[]);
+    const pairs=lv=>rows(lv).filter(r=>r.current&&r.revised).map(r=>[r.current.n.id,r.revised.n.id]);
+    const setup=()=>{
+      setState(sampleState());ui.mode='edit';state.meta.settings.alignLevel=1;
+      const dept=state.revised[0],contract=dept.children[1],planning=state.revised[1].children[0],source=state.current[1].children[0].children[1];
+      addSibling(buildIndex().get(contract.id));
+      const added=buildIndex().get(ui.selected.id).node;
+      return {dept,contract,planning,source,added,team:added.children[0]};
+    };
+    const checkPosition=(c,lv)=>{
+      const ids=order(lv,'revised'),id=n=>lv===1?n.id:n.children[0].id;
+      return ids.indexOf(id(c.contract))>=0&&ids.indexOf(id(c.added))===ids.indexOf(id(c.contract))+1&&ids.indexOf(id(c.planning))>ids.indexOf(id(c.added));
+    };
+    const c=setup(),before=JSON.stringify(state),beforePairs=pairs(1),beforeLeft=order(1,'current'),beforeLinks=state.links.map(l=>l.id);
+    assert(checkPosition(c,1)&&checkPosition(c,2),'#48 追加直後の課・係の正常位置');
+    const I=buildIndex(),src=c.source.tasks[0],plan=dropPlan(I,dragSource(I,'task',src.id,[src.id]),'node',c.team.id);
+    assert(plan?.type==='transfer','#48 実際のドラッグ移管計画');
+    applyDrop(plan);
+    const link=state.links.find(l=>l.fromId===src.id&&buildIndex().get(l.toId)?.team?.id===c.team.id);
+    assert(link&&beforeLinks.every(id=>state.links.some(l=>l.id===id))&&c.team.tasks[0]?.text===src.text,'#48 既存係移管と新規個別リンクを保持');
+    assert(checkPosition(c,1)&&checkPosition(c,2)&&same(pairs(1),beforePairs)&&same(order(1,'current'),beforeLeft),'#48 紐づけ後も所属内の順と既存対応行を維持');
+    assert(buildIndex().get(c.added.id).dept.id===c.dept.id&&c.dept.children.at(-1).id===c.added.id,'#48 保存上の所属と順序を維持');
+    const after=JSON.stringify(state),history=JSON.stringify([undoStack,redoStack,lastSnap]),saved=localStorage.getItem(STORE_KEY);
+    const e=buildSvg('edit'),p=buildSvg('preview'),o=buildSvg('export');
+    assert([e,p,o].every(v=>v.anchors.box[c.contract.children[0].id].y<v.anchors.box[c.team.id].y&&v.anchors.box[c.team.id].y<v.anchors.box[c.planning.children[0].id].y)&&e.interactionLinks.some(l=>l.members.includes(link.id)),'#48 編集・プレビュー・出力の配置と矢印');
+    const scoped=buildSvg('export',{deptScope:departmentExportPlan('revised','all').find(v=>v.focusId===c.dept.id)}),pages=makePrintPages();
+    assert(scoped.anchors.box[c.team.id]&&pages?.some(v=>v.anchors.box[c.team.id])&&JSON.stringify(state)===after&&JSON.stringify([undoStack,redoStack,lastSnap])===history&&localStorage.getItem(STORE_KEY)===saved,'#48 部別・印刷・描画でデータ・履歴不変');
+    undo();assert(JSON.stringify(state)===before&&checkPosition(c,1),'#48 紐づけUndo');
+    redo();assert(JSON.stringify(state)===after&&checkPosition(c,1),'#48 紐づけRedo');
+    removeLink(link.id);assert(checkPosition(c,1)&&!state.links.some(l=>l.id===link.id),'#48 リンク解除でも位置を維持');
+    // 係揃えでは既存課直下の新設係も、他課からの個別移管・詳細・係移管に引き寄せられない。
+    setState(sampleState());ui.mode='edit';const sec=state.revised[0].children[0],last=sec.children.at(-1),source=state.current[1].children[0].children[1];
+    addSibling(buildIndex().get(last.id));const newTeam=buildIndex().get(ui.selected.id).node,teamOrder=order(2,'revised');
+    const parent=mkTask('架空詳細');parent.details=[mkDetail('架空項目')];source.tasks.push(parent);commit();
+    performLink({type:'detail',id:parent.details[0].id},'team',newTeam.id);
+    const revOrder=()=>order(2,'revised');
+    assert(same(revOrder(),teamOrder)&&revOrder().indexOf(newTeam.id)===revOrder().indexOf(last.id)+1,'#48 既存課の新設係に詳細を紐づけても同じ課内');
+    performLink({type:'team',id:source.id},'team',newTeam.id);
+    assert(same(revOrder(),teamOrder)&&revOrder().indexOf(newTeam.id)===revOrder().indexOf(last.id)+1&&state.links.some(l=>l.fromId===source.id&&l.toId===newTeam.id),'#48 係移管でも既存親を優先');
+    // 同じ部内でも別課からのリンクだけで、直接対応がない新設係の位置を変えない。
+    const otherSource=state.current[0].children[1].children[0].tasks[0];
+    performLink({type:'task',id:otherSource.id},'team',newTeam.id);
+    assert(same(revOrder(),teamOrder)&&state.links.some(l=>l.fromId===otherSource.id&&buildIndex().get(l.toId)?.team?.id===newTeam.id),'#48 同一部の別課からの移管でも新設係の位置を維持');
+    // 取り込みで自動生成された移管リンクも同じ配置規則。組織のコピー元がない同名親を扱う。
+    const d=setup();delete d.dept.originId;
+    d.team.tasks.push(mkTask(d.source.tasks[0].text));const m=autoMatchRevised();commit();
+    assert(m.moved>=1&&state.links.some(l=>l.fromId===d.source.tasks[0].id&&buildIndex().get(l.toId)?.team?.id===d.team.id)&&checkPosition(d,1),'#48 自動対応づけによる移管でも所属内');
+    delete d.dept.originId;commit();
+    assert(checkPosition(d,1),'#48 親のコピー元がなくても一意の同名部で所属を優先');
+    // 都市サンプルの明示組織移管・既存部内分割統合・新設部への分割は従来の対応を維持する。
+    setState(normalize(fixtures.city));
+    const I2=buildIndex(),find=(side,name)=>[...I2.values()].find(x=>x.kind==='node'&&x.side===side&&x.node.name===name).node.id;
+    const shared=(a,b)=>makeBands(1,I2,{current:state.current,revised:state.revised}).some(v=>v.current.some(u=>u.n.id===a)&&v.revised.some(u=>u.n.id===b));
+    assert(shared(find('current','法制契約課'),find('revised','法制課'))&&shared(find('current','法制契約課'),find('revised','契約課'))&&shared(find('current','市民税課'),find('revised','課税課'))&&shared(find('current','資産税課'),find('revised','課税課')),'#48 既存部内の分割・統合を維持');
+    assert(shared(find('current','子育て支援課'),find('revised','こども政策課'))&&shared(find('current','子育て支援課'),find('revised','こども相談課'))&&pairs(1).some(([a,b])=>a===find('current','市民生活安全課')&&b===find('revised','市民生活安全課')),'#48 新設部への分割と明示組織移管を維持');
+  }
   return report;
 }
 function execute(html,fixtures){
