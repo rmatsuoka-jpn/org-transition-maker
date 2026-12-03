@@ -1164,17 +1164,25 @@ function makeBands(level, I, vis){
     }
     return counts;
   }
+  const optionalByDept=new Map();
+  for(const [id,candidates] of pending){
+    const sources=new Set(candidates.map(e=>dept(byId.get(e.a)).id));
+    const complete=new Set([...new Set(candidates.map(e=>e.a))].filter(a=>wholeTransfer(a,transferred.get(id))));
+    const optional=[];
+    for(const e of candidates){
+      if(complete.has(e.a))edges.push(e);
+      else if(sources.size===1||!directCurrent.has(e.a))optional.push({...e,priority:4});
+    }
+    if(optional.length)optionalByDept.set(id,optional);
+  }
+  // 全業務移管を先に確定し、一部移管の評価でその対応を取り消さない。
   let bands=arrangeBands(edges);
-  if(pending.size){
+  if(optionalByDept.size){
     let counts=deptRuns(bands);
     for(const d of state.revised){
-      let candidates=pending.get(d.id);if(!candidates)continue;
-      const sources=new Set(candidates.map(e=>dept(byId.get(e.a)).id));
-      if(sources.size>1)candidates=candidates.filter(e=>!directCurrent.has(e.a));
-      if(!candidates.length)continue;
+      const candidates=optionalByDept.get(d.id);if(!candidates)continue;
       const nextEdges=[...edges,...candidates],next=arrangeBands(nextEdges),nextCounts=deptRuns(next);
-      const reorganized=[...new Set(candidates.map(e=>e.a))].every(id=>wholeTransfer(id,transferred.get(d.id)));
-      if(!reorganized&&[...nextCounts].some(([id,n])=>n>(counts.get(id)||0)))continue;
+      if([...nextCounts].some(([id,n])=>n>(counts.get(id)||0)))continue;
       edges=nextEdges;bands=next;counts=nextCounts;
     }
   }

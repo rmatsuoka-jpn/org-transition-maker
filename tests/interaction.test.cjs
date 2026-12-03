@@ -708,6 +708,28 @@ function scenarios(){
     performLink({type:'task',id:kb.id},'team',team(dest).id);
     assert([0,1,2].every(lv=>makeBands(lv,buildIndex(),state).some(b=>b.current.length===2&&b.revised.length===1&&b.edges.length===2)),'#55 複数部の全業務移管による統合を維持');
 
+    // 新設部に全業務移管と別部からの一部移管が混在する。
+    const continuing=mkDeptFull('current'),counterpart=mkDeptFull('revised');
+    const partial=mkDeptFull('current'),newDept=mkDeptFull('revised');
+    continuing.name=counterpart.name='架空継続部';
+    partial.name='架空一部移管元部';newDept.name='架空移管先部';
+    const section=name=>{
+      const c=mkNode(1,name);
+      c.children.push(mkNode(2,name+'の係'));
+      return c;
+    };
+    const fullSection=section('架空全業務移管課');
+    continuing.children=[section('架空継続一課'),fullSection,section('架空継続二課')];
+    counterpart.children=[section('架空継続一課'),section('架空継続二課')];
+    const fullWork=mkTask('全移管する業務'),partialWork=mkTask('一部の移管業務');
+    fullSection.children[0].tasks=[fullWork];
+    team(partial).tasks=[partialWork,mkTask('移管しない業務')];
+    setState({...defaultState(),current:[continuing,partial],revised:[counterpart,newDept]});
+    performLink({type:'task',id:fullWork.id},'team',team(newDept).id);
+    const hasBandEdge=from=>makeBands(1,buildIndex(),state).some(b=>b.edges.some(e=>e.a===from&&e.b===newDept.children[0].id));
+    assert(hasBandEdge(fullSection.id),'#55 全業務移管のみで組織の帯対応を作る');
+    performLink({type:'task',id:partialWork.id},'team',team(newDept).id);
+    assert(hasBandEdge(fullSection.id)&&!hasBandEdge(partial.children[0].id)&&state.links.length===2,'#55 一部移管の混在時も全業務移管の帯対応と両方の移管リンクを維持');
   }
   // #11: 取り込み計画をプレビューと確定で共用し、保存中の状態を触らない。
   {
