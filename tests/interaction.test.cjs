@@ -333,6 +333,64 @@ function scenarios(){
     let rejected=0;for(const fn of [()=>pngDimensions({W:1e7,H:1e7}),()=>makeStoredZip(Array(201).fill({name:'部.png',bytes}))])try{fn();}catch{rejected++;}
     assert(rejected===2,'#14 過大な出力を拒否');
   }
+  // #41：部をまたぐ連結成分の中に、対応なしの新設課・係を挿入する。
+  {
+    const layoutRows=lv=>makeBands(lv,buildIndex(),{current:state.current,revised:state.revised}).flatMap(b=>bandRows(b));
+    const ids=(lv,side)=>layoutRows(lv).flatMap(r=>r[side]?[r[side].n.id]:[]);
+    const pairs=lv=>layoutRows(lv).filter(r=>r.current&&r.revised).map(r=>[r.current.n.id,r.revised.n.id]);
+    const adjacent=(lv,side,prev,next)=>{const order=ids(lv,side);return order.indexOf(prev)>=0&&order[order.indexOf(prev)+1]===next;};
+    const data=sampleState(),soumu=data.revised[0],contract=soumu.children[1],plan=data.revised[1].children[0],team=soumu.children[0].children[0];
+    const item=team.tasks.find(k=>k.text==='物品の調達');
+    team.tasks.splice(team.tasks.indexOf(item),1);plan.children[0].tasks.push(item);
+    setState(data);
+    const before=pairs(1),links=JSON.stringify(state.links);
+    addSibling(buildIndex().get(contract.id));
+    const added=buildIndex().get(ui.selected.id).node;
+    assert(adjacent(1,'revised',contract.id,added.id)&&adjacent(1,'revised',added.id,plan.id)&&same(pairs(1),before),'#41 部をまたぐ移管でも新設課は契約課の直後、既存対応行は不変');
+    assert(adjacent(2,'revised',contract.children[0].id,added.children[0].id),'#41 係揃えでも新設課の係は同じ部の直後');
+    const snap=JSON.stringify(state),hist=undoStack.length;
+    for(const mode of ['edit','preview','export']){
+      const p=buildSvg(mode),y=id=>p.anchors.box[id].y;
+      assert(y(contract.children[0].id)<y(added.children[0].id)&&y(added.children[0].id)<y(plan.children[0].id),'#41 配置を描画へ反映 '+mode);
+    }
+    const scope=departmentExportPlan('revised','all').find(v=>v.focusId===soumu.id);
+    const scoped=buildSvg('export',{deptScope:scope});
+    assert(scoped.anchors.box[added.children[0].id]&&scoped.anchors.box[contract.children[0].id].y<scoped.anchors.box[added.children[0].id].y,'#41 部別出力でも追加位置を保持');
+    const pages=makePrintPages();
+    assert(pages&&pages.some(p=>p.anchors.box[added.children[0].id])&&JSON.stringify(state)===snap&&undoStack.length===hist&&JSON.stringify(state.links)===links,'#41 印刷・描画で保存とリンク・履歴を変更しない');
+    undo();assert(!buildIndex().has(added.id),'#41 追加Undo');
+    redo();assert(adjacent(1,'revised',contract.id,added.id),'#41 追加Redo');
+    for(const side of ['current','revised']){
+      setState(sampleState());
+      const sec=state[side][0].children[0],first=sec.children[0],last=sec.children.at(-1),before=pairs(2);
+      addSibling(buildIndex().get(first.id));const newTeam=ui.selected.id;
+      assert(adjacent(2,side,first.id,newTeam)&&same(pairs(2),before),'#41 係を下に追加 '+side);
+      addChild(sec,1,side);const child=ui.selected.id;
+      assert(adjacent(2,side,last.id,child)&&same(pairs(2),before),'#41 課から係を追加 '+side);
+    }
+  }
+  // #40：実際の再現SVGと、左右・密集の構造線の幾何を確認する。
+  {
+    setState(sampleState());state.meta.settings.alignLevel=2;
+    const snapshot=JSON.stringify(state),p=buildSvg('export');
+    const structure=svg=>[...svg.matchAll(/<path d="([^"]+)" fill="none" stroke="#B3B3B3" stroke-width="1.2"\/>/g)].map(m=>m[1]);
+    const segments=paths=>paths.flatMap(d=>[...d.matchAll(/M(-?[\d.]+),(-?[\d.]+) V(-?[\d.]+)/g)].map(m=>m.slice(1).map(Number)));
+    const separated=paths=>{const v=segments(paths);return v.every(([x,a,b],i)=>v.slice(i+1).every(([xx,c,d])=>x!==xx||b<c||d<a));};
+    assert(structure(p.svg).some(d=>d.includes(' Q'))&&separated(structure(p.svg)),'#40 内蔵サンプルの構造線ジャンプ・縦幹分離');
+    assert(same(structure(p.svg),structure(buildSvg('edit').svg))&&same(structure(p.svg),structure(buildSvg('preview').svg)),'#40 編集・プレビュー・出力の経路共通');
+    for(const [pi,co] of [[0,24],[24,0]]){
+      const groups=[{anchor:10,children:[10,90]},{anchor:40,children:[46]}];
+      const plan=structurePaths(groups,pi,co,24,0),v=segments(plan.paths),jump=plan.paths.find(d=>d.includes(' Q'));
+      const x=Number(jump.match(/Q([\d.]+),/)[1]),under=v.filter(t=>t[0]===x);
+      assert(under.length===2&&under[0][1]===10&&under[1][2]===90&&under[0][2]<37&&under[1][1]>40&&separated(plan.paths),'#40 左右の橋は別幹の切れ目を越え、接続点と誤読しない '+pi);
+    }
+    const dense=Array.from({length:5},(_,i)=>({anchor:10+i*20,children:[190+i*20]}));
+    const required=structurePaths(dense,0,24,24,0).required;
+    const expanded=structurePaths(dense,0,24+required,24,required),xs=[...new Set(segments(expanded.paths).map(v=>v[0]))].sort((a,b)=>a-b);
+    assert(required>0&&xs.length===5&&xs.every((x,i)=>x>0&&x<24+required&&(!i||x-xs[i-1]>=8))&&separated(expanded.paths),'#40 密集時は必要な列間幅を確保');
+    const pages=makePrintPages();
+    assert(pages&&pages.every(v=>v.W===pages[0].W&&separated(structure(v.svg)))&&pages.some(v=>structure(v.svg).some(d=>d.includes(' Q')))&&JSON.stringify(state)===snapshot,'#40 印刷の構造線・全ページ共通幅・保存不変');
+  }
   return report;
 }
 function execute(html,fixtures){
