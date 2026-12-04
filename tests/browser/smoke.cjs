@@ -378,6 +378,33 @@ async function main() {
     await page.evaluate(()=>setUiSize('medium',false));await assertDiagram();
     pass('#76 保存データ消去・チュートリアル再実行・白紙新規作成の確定、狭幅×文字大、#77 狭幅の版番号');
 
+    // #81 実際の取り込みダイアログから同名組織を取り込み、予測・確定・履歴・保存を確認。
+    await page.setViewportSize({width:1440,height:900});
+    await page.evaluate(()=>{setState(defaultState());renderAll();});
+    const csv81='部,課,係,業務,詳細,状態\n架空A部,総務課,庶務係,文書管理,,\n架空B部,総務課,庶務係,施設管理,,';
+    const import81=async(side,csv)=>{
+      await page.evaluate(side=>openImport(false,side),side);
+      await page.locator('input[name=impMode][value=replace]').check();
+      await page.locator('#impText').fill(csv);
+    };
+    await import81('current',csv81);await click('#impRun');
+    if(await page.locator('#actionDlg[open]').isVisible())await apply();
+    const base81=await snapshot();
+    await import81('revised',csv81.split('\n').map((v,i,a)=>i===0?v:a[a.length-i]).join('\n'));
+    assert.equal(await page.locator('#impTree .imp-status').filter({hasText:'組織：対応済み'}).count(),6);
+    await snap('20-org-match-preview');
+    await click('#impRun');if(await page.locator('#actionDlg[open]').isVisible())await apply();
+    const done81=await snapshot();
+    assert(await page.evaluate(()=>{const I=buildIndex();return [...I.values()].filter(x=>x.kind==='node'&&x.side==='revised').every(x=>I.has(x.node.originId)&&pathOf(x)===pathOf(I.get(x.node.originId)));}));
+    await click('#btnUndo');assert.deepEqual(await snapshot(),base81);
+    await click('#btnRedo');assert.deepEqual(await snapshot(),done81);
+    const save81=await download('mFile','#btnSave','org-match.json');assert.deepEqual(JSON.parse(save81),done81);
+    await page.locator('#fileInput').setInputFiles(path.join(out,'org-match.json'));
+    await page.waitForFunction(()=>state.revised.length===2);
+    assert.deepEqual(await snapshot(),done81);
+    await page.evaluate(()=>{state.meta.settings.alignLevel=2;renderAll();});
+    await assertDiagram();await snap('21-org-match-confirmed');
+    pass('#81 同名課・係の取り込み予測・確定・Undo/Redo・保存再開・行揃え');
     await snap('06-narrow');
     pass('狭幅・ページ全体の横溢れなし');
     report.csp = await page.evaluate(() => window.__ciCsp || []);
