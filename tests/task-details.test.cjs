@@ -11,10 +11,23 @@ const clean=()=>{const c=runChecks();return c.leaks.length===0&&c.orphans.length
 {
   const formal=normalize(JSON.parse(city)),raw=JSON.stringify(formal);
   assert(JSON.stringify(parseSavedJson(raw))===raw,'#97 正式形式のJSON往復');
-  assert(csvCell('通常,業務')==='"通常,業務"'&&csvCell('=文字')==="'=文字"&&csvCell('  ＋文字')==="'  ＋文字",'#97 CSVセルの安全化');
+  assert(csvCell('通常,業務')==='"通常,業務"'&&csvCell('=文字')==='"\'=文字"'&&csvCell('  ＋文字')==='"\'  ＋文字"','#97 CSVセルの安全化');
   const broken=JSON.parse(raw);broken.current[0].children=null;
   let rejected=false;try{parseSavedJson(JSON.stringify(broken));}catch(e){rejected=true;}
   assert(rejected,'#97 JSON構造異常を拒否');
+  for(const mutate of [
+    s=>{s.revised[0].id=s.current[0].id;},
+    s=>{s.links[0].toId='欠落ID';},
+    s=>{s.current[0].name={};},
+    s=>{s.schemaVersion=SCHEMA_VERSION+1;}
+  ]){
+    const s=JSON.parse(raw);mutate(s);let rejected=false;try{parseSavedJson(JSON.stringify(s));}catch(e){rejected=true;}
+    assert(rejected,'#97 不正な識別子・参照・型・形式を拒否');
+  }
+  const rows=Array.from({length:1500},(_,i)=>'架空部'+Math.floor(i/150)+',課'+Math.floor(i/30)+',係'+Math.floor(i/10)+',業務'+i+',,').join('\n');
+  const large=parseImport('部,課,係,業務,詳細,状態\n'+rows),largePlan=importPlan(large.rows,'current','replace',defaultState());
+  assert(large.rows.length===1500&&largePlan.count===1500&&parseSavedJson(JSON.stringify(largePlan.next)).current.length===10,'#97 1500業務の正常入力を欠落なく往復');
+  assert(splitLine('架空部,課,係,"業務,名",,')[3]==='業務,名'&&splitLine('架空部,課,係,"業務"余分,,')===null,'#97 引用符と区切りの検証');
   assert(parseImport('部,課,係,業務,詳細,状態\n架空部,課,係,業務,,不明').warns.length===1,'#97 CSV状態の異常を警告');
   assert(!!parseImport(' '.repeat(INPUT_LIMITS.csvChars+1)).error,'#97 CSV容量上限');
 }

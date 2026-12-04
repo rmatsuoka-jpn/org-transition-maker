@@ -706,6 +706,33 @@ async function main() {
     }
     pass('#64 ページ間参照・同一番号の両端・A4/A3実PDF');
 
+    // #97 外部入力の表示・CSV実出力・SVG・印刷。架空データの文字列と保存モデルを照合する。
+    const special97=await page.evaluate(()=>{
+      const d=defaultState(),dep=mkNode(0,'架空部'),sec=mkNode(1,'架空課'),team=mkNode(2,'架空係');
+      d.meta.title='架空 ＜確認＞';dep.children=[sec];sec.children=[team];team.tasks=[mkTask('=文字列'),mkTask('<確認>&"')];d.current=[dep];return d;
+    });
+    await page.locator('#fileInput').setInputFiles({name:'security-fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(special97))});
+    await apply();await page.waitForFunction(()=>state.meta.title==='架空 ＜確認＞');
+    const specialState97=await snapshot();
+    assert.deepEqual(specialState97,special97);
+    assert(await page.locator('#diagram text').evaluateAll(els=>els.some(e=>e.textContent==='<確認>&"')));
+    const safeCsv97=(await download('mExport','#btnCsv','97-safe.csv')).toString('utf8');
+    assert(safeCsv97.includes("\"'=文字列\"")&&safeCsv97.includes('<確認>&""'));
+    const safeSvg97=(await download('mExport','#btnSvg','97-safe.svg')).toString('utf8');
+    assert(safeSvg97.includes('&lt;確認&gt;&amp;&quot;'));
+    assert(await page.evaluate(svg=>{const doc=new DOMParser().parseFromString(svg,'image/svg+xml');return !doc.querySelector('parsererror')&&[...doc.querySelectorAll('text')].some(t=>t.textContent==='<確認>&"');},safeSvg97));
+    await menu('mExport','#btnPrint');
+    assert(await page.locator('#printArea text').evaluateAll(els=>els.some(e=>e.textContent==='<確認>&"')));
+    await page.evaluate(()=>document.querySelector('#printArea').innerHTML='');
+    assert.deepEqual(await snapshot(),specialState97);
+    await snap('97-special-text');
+    pass('#97 外部入力文字列の編集・CSV実出力・SVG・印刷DOMと元データ保持');
+    await page.evaluate(()=>{localStorage.setItem(STORE_KEY,'invalid');localStorage.setItem(AUTOSAVE_KEY,'1');});
+    await page.reload();
+    await page.waitForFunction(()=>!ui.autosave&&storageWarning.includes('復元できません'));
+    assert.equal(await page.evaluate(()=>localStorage.getItem(STORE_KEY)),'invalid');
+    await page.evaluate(()=>{localStorage.removeItem(STORE_KEY);localStorage.setItem(AUTOSAVE_KEY,'1');});
+    pass('#97 自動保存の復元失敗時に元の保存データを保護');
     report.csp = await page.evaluate(() => window.__ciCsp || []);
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
