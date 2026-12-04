@@ -1049,6 +1049,21 @@ function scenarios(){
     const movedSvg=buildSvg('export').svg;
     assert(movedSvg.includes('既存編集名')&&movedSvg.includes('架空B部')&&cleanSvg(movedSvg),'#90 所属変更後の出力に編集用表示がない');
     undo();assert(JSON.stringify(state)===copiedBefore,'#90 既存課移管と残存コピー整理をまとめてUndo');
+    // 管理者の内蔵見本での再現。コピー元IDなしでも#81の一意な所属対応を使う。
+    for(const destination of [1,2]){
+      setState(normalize(sampleState()));
+      const source=state.current[1].children[0],existing=state.revised[1].children[0],target=state.revised[destination],beforeSample=JSON.stringify(state);
+      const originalLinks=JSON.parse(JSON.stringify(state.links)),dx=state.revised[2].children[0].children[0],originalDx=JSON.stringify(dx);
+      const p=planSectionDepartmentTransfer(state,source.id,target.id);
+      assert(p&&JSON.stringify(state)===beforeSample&&buildIndex(p.next).get(existing.id).dept.id===target.id&&buildIndex(p.next).get(existing.id).node.children.length===1&&JSON.stringify(buildIndex(p.next).get(dx.id).node)===originalDx&&originalLinks.every(l=>p.next.links.some(x=>same(l,x)))&&p.summary.includes('既存移管を3行維持'),'#90 内蔵見本：企画政策課→'+target.name+'、既存課・情報政策係の移管維持');
+      const again=planSectionDepartmentTransfer(p.next,source.id,target.id);
+      assert(again&&same(again.next,p.next),'#90 内蔵見本：再移管で重複しない');
+    }
+    // 係の一部の業務が別課へ移管済みでも、残りだけを移管する。
+    setState(normalize(sampleState()));
+    const soumu=state.current[0].children[0],soumuCopy=state.revised[0].children[0],hr=soumu.children[1],training=hr.tasks[2],outside=state.links.find(l=>l.fromId===training.id);
+    const pp=planSectionDepartmentTransfer(state,soumu.id,state.revised[2].id),idx=buildIndex(pp.next),hrCopy=idx.get(soumuCopy.id).node.children[1];
+    assert(hrCopy.tasks.length===2&&!hrCopy.tasks.some(k=>k.text===training.text)&&pp.next.links.some(l=>same(l,outside))&&!pp.next.links.some(l=>l.fromId===hr.id&&l.toId===hrCopy.id)&&hr.tasks.slice(0,2).every(k=>pp.next.links.some(l=>l.fromId===k.id&&idx.get(l.toId)?.team.id===hrCopy.id)),'#90 内蔵見本：一部業務の既存移管先保持と個別リンク');
     setState(normalize(fixtures.sticky));
   }
   // #65 編集パネルが生成するHTML属性を確認する。実際のクリック・アクセシビリティツリーは実ブラウザで確認する。
