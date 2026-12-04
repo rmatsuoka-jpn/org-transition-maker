@@ -1279,37 +1279,17 @@ function makeBands(level, I, vis){
     if(a&&b&&a.lv===b.lv)join(a,b,2);
   }
   const sameOrg=(a,b)=>!!a&&!!b&&(b.originId===a.id||(!a.skip&&!b.skip&&a.name.trim()===b.name.trim())||(a.skip&&b.skip));
+  const orgMatches=resolveOrgMatches(I),parentMatches=orgMatches.pairs;
   for(const b of units.revised){
     if(exact.has(b.n.id)||b.n.status==='new')continue;
-    const name=(b.n.prevName||b.n.name).trim();
-    let candidates=units.current.filter(a=>a.lv===b.lv&&a.n.status!=='abolished'&&(b.n.skip?a.n.skip:!a.n.skip&&name&&a.n.name.trim()===name));
-    const local=candidates.filter(a=>b.parents.every((p,i)=>sameOrg(a.parents[i],p)));
-    if(local.length)candidates=local;
-    // 無名・階層省略の組織は親まで一致する場合だけ対応させる。
-    if((!name||b.n.skip)&&!local.length)continue;
-    if(candidates.length===1)join(candidates[0],b,1);
+    const a=byId.get(parentMatches.get(b.n.id));
+    if(a&&a.lv===b.lv)join(a,b,1);
   }
-  // #48: 直接の組織対応がない下位組織を、別の親からの業務移管だけで移動させない。
-  // コピー元・下位組織のコピー元・同名による組織対応は維持する。
+  // #48: 直接対応のない組織は既存親の所属を優先する。
   const directRevised=new Set(edges.map(e=>e.b));
-  const currentParents=new Map(),parentMatches=new Map();
-  for(const a of units.current)for(const [i,p] of a.parents.entries()){
-    if(!currentParents.has(i))currentParents.set(i,new Map());
-    currentParents.get(i).set(p.id,{node:p,parents:a.parents.slice(0,i)});
-  }
-  for(const b of units.revised)for(const [i,p] of b.parents.entries()){
-    if(parentMatches.has(p.id))continue;
-    const nodes=currentParents.get(i)||new Map(),direct=nodes.get(p.originId);
-    if(direct){parentMatches.set(p.id,direct.node.id);continue;}
-    const name=(p.prevName||p.name).trim();
-    const matches=p.status==='new'||p.skip||!name?[]:[...nodes.values()].filter(v=>v.node.status!=='abolished'&&!v.node.skip&&v.node.name.trim()===name&&
-      (i===0||v.parents[i-1]?.id===parentMatches.get(b.parents[i-1].id)));
-    parentMatches.set(p.id,matches.length===1?matches[0].node.id:null);
-  }
   // #55: 部そのものの対応がない場合、移管リンクは部の配置を決める弱い根拠とする。
   const dept=u=>u.parents[0]||u.n;
-  const matchedDepts=new Set(state.revised.filter(d=>state.current.some(c=>c.id===d.originId)||
-    (d.status!=='new'&&!d.skip&&!!(d.prevName||d.name).trim()&&state.current.filter(c=>c.status!=='abolished'&&!c.skip&&c.name.trim()===(d.prevName||d.name).trim()).length===1)).map(d=>d.id));
+  const matchedDepts=new Set(state.revised.filter(d=>parentMatches.has(d.id)).map(d=>d.id));
   const directCurrent=new Set(edges.map(e=>e.a)),pending=new Map(),transferred=new Map();
   for(const l of state.links){
     const a=owner.get(l.fromId),b=owner.get(l.toId);if(!a||!b||a.side!=='current'||b.side!=='revised')continue;
@@ -4483,7 +4463,7 @@ function importTree(plan){
     const status=detailsOf(k).length?([...new Set(detailsOf(k).map(forecast).filter(Boolean))].join('・')):forecast(k);
     return {id:k.id,name:k.text,kind:'task',status,children:details};
   };
-  const org=(n,lv)=>({id:n.id,name:n.skip?'（'+lvName(lv)+'なし）':n.name,kind:'org',level:lv,skip:n.skip,children:lv<2?n.children.filter(v=>touched.has(v.id)).map(v=>org(v,lv+1)):n.tasks.filter(v=>touched.has(v.id)).map(row)});
+  const org=(n,lv)=>({id:n.id,name:n.skip?'（'+lvName(lv)+'なし）':n.name,kind:'org',level:lv,skip:n.skip,status:side==='revised'&&!n.skip?(plan.match.orgPending?.includes(n.id)?'組織：未対応':n.status==='new'?'組織：新設':n.originId?'組織：対応済み':''):undefined,children:lv<2?n.children.filter(v=>touched.has(v.id)).map(v=>org(v,lv+1)):n.tasks.filter(v=>touched.has(v.id)).map(row)});
   return next[side].filter(v=>touched.has(v.id)).map(v=>org(v,0));
 }
 function renderImportTree(tree){
@@ -4506,7 +4486,7 @@ function updateImportPreview(){
   r.className='result '+(warns.length?'ng':'ok');
   r.textContent='読み取り結果：'+summarize(rows)+(warns.length?' ／ 警告 '+warns.length+'件':'');
   tree.append(h('div',{class:'imp-tree-heading'},'取り込み内容の確認：'+sideName(side)+(mode==='append'?'に追加':'を置き換え')),
-    h('p',{class:'imp-tree-hint'},side==='revised'?'業務・詳細の対応予測です。新設は指定した状態、未対応は取り込み後に確認が必要です。追加時は既存データとの対応を考慮し、入力外の未対応業務も自動対応づけの対象になります。':'入力された階層と業務・詳細を確認してください。'),
+    h('p',{class:'imp-tree-hint'},side==='revised'?'組織・業務・詳細の対応予測です。同名組織の所属を確認し、組織の未対応は取り込み後に確認してください。追加時は既存データとの対応を考慮し、入力外の未対応業務も自動対応づけの対象になります。':'入力された階層と業務・詳細を確認してください。'),
     renderImportTree(importTree(plan)));
   $('#impRun').disabled=false;
 }
@@ -4515,16 +4495,60 @@ function normText(t){
   return String(t || '').replace(/に関すること|に関する事務|に係る事務|の事務|事務$/g, '').replace(/[\s　・、，,。．.（）()「」『』\-－ー]/g, '').toLowerCase();
 }
 /* 改正後の組織・業務を、現行と名前で自動対応づけ */
+// 組織対応を階層順・同一所属優先で決める。描画時にも同じ判定を使う（状態は変更しない）。
+function resolveOrgMatches(I){
+  const pairs=new Map(),reserved=new Set(),pending=new Set(),fresh=new Set();
+  const nodes=[...I.values()].filter(x=>x.kind==='node');
+  const live=x=>x&&x.side==='current'&&x.kind==='node'&&![x.dept,x.section,x.team].some(n=>n?.status==='abolished');
+  const left=nodes.filter(live),right=nodes.filter(x=>x.side==='revised');
+  for(const b of right){
+    const a=I.get(b.node.originId);
+    if(live(a)&&a.level===b.level){pairs.set(b.node.id,a.node.id);reserved.add(a.node.id);}
+  }
+  const local=(a,b)=>{
+    if(!b.parent)return true;
+    return pairs.get(b.parent.id)===a.parent?.id;
+  };
+  for(let lv=0;lv<3;lv++){
+    const candidates=new Map(),targets=right.filter(b=>b.level===lv&&!pairs.has(b.node.id)&&b.node.status==='normal');
+    for(const b of targets){
+      const name=(b.node.prevName||b.node.name).trim();
+      const all=left.filter(a=>a.level===lv&&(b.node.skip?a.node.skip:!a.node.skip&&name&&a.node.name.trim()===name));
+      const same=all.filter(a=>local(a,b));
+      candidates.set(b.node.id,{all,same});
+    }
+    // 同一候補への競合も一括で判定し、登録順に依存させない。
+    const assign=phase=>{
+      const proposals=new Map();
+      for(const b of targets){
+        if(pairs.has(b.node.id))continue;
+        const {all,same}=candidates.get(b.node.id);
+        const list=phase===0?same:(!same.length&&!b.node.skip?all:[]);
+        if(list.length!==1)continue;
+        const id=list[0].node.id;
+        if(!proposals.has(id))proposals.set(id,[]);
+        proposals.get(id).push(b);
+      }
+      for(const [id,bs] of proposals)if(bs.length===1&&!reserved.has(id)){
+        pairs.set(bs[0].node.id,id);reserved.add(id);
+      }
+    };
+    assign(0);assign(1);
+    for(const b of targets)if(!pairs.has(b.node.id)&&!b.node.skip){
+      if(candidates.get(b.node.id).all.length)pending.add(b.node.id);
+      else fresh.add(b.node.id);
+    }
+  }
+  return {pairs,pending,fresh};
+}
 function autoMatchRevised(s=state){
   const nm = n => n ? (n.skip ? '' : n.name) : '';
-  // 組織：同名があれば originId、なければ新設
-  const curByLv = [new Map(), new Map(), new Map()];
-  s.current.forEach(d => { curByLv[0].set(d.name, d); d.children.forEach(sc => { if (!sc.skip) curByLv[1].set(sc.name, sc); sc.children.forEach(t => { if (!t.skip) curByLv[2].set(t.name, t); }); }); });
-  const markOrg = (n, lv) => {
-    if (!n.originId && n.status === 'normal' && !n.skip){ const c = curByLv[lv].get(n.name); if (c) n.originId = c.id; else n.status = 'new'; }
-    if (lv < 2) n.children.forEach(c => markOrg(c, lv + 1));
-  };
-  s.revised.forEach(d => markOrg(d, 0));
+  const orgIndex=buildIndex(s),org=resolveOrgMatches(orgIndex);
+  for(const [id,origin] of org.pairs){
+    const n=orgIndex.get(id).node;
+    if(!n.originId&&!n.skip)n.originId=origin;
+  }
+  for(const id of org.fresh)orgIndex.get(id).node.status='new';
   // 親業務は同じ場所・同じ名前が一意のときだけコピー元を補う。
   const I=buildIndex(s),linkIndex=rowLinkIndex(s),samePlace=(a,b)=>['dept','section','team'].every(p=>nm(a[p])===nm(b[p]));
   const parentKey=x=>JSON.stringify([nm(x.dept),nm(x.section),nm(x.team),normText(x.task.text)]),currentParents=new Map();
@@ -4554,7 +4578,7 @@ function autoMatchRevised(s=state){
     if(samePlace(a,x)&&(x.kind!=='detail'||normText(a.parentTask.text)===normText(x.parentTask.text))){k.originId=a.task.id;cont++;}
     else{s.links.push({id:uid('link'),fromType:rowType(a),fromId:a.task.id,toType:rowType(x),toId:k.id,color:''});moved++;}
   },s);
-  return { cont, moved };
+  return { cont, moved, orgPending:[...org.pending] };
 }
 function runImport(approved=false){
   const {rows}=parseImport($('#impText').value);
@@ -4574,7 +4598,7 @@ function runImport(approved=false){
   if(side==='current')toast(`現行${mode==='replace'?'を置き換え':'に追加し'}ました（業務 ${plan.count}件）`);
   else{
     const {leaks,orphans}=runChecks(),m=plan.match;
-    toast(`改正後に業務 ${plan.count}件を取り込みました。継続 ${m.cont}件・移動 ${m.moved}件を自動で対応づけ、未処理は漏れ ${leaks.length}件・出所不明 ${orphans.length}件です`,7000);
+    toast(`改正後に業務 ${plan.count}件を取り込みました。継続 ${m.cont}件・移動 ${m.moved}件を自動で対応づけ、未処理は漏れ ${leaks.length}件・出所不明 ${orphans.length}件・組織の対応保留 ${m.orgPending.length}件です`,7000);
   }
   closeImport();$('#impText').value='';
 }
