@@ -372,6 +372,33 @@ assert(actual.length===1&&actual[0][4]==='受付'&&actual[0][10]==='受付'&&act
   assert(r.tasks.length===2&&q.details.length===1&&r.tasks[1].details.length===1&&clean(),'#73 個別移管で同名別業務を独立して維持');
 }
 
+
+// #81 同名組織：入力順、所属、予測、保存・行揃えを確認する。
+{
+  const rows=parseImport('部,課,係,業務,詳細,状態\n架空A部,総務課,庶務係,文書管理,,\n架空B部,総務課,庶務係,施設管理,,').rows;
+  for(const a of [rows,[...rows].reverse()])for(const b of [rows,[...rows].reverse()]){
+    const src=importPlan(a,'current','replace',defaultState()).next;
+    const plan=importPlan(b,'revised','replace',src),idx=buildIndex(plan.next);
+    assert(plan.match.orgPending.length===0,'#81 同名組織の保留なし');
+    for(const x of idx.values())if(x.side==='revised'&&x.kind==='node'){
+      const y=idx.get(x.node.originId);
+      assert(y&&pathOf(x)===pathOf(y),'#81 同一所属を優先 '+pathOf(x));
+    }
+    setState(normalize(JSON.parse(JSON.stringify(plan.next))));
+    for(const lv of [0,1,2]){
+      const bands=makeBands(lv,buildIndex(),{current:state.current,revised:state.revised});
+      assert(bands.flatMap(bandRows).every(row=>row.current&&row.revised&&row.current.n.id===row.revised.n.originId),'#81 行揃え '+lv);
+    }
+    assert(importTree(plan).every(d=>d.status==='組織：対応済み'),'#81 予測表示');
+  }
+  const src=importPlan(rows,'current','replace',defaultState()).next;
+  const other=parseImport('部,課,係,業務,詳細,状態\n架空C部,総務課,庶務係,別業務,,').rows;
+  const plan=importPlan(other,'revised','replace',src),d=plan.next.revised[0],c=d.children[0],t=c.children[0];
+  assert(d.status==='new'&&c.status==='normal'&&!c.originId&&t.status==='normal'&&!t.originId,'#81 新設と曖昧な候補を区別');
+  assert(plan.match.orgPending.length===2,'#81 曖昧な課・係は保留');
+  assert(!resolveOrgMatches(buildIndex(plan.next)).pairs.has(c.id),'#81 描画で曖昧候補を確定しない');
+}
+
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
 
