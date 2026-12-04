@@ -1,2 +1,538 @@
-// 一時的なマニュアル素材取得専用入口（取得後にmainと同じ内容へ戻す）
-require('../../docs/manual/capture.cjs');
+// #68 配布HTMLを変更せず実ブラウザで主要操作を確認する。
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright-core');
+const root = path.resolve(__dirname, '../..');
+const out = path.join(root, 'artifacts');
+const report = { head: process.env.EXPECTED_HEAD || null, checks: [], errors: [], network: [], csp: [], dialogs: [] };
+const pass = name => { report.checks.push(name); console.log('PASS', name); };
+async function main() {
+  await fs.mkdir(out, { recursive: true });
+  assert(process.env.BROWSER_BIN, 'BROWSER_BIN が必要');
+  const browser = await chromium.launch({ executablePath: process.env.BROWSER_BIN, headless: true });
+  let page;
+  try {
+    report.browser = browser.version();
+    const context = await browser.newContext({ offline: true, viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+    await context.addInitScript(() => {
+      window.__ciCsp = [];
+      addEventListener('securitypolicyviolation', e => window.__ciCsp.push(e.violatedDirective + ': ' + e.blockedURI));
+    });
+    await context.route(/^https?:/i, route => route.abort());
+    context.on('request', req => { if (/^(https?|wss?):/i.test(req.url())) report.network.push(req.url()); });
+    page = await context.newPage();
+    page.on('websocket', ws => report.network.push(ws.url()));
+    page.on('pageerror', e => report.errors.push(e.message));
+    page.on('console', msg => { if (msg.type() === 'error') report.errors.push(msg.text()); });
+    page.on('dialog', async d => {
+      report.dialogs.push({ type: d.type(), message: d.message() });
+      report.errors.push('予期しないネイティブダイアログ: ' + d.message()); await d.dismiss();
+    });
+    page.setDefaultTimeout(15000);
+    const click = s => page.locator(s).click();
+    const value = () => page.locator('#titleInput').inputValue();
+    const snapshot = () => page.evaluate(() => JSON.parse(JSON.stringify(state)));
+    const menu = async (m, s) => { await click('[data-menu="' + m + '"]'); await click(s); };
+    const snap = async name => {
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: path.join(out, name + '.png'), animations: 'disabled' });
+    };
+    const download = async (m, s, name) => {
+      const [d] = await Promise.all([page.waitForEvent('download'), menu(m, s)]);
+      await d.saveAs(path.join(out, name));
+      assert.equal(await d.failure(), null);
+      return fs.readFile(path.join(out, name));
+    };
+    const assertDiagram = async () => {
+      await page.locator('#diagram').waitFor({ state: 'visible' });
+      const b = await page.locator('#diagram').boundingBox();
+      assert(b && b.width > 100 && b.height > 100);
+      assert(await page.locator('#diagram text').count() > 0);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'ページ全体の横溢れ');
+    };
+    await page.goto(pathToFileURL(path.join(root, 'org-transition-maker.html')).href);
+    await page.locator('#newProjectDlg[open]').waitFor();
+    for (const id of ['welcomeTutorial', 'projectSample', 'projectBlank']) assert(await page.locator('#' + id).isVisible());
+    assert.equal(await page.locator('#projectVersion').innerText(),'Version 0.9.8');
+    await snap('01-welcome');
+    await click('#welcomeTutorial');
+    await page.locator('#tutorial').waitFor({ state: 'visible' });
+    await snap('02-tutorial');
+    await click('#tutorialNext');
+    await click('#tutorialEnd');
+    assert(!(await page.locator('#tutorial').isVisible()));
+    await assertDiagram();
+    await snap('03-sample-edit');
+    pass('初回案内・チュートリアル・内蔵見本');
+    const original = await value();
+    await page.locator('#titleInput').fill('【架空】CI確認');
+    await page.locator('#titleInput').press('Tab');
+    assert.equal((await snapshot()).meta.title, '【架空】CI確認');
+    await click('#btnUndo'); assert.equal(await value(), original);
+    await click('#btnRedo'); assert.equal(await value(), '【架空】CI確認');
+    pass('タイトル編集・Undo/Redo');
+    const before = await snapshot();
+    const source = before.current[0].children[0].children[0].tasks.find(t => t.text === '公印の管理');
+    const target = before.revised[0].children[0].children[1].tasks[0];
+    assert(source && target);
+    await click('#btnLink');
+    await click('#diagram .hitrow[data-id="' + source.id + '"]');
+    await click('#diagram .hitrow[data-id="' + target.id + '"]');
+    if (await page.locator('#btnLinkGo').isVisible()) await click('#btnLinkGo');
+    if(await page.locator('#actionDlg[open]').isVisible())await click('#actionChoices [data-choice="delete"]');
+    await page.waitForFunction(({ from, to }) => state.links.some(l => l.fromId === from && l.toId === to), { from: source.id, to: target.id });
+    const after = await snapshot();
+    assert(after.links.length > before.links.length);
+    await click('#btnUndo'); assert.deepEqual(await snapshot(), before);
+    await click('#btnRedo'); assert.deepEqual(await snapshot(), after);
+    pass('業務紐づけ・Undo/Redo');
+    const json = await download('mFile', '#btnSave', 'sample-saved.json');
+    assert.deepEqual(JSON.parse(json), after);
+    await page.locator('#fileInput').setInputFiles(path.join(root, 'samples/sample-city-reorg.json'));
+    await page.waitForFunction(() => document.querySelector('#titleInput').value.includes('サンプル市'));
+    await assertDiagram();
+    await snap('04-city-edit');
+    await click('#segPreview');
+    await assertDiagram();
+    await snap('05-city-preview');
+    await click('#segEdit');
+    await page.locator('#fileInput').setInputFiles(path.join(out, 'sample-saved.json'));
+    await page.waitForFunction(() => document.querySelector('#titleInput').value === '【架空】CI確認');
+    assert.deepEqual(await snapshot(), after);
+    pass('JSON保存・都市サンプル読込・プレビュー・再読込');
+    const svg = (await download('mExport', '#btnSvg', 'sample.svg')).toString('utf8');
+    assert(svg.includes('<svg') && svg.includes('公印の管理'));
+    assert(!/data-kind=|context-add|linkhit|tutorial-target/.test(svg));
+    const png = await download('mExport', '#btnPng', 'sample.png');
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    assert(png.readUInt32BE(16) > 100 && png.readUInt32BE(20) > 100);
+    report.pngSize = [png.readUInt32BE(16), png.readUInt32BE(20)];
+    assert.deepEqual(await snapshot(), after);
+    pass('PNG/SVG実ダウンロード・保存状態不変');
+
+    // #71・#73: 架空データで実ブラウザの詳細描画と保存・再読込を確認する。
+    const detailCase = await page.evaluate(() => {
+      const s=defaultState();
+      const add=(side,name)=>{
+        const d=mkNode(0,name+'部'),sec=mkNode(1,name+'課'),team=mkNode(2,name+'係');
+        sec.children.push(team);d.children.push(sec);s[side].push(d);return team;
+      };
+      const c=add('current','現行架空'),r=add('revised','改正後架空');
+      const p=mkTask('CI詳細移管');p.details=[mkDetail('CI受付'),mkDetail('CI保存')];c.tasks.push(p);
+      s.meta.title='【架空】詳細移管CI';
+      setState(s);renderAll();
+      performLink({type:'detail',id:p.details[0].id},'team',r.id);
+      const q=r.tasks[0];
+      return {sourceTeam:c.id,team:r.id,parent:q.id,detail:q.details[0].id};
+    });
+    const detailBefore=await snapshot();
+    const detailJson=await download('mFile','#btnSave','detail-saved.json');
+    assert.deepEqual(JSON.parse(detailJson),detailBefore);
+    await page.evaluate(()=>{setState(defaultState());renderAll();});
+    assert.equal(await page.evaluate(id=>buildIndex().has(id),detailCase.parent),false);
+    await page.locator('#fileInput').setInputFiles(path.join(out,'detail-saved.json'));
+    await page.waitForFunction(id=>buildIndex().get(id)?.task.autoDetailParent===true,detailCase.parent);
+    assert.deepEqual(await snapshot(),detailBefore);
+    await page.evaluate(({detail})=>{removeTasks([detail]);commit();},detailCase);
+    assert.equal(await page.evaluate(id=>buildIndex().has(id),detailCase.parent),false);
+    assert.equal(await page.locator('#diagram .hitrow[data-id="'+detailCase.parent+'"]').count(),0);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),detailBefore);
+    await click('#btnRedo');assert.equal(await page.evaluate(id=>buildIndex().has(id),detailCase.parent),false);
+    await click('#btnUndo');
+    await page.evaluate(({detail})=>renameValue(detail,'CI受付（改正後）'),detailCase);
+    await click('#renameSource');
+    await page.evaluate(({sourceTeam,team})=>performLink({type:'team',id:sourceTeam},'team',team),detailCase);
+    const detailResult=await page.evaluate(({parent,detail,team})=>{
+      const I=buildIndex(),q=I.get(parent).task;
+      return {parents:I.get(team).node.tasks.length,ids:q.details.map(v=>v.id),kept:q.details[0].id===detail,checks:runChecks()};
+    },detailCase);
+    assert.equal(detailResult.parents,1);
+    assert.equal(detailResult.ids.length,2);
+    assert(detailResult.kept);
+    assert.deepEqual(detailResult.checks,{leaks:[],orphans:[]});
+    for(const id of detailResult.ids)assert.equal(await page.locator('#diagram .hitrow[data-id="'+id+'"]').count(),1);
+    await snap('07-detail-transfer');
+    const detailSvg=(await download('mExport','#btnSvg','detail.svg')).toString('utf8');
+    assert(detailSvg.includes('CI受付（改正後）')&&detailSvg.includes('CI保存'));
+    const detailPng=await download('mExport','#btnPng','detail.png');
+    assert.equal(detailPng.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+    pass('詳細移管・自動生成親削除・保存再読込・Undo/Redo・係単位再利用・SVG/PNG');
+    // #70・#72: 密集した架空の係で実ポインターと編集UIを確認。
+    const ids=await page.evaluate(()=>{
+      const s=defaultState();
+      const add=(side,name)=>{
+        const d=mkNode(0,name+'部'),sec=mkNode(1,name+'課'),team=mkNode(2,name+'係');
+        sec.children.push(team);d.children.push(sec);s[side].push(d);return team;
+      };
+      const c=add('current','左架空'),r=add('revised','右架空');
+      const a=mkTask('CI移管'),b=mkTask('CI同名'),p=mkTask('CI親'),q=mkTask('CI親');
+      p.details=[mkDetail('CI詳細')];q.details=[mkDetail('CI詳細')];
+      const dst=mkTask('CI同名');dst.originId=b.id;q.details[0].originId=p.details[0].id;
+      c.tasks.push(a,b,p);r.tasks.push(dst,q,...Array.from({length:8},(_,i)=>mkTask('CI業務'+i)));
+      s.meta.title='【架空】編集操作CI';setState(s);renderAll();setZoom(.65);
+      return {a:a.id,b:b.id,dst:dst.id,p:p.id,q:q.id,d:p.details[0].id,e:q.details[0].id,team:r.id};
+    });
+    const rect=(kind,id)=>page.locator('#diagram rect[data-kind="'+kind+'"][data-id="'+id+'"]:not(.hitpad)');
+    const point=async l=>{const b=await l.boundingBox();assert(b);return {x:b.x+b.width/2,y:b.y+b.height/2};};
+    const drag=async (source,dest,check,cancel=false)=>{
+      const a=await point(source),b=typeof dest==='function'?await dest():await point(dest);
+      await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(b.x,b.y,{steps:10});
+      await check();if(cancel)await page.keyboard.press('Escape');await page.mouse.up();
+      assert(await page.locator('#dropHint').isHidden());
+    };
+    const dragBefore=await snapshot();
+    const assertDropToast=async(operation,words)=>{
+      const hint=page.locator('#dropHint');
+      assert(await hint.isVisible());
+      assert.equal(await hint.getAttribute('data-operation'),operation);
+      assert((await page.locator('#dropHintTitle').innerText()).includes(words));
+      assert((await page.locator('#dropHintHelp').innerText()).length>0);
+      const css=await hint.evaluate(el=>{
+        const title=el.querySelector('#dropHintTitle'),icon=el.querySelector('.drop-icon-'+el.dataset.operation);
+        const r=el.getBoundingClientRect(),stage=el.parentElement.getBoundingClientRect();
+        return {font:parseFloat(getComputedStyle(title).fontSize),border:parseFloat(getComputedStyle(el).borderTopWidth),
+          pointer:getComputedStyle(el).pointerEvents,shadow:getComputedStyle(el).boxShadow,
+          icon:getComputedStyle(icon).display,inside:r.left>=stage.left&&r.right<=stage.right};
+      });
+      assert(css.font>=20&&css.border>=3&&css.pointer==='none'&&css.shadow!=='none'&&css.icon!=='none'&&css.inside);
+    };
+    await drag(rect('task',ids.a),rect('task',ids.dst),async()=>{
+      await assertDropToast('row','紐づけ');
+      assert(await rect('task',ids.dst).evaluate(el=>el.classList.contains('drop-target')));
+      await snap('08-drop-row');
+    });
+    assert(await page.evaluate(({a,dst})=>state.links.some(l=>l.fromId===a&&l.toId===dst),ids));
+    await click('#btnUndo');assert.deepEqual(await snapshot(),dragBefore);
+    await drag(rect('task',ids.a),rect('task',ids.e),async()=>{
+      await assertDropToast('row','詳細');
+      await snap('09-drop-detail');
+    });
+    assert(await page.evaluate(({a,e})=>state.links.some(l=>l.fromId===a&&l.toId===e),ids));
+    await click('#btnUndo');assert.deepEqual(await snapshot(),dragBefore);
+    // 同じ行の中央ではなく、箱の内側の外周に狙いを移しても係になる。
+    const rail=async()=>{
+      const box=await rect('taskbox',ids.team).boundingBox(),row=await rect('task',ids.dst).boundingBox();
+      assert(box&&row);return {x:box.x+4,y:row.y+row.height/2};
+    };
+    await drag(rect('task',ids.a),rail,async()=>{
+      await assertDropToast('team','へ移管');
+      assert(await rect('taskbox',ids.team).evaluate(el=>el.classList.contains('drop-target')));
+      assert(!(await rect('task',ids.dst).evaluate(el=>el.classList.contains('drop-target'))));
+      await snap('12-drop-rail');
+    },true);
+    assert.deepEqual(await snapshot(),dragBefore);
+    await drag(rect('task',ids.a),rect('node',ids.team),async()=>{
+      await assertDropToast('team','へ移管');
+      assert(await rect('node',ids.team).evaluate(el=>el.classList.contains('drop-target')));
+      assert(await rect('taskbox',ids.team).evaluate(el=>el.classList.contains('drop-target')));
+      assert(!/drop-target|dropHint|drop-team/.test(await page.evaluate(()=>buildSvg('export').svg)));
+      await snap('10-drop-team');
+    });
+    assert(await page.evaluate(({a,team})=>state.links.some(l=>l.fromId===a&&buildIndex().get(l.toId)?.team.id===team),ids));
+    await click('#btnUndo');assert.deepEqual(await snapshot(),dragBefore);
+    // 何もない位置に移動した時も案内を切り替え、ドロップしてもデータを変えない。
+    const empty=async()=>{
+      const b=await page.locator('#canvasWrap').boundingBox();assert(b);
+      return {x:b.x+6,y:b.y+6};
+    };
+    await drag(rect('task',ids.a),empty,async()=>{
+      await assertDropToast('invalid','ここにはドロップできません');
+      await snap('13-drop-invalid');
+    });
+    assert.deepEqual(await snapshot(),dragBefore);
+    pass('#70 係・業務・詳細・無効領域のトースト、ドラッグ判定、確定、キャンセル、Undo、出力分離');
+    const names=()=>page.evaluate(({b,dst,d,e})=>[b,dst,d,e].map(id=>buildIndex().get(id).task.text),ids);
+    await rect('task',ids.b).dblclick();
+    await page.locator('#inlineName').fill('CI双方変更');
+    assert(await page.locator('#renameDlg').isHidden());
+    // 実IMEの代用としてcompositionイベントと変換中Enterの抑止を確認。
+    await page.locator('#inlineName').dispatchEvent('compositionstart');
+    await page.locator('#inlineName').press('Enter');
+    assert(await page.locator('#renameDlg').isHidden());
+    assert(await page.locator('#inlineName').isVisible());
+    assert.deepEqual(await snapshot(),dragBefore);
+    await page.locator('#inlineName').dispatchEvent('compositionend');
+    await page.locator('#inlineName').press('Enter');
+    await page.locator('#renameDlg[open]').waitFor();
+    assert.deepEqual(await snapshot(),dragBefore);
+    await snap('11-rename-choice');
+    await click('#renameBoth');assert.deepEqual((await names()).slice(0,2),['CI双方変更','CI双方変更']);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),dragBefore);
+    await click('#btnRedo');assert.deepEqual((await names()).slice(0,2),['CI双方変更','CI双方変更']);
+    await click('#btnUndo');
+    await rect('task',ids.e).click();
+    const field=page.locator('#panel textarea[data-field=text]');
+    await field.fill('CI変更元のみ');await field.press('Tab');
+    await page.locator('#renameDlg[open]').waitFor();await click('#renameCancel');
+    assert.deepEqual(await snapshot(),dragBefore);
+    await field.fill('CI変更元のみ');await field.press('Tab');await click('#renameSource');
+    assert.deepEqual((await names()).slice(2),['CI詳細','CI変更元のみ']);
+    const renamed=await snapshot();
+    const saved=await download('mFile','#btnSave','interaction-saved.json');
+    assert.deepEqual(JSON.parse(saved),renamed);
+    await page.locator('#fileInput').setInputFiles(path.join(out,'interaction-saved.json'));
+    await page.waitForFunction(({e})=>buildIndex().get(e)?.task.text==='CI変更元のみ',ids);
+    assert.deepEqual(await snapshot(),renamed);
+    // 異名は確認せず変更元のみ。一覧編集のEnterは双方変更と次行追加を単一履歴にする。
+    await rect('task',ids.e).dblclick();
+    await page.locator('#inlineName').fill('CI異名の再変更');await page.locator('#inlineName').press('Enter');
+    assert(await page.locator('#renameDlg').isHidden());
+    assert.deepEqual((await names()).slice(2),['CI詳細','CI異名の再変更']);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),renamed);
+    await rect('node',ids.team).click();
+    const listInput=page.locator('[data-task-input="'+ids.dst+'"]');
+    await listInput.fill('CI一覧で双方');await listInput.press('Enter');
+    await page.locator('#renameDlg[open]').waitFor();await click('#renameBoth');
+    assert.deepEqual((await names()).slice(0,2),['CI一覧で双方','CI一覧で双方']);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),renamed);
+    pass('#72 直接編集・パネル・一覧Enter・双方／変更元のみ／キャンセル・異名・模擬IME・Undo/Redo・JSON');
+    // #76・#77: 実ブラウザで3択と残存コピーの原子的な確定、識別情報を確認。
+    const choiceCase=await page.evaluate(()=>{
+      const s=defaultState();
+      const add=(side,name)=>{const d=mkNode(0,name+'部'),c=mkNode(1,name+'課'),t=mkNode(2,name+'係');c.children.push(t);d.children.push(c);s[side].push(d);return t;};
+      const a=add('current','移管元'),b=add('revised','移管先'),old=add('revised','残存');
+      a.tasks=[mkTask('業務A'),mkTask('業務B')];a.tasks[1].details=[mkDetail('受付'),mkDetail('保管')];
+      old.tasks=a.tasks.map(k=>cloneTask(k,true));
+      setState(s);renderAll();addNote(old.tasks[0].id);addNote(old.tasks[1].details[0].id);
+      return {ids:a.tasks.map(k=>k.id),to:b.id,oldTeam:old.id,old:old.tasks.flatMap(k=>[k.id,...detailsOf(k).map(d=>d.id)])};
+    });
+    const choiceBefore=await snapshot(),historyBefore=await page.evaluate(()=>JSON.stringify([undoStack,redoStack,lastSnap,localStorage.getItem(STORE_KEY)]));
+    const startChoice=()=>page.evaluate(c=>performMulti(c.ids,'team',c.to),choiceCase);
+    await startChoice();await page.locator('#actionDlg[open]').waitFor();
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.choice),'cancel');
+    await snap('14-transfer-choice');await startChoice();await page.keyboard.press('Control+z');
+    const undoRect=await page.locator('#btnUndo').boundingBox();await page.mouse.click(undoRect.x+undoRect.width/2,undoRect.y+undoRect.height/2);
+    assert(await page.locator('#actionDlg[open]').isVisible());
+    assert.deepEqual(await snapshot(),choiceBefore);
+    await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
+    assert.equal(await page.evaluate(()=>JSON.stringify([undoStack,redoStack,lastSnap,localStorage.getItem(STORE_KEY)])),historyBefore);
+    await startChoice();await click('#actionChoices [data-choice="rows"]');
+    await page.locator('#actionDlg[open]').waitFor();
+    assert.deepEqual(await snapshot(),choiceBefore);await snap('15-leftover-choice');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.choice),'keep');
+    await click('#actionClose');
+    assert(await page.evaluate(c=>c.old.every(id=>buildIndex().has(id))&&state.links.length===3&&state.notes.length===2,choiceCase));
+    await click('#btnUndo');assert.deepEqual(await snapshot(),choiceBefore);
+    await startChoice();await click('#actionChoices [data-choice="team"]');
+    await page.locator('#actionDlg[open]').waitFor();assert.deepEqual(await snapshot(),choiceBefore);
+    await click('#actionChoices [data-choice="delete"]');
+    assert(await page.evaluate(c=>c.old.every(id=>!buildIndex().has(id))&&state.links.length===1&&state.links[0].fromType==='team'&&!state.notes.length,choiceCase));
+    const moved=await snapshot();await click('#btnUndo');assert.deepEqual(await snapshot(),choiceBefore);await click('#btnRedo');assert.deepEqual(await snapshot(),moved);
+    await click('#btnUndo');await page.evaluate(()=>copyToRevised());await page.locator('#actionDlg[open]').waitFor();
+    await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
+    const apply=()=>click('#actionChoices [data-choice="apply"]');
+    await page.evaluate(()=>copyToRevised());await apply();
+    assert.notDeepEqual(await snapshot(),choiceBefore);await click('#btnUndo');assert.deepEqual(await snapshot(),choiceBefore);
+    await page.evaluate(c=>bulkDelete(c.ids),choiceCase);await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
+    await page.evaluate(c=>bulkDelete(c.ids),choiceCase);await apply();
+    assert(await page.evaluate(c=>c.ids.every(id=>!buildIndex().has(id)),choiceCase));await click('#btnUndo');assert.deepEqual(await snapshot(),choiceBefore);
+    await page.evaluate(c=>deleteNode(buildIndex().get(c.oldTeam)),choiceCase);await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
+    await page.evaluate(c=>deleteNode(buildIndex().get(c.oldTeam)),choiceCase);await apply();
+    assert(await page.evaluate(c=>!buildIndex().has(c.oldTeam)&&!state.notes.length,choiceCase));await click('#btnUndo');assert.deepEqual(await snapshot(),choiceBefore);
+    for(const side of ['current','revised']){
+      await page.evaluate(side=>openImport(false,side),side);
+      await page.locator('#impText').fill('部,課,係,業務,詳細,状態\nCI取込部,CI課,CI係,CI業務,,通常');
+      await click('#impRun');await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
+      assert(await page.locator('#importDlg').isVisible());await click('#impRun');await apply();
+      assert((await snapshot())[side][0].name==='CI取込部');await click('#btnUndo');assert.deepEqual(await snapshot(),choiceBefore);
+    }
+    await page.evaluate(()=>optimizeOrder());await page.locator('#actionDlg[open]').waitFor();
+    assert((await page.locator('#actionTitle').innerText()).includes('自動整列'));await click('#actionClose');assert.deepEqual(await snapshot(),choiceBefore);
+    pass('#76 削除・改正後コピー・左右取り込み上書きの確定／取消・自動整列通知・背後操作と連続実行の抑止');
+    await menu('mFile','#btnNew');assert.equal(await page.locator('#projectVersion').innerText(),'Version 0.9.8');await click('#projectBlank');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
+    assert(await page.locator('#newProjectDlg').isVisible());await click('#projectCancel');assert.deepEqual(await snapshot(),choiceBefore);
+    await menu('mFile','#btnTutorial');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
+    await menu('mFile','#btnClearStore');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
+    assert.deepEqual(await snapshot(),choiceBefore);
+    await page.locator('#fileInput').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('not JSON')});
+    await page.locator('#actionDlg[open]').waitFor();await snap('16-json-warning');await click('#actionChoices [data-choice="close"]');
+    assert.deepEqual(await snapshot(),choiceBefore);
+    assert.equal(await page.locator('#toolbarVersion').innerText(),'v0.9.8');
+    await click('[data-menu="mFile"]');assert.equal(await page.locator('#fileVersion').innerText(),'アプリのバージョン：0.9.8');await snap('17-file-version');await page.keyboard.press('Escape');
+    await page.evaluate(()=>{ui.selected=null;ui.multi=[];setPanelOpen(true);renderPanel();});
+    const about=page.locator('.app-about');await about.locator('..').evaluate(el=>{const d=el.closest('details');if(d)d.open=true;});
+    assert(await about.locator('img').evaluate(el=>el.complete&&el.naturalWidth===96));
+    assert((await about.innerText()).includes('Version 0.9.8'));await about.scrollIntoViewIfNeeded();await snap('18-about');
+    assert(!/app-about|app-version|R\.Matsu|data:image\/webp/.test(await page.evaluate(()=>buildSvg('export').svg)));
+    assert(!/app-about|app-version|R\.Matsu|data:image\/webp/.test(JSON.stringify(await snapshot())));
+    pass('#76 係移管3択・残存コピー・付箋・取消・単一Undo/Redo・上書き取消・JSON警告／#77 オフライン作者画像・版番号・出力分離');
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.evaluate(()=>setUiSize('large',false));
+    await assertDiagram();
+    assert(await page.locator('#toolbarVersion').isHidden());
+    await click('[data-menu="mFile"]');assert.equal(await page.locator('#fileVersion').innerText(),'アプリのバージョン：0.9.8');await page.keyboard.press('Escape');
+    await startChoice();await page.locator('#actionDlg[open]').waitFor();
+    const fits=await page.locator('#actionDlg').evaluate(el=>{const r=el.getBoundingClientRect(),f=el.querySelector('#actionChoices').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&f.bottom<=r.bottom&&parseFloat(getComputedStyle(el.querySelector('#actionSummary')).fontSize)>=16;});
+    assert(fits);await snap('19-narrow-large-dialog');await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
+    await menu('mFile','#btnClearStore');await apply();
+    assert(await page.evaluate(()=>!ui.autosave&&localStorage.getItem(STORE_KEY)===null));
+    assert.deepEqual(await snapshot(),choiceBefore);
+    await page.evaluate(()=>{ui.autosave=true;localStorage.setItem(AUTOSAVE_KEY,'1');persist();renderToolbar();});
+    await menu('mFile','#btnTutorial');await apply();assert(await page.locator('#tutorial').isVisible());
+    await click('#tutorialEnd');await menu('mFile','#btnNew');await click('#projectBlank');await apply();
+    assert(!(await snapshot()).current.length&&!(await snapshot()).revised.length);
+    await page.evaluate(s=>{setState(s);renderAll();persist();},choiceBefore);
+    await page.evaluate(()=>setUiSize('medium',false));await assertDiagram();
+    pass('#76 保存データ消去・チュートリアル再実行・白紙新規作成の確定、狭幅×文字大、#77 狭幅の版番号');
+
+    // #81 実際の取り込みダイアログから同名組織を取り込み、予測・確定・履歴・保存を確認。
+    await page.setViewportSize({width:1440,height:900});
+    await page.evaluate(()=>{setState(defaultState());renderAll();});
+    const csv81='部,課,係,業務,詳細,状態\n架空A部,総務課,庶務係,文書管理,,\n架空B部,総務課,庶務係,施設管理,,';
+    const import81=async(side,csv)=>{
+      await page.evaluate(side=>openImport(false,side),side);
+      await page.locator('input[name=impMode][value=replace]').check();
+      await page.locator('#impText').fill(csv);
+    };
+    await import81('current',csv81);await click('#impRun');
+    if(await page.locator('#actionDlg[open]').isVisible())await apply();
+    const base81=await snapshot();
+    await import81('revised',csv81.split('\n').map((v,i,a)=>i===0?v:a[a.length-i]).join('\n'));
+    assert.equal(await page.locator('#impTree .imp-status').filter({hasText:'組織：対応済み'}).count(),6);
+    // 予測ツリーがスクロール領域内に隠れない状態で画面を撮影する。
+    const preview81=page.locator('#impTree');
+    await preview81.scrollIntoViewIfNeeded();
+    await preview81.locator('.imp-status').filter({hasText:'組織：対応済み'}).last().scrollIntoViewIfNeeded();
+    await snap('20-org-match-preview');
+    await preview81.screenshot({path:path.join(out,'22-org-match-tree.png'),animations:'disabled'});
+    await click('#impRun');if(await page.locator('#actionDlg[open]').isVisible())await apply();
+    const done81=await snapshot();
+    assert(await page.evaluate(()=>{const I=buildIndex();return [...I.values()].filter(x=>x.kind==='node'&&x.side==='revised').every(x=>I.has(x.node.originId)&&pathOf(x)===pathOf(I.get(x.node.originId)));}));
+    await click('#btnUndo');assert.deepEqual(await snapshot(),base81);
+    await click('#btnRedo');assert.deepEqual(await snapshot(),done81);
+    const save81=await download('mFile','#btnSave','org-match.json');assert.deepEqual(JSON.parse(save81),done81);
+    await page.locator('#fileInput').setInputFiles(path.join(out,'org-match.json'));
+    await page.waitForFunction(()=>state.revised.length===2);
+    assert.deepEqual(await snapshot(),done81);
+    await page.evaluate(()=>{state.meta.settings.alignLevel=2;renderAll();});
+    await assertDiagram();await snap('21-org-match-confirmed');
+    pass('#81 同名課・係の取り込み予測・確定・Undo/Redo・保存再開・行揃え');
+
+    // #80 係名・業務箱・課名の実ポインター操作と単一履歴を確認する。
+    const bulk80=await page.evaluate(()=>{
+      const s=defaultState(),a=mkNode(0,'架空左部'),b=mkNode(0,'架空右部'),c=mkNode(1,'移管課'),d=mkNode(1,'受入課');
+      const x=mkNode(2,'甲係'),y=mkNode(2,'乙係'),z=mkNode(2,'甲係'),w=mkNode(2,'独立係');
+      const p=mkTask('文書管理');p.details=[mkDetail('受付'),mkDetail('保存')];x.tasks=[p];y.tasks=[mkTask('集計')];z.originId=x.id;z.tasks=[cloneTask(p,true)];w.tasks=[mkTask('独自業務','new')];
+      c.children=[x,y];d.children=[z,w];a.children=[c];b.children=[d];s.current=[a];s.revised=[b];s.meta.settings.alignLevel=1;
+      setState(s);renderAll();setZoom(.65);return {c:c.id,d:d.id,x:x.id,z:z.id};
+    });
+    await page.evaluate(()=>$('#toast').classList.remove('show'));
+    const before80=await snapshot();
+    const stable80=()=>page.evaluate(()=>JSON.stringify([undoStack,redoStack,lastSnap,localStorage.getItem(STORE_KEY)]));
+    const history80=await stable80();
+    const check80=async()=>{assert.deepEqual(await snapshot(),before80);assert.equal(await stable80(),history80);};
+    await drag(rect('node',bulk80.x),rect('node',bulk80.z),async()=>{await assertDropToast('team','係全体');await check80();});
+    await page.locator('#actionDlg[open]').waitFor();await check80();await snap('23-bulk-team-choice');
+    await page.keyboard.press('Escape');await check80();
+    // 業務行に当たらない箱の左端を使う。
+    const rail80=async id=>{const box=await rect('taskbox',id).boundingBox();assert(box);return {x:box.x+2,y:box.y+box.height/2};};
+    const a80=await rail80(bulk80.x),b80=await rail80(bulk80.z);
+    assert.equal(await page.evaluate(p=>document.elementFromPoint(p.x,p.y)?.closest('[data-kind]')?.dataset.kind,a80),'taskbox','現行の業務箱外周は係全体の当たり領域');
+
+    await page.mouse.move(a80.x,a80.y);await page.mouse.down();await page.mouse.move(b80.x,b80.y,{steps:10});
+    await assertDropToast('team','係全体');await check80();await snap('27-bulk-taskbox-drag');await page.mouse.up();
+    await page.locator('#actionDlg[open]').waitFor();await click('#actionChoices [data-choice="team"]');
+    assert.equal((await snapshot()).links.length,1);await click('#btnUndo');assert.deepEqual(await snapshot(),before80);
+    await drag(rect('node',bulk80.c),rect('node',bulk80.d),async()=>{await assertDropToast('team','課全体');await snap('24-bulk-section-drag');},true);
+    assert.deepEqual(await snapshot(),before80);
+    await drag(rect('node',bulk80.c),rect('node',bulk80.d),async()=>{await assertDropToast('team','課全体');});
+    await page.locator('#actionDlg[open]').waitFor();assert.deepEqual(await snapshot(),before80);
+    assert((await page.locator('#actionItems').innerText()).includes('再利用')&&(await page.locator('#actionItems').innerText()).includes('新設'));
+    await snap('25-bulk-section-choice');await apply();
+    const done80=await snapshot();assert.equal(done80.links.length,2);assert.equal(done80.revised[0].children[0].children.length,3);
+    assert.equal(done80.revised[0].children[0].children[0].tasks[0].details.length,2);
+    assert.equal(done80.revised[0].children[0].children[1].tasks[0].text,'独自業務');
+    await assertDiagram();await snap('26-bulk-section-confirmed');
+    await click('#btnUndo');assert.deepEqual(await snapshot(),before80);await click('#btnRedo');assert.deepEqual(await snapshot(),done80);
+    const save80=await download('mFile','#btnSave','bulk-transfer.json');assert.deepEqual(JSON.parse(save80),done80);
+    await page.locator('#fileInput').setInputFiles(path.join(out,'bulk-transfer.json'));await page.waitForFunction(()=>state.links.length===2);
+    assert.deepEqual(await snapshot(),done80);
+    // 別の課に残存コピーを置き、詳細非表示・別倍率でも課全体の移管と整理を確認する。
+    const residual80=await page.evaluate(s=>{
+      const dest=s.revised[0].children[0],source=s.current[0].children[0],other=mkNode(1,'元の課'),team=mkNode(2,'元の係');
+      team.tasks=[cloneTask(source.children[1].tasks[0],true)];other.children=[team];s.revised[0].children.push(other);
+      s.meta.settings.showDetails=false;setState(s);renderAll();setZoom(.60);$('#toast').classList.remove('show');
+      return {from:source.id,to:dest.id,other:team.id};
+    },before80);
+    const saved80=await snapshot(),hist80=await stable80();
+    await drag(rect('node',residual80.from),rect('node',residual80.to),async()=>{await assertDropToast('team','課全体');});
+    await page.locator('#actionDlg[open]').waitFor();await apply();
+    await page.locator('#actionTitle').filter({hasText:'コピーが残っています'}).waitFor();
+    assert.deepEqual(await snapshot(),saved80);assert.equal(await stable80(),hist80);
+    await snap('28-bulk-leftover-choice');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(id=>buildIndex().get(id).node.tasks.length,residual80.other),1);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),saved80);
+    await drag(rect('node',residual80.from),rect('node',residual80.to),async()=>{await assertDropToast('team','課全体');});
+    await page.locator('#actionDlg[open]').waitFor();await apply();
+    await page.locator('#actionTitle').filter({hasText:'コピーが残っています'}).waitFor();
+    await click('#actionChoices [data-choice="delete"]');
+    assert.equal(await page.evaluate(id=>buildIndex().get(id).node.tasks.length,residual80.other),0);
+    assert.equal(await page.evaluate(()=>undoStack.length),1);await click('#btnUndo');assert.deepEqual(await snapshot(),saved80);
+    pass('#80 課移管の残存コピー一括確認・Esc保持・削除・Undo、詳細非表示と別倍率');
+    pass('#80 係名・業務箱・課名の実ドラッグ・選択中止・一括確定・Undo/Redo・保存再開');
+
+    // #80 管理者承認のガイド簡略化。幅・文字サイズ・開閉・状態不変を確認。
+    const beforeGuide=await snapshot();
+    const exportGuide=await page.evaluate(()=>buildSvg('export').svg);
+    await page.evaluate(()=>{ui.selected=null;ui.multi=[];setPanelOpen(true);setUiSize('medium',false);setPanelWidth(340,false);renderPanel();});
+    const groupsGuide=page.locator('.guide-group');
+    assert.equal(await groupsGuide.count(),8);
+    await groupsGuide.evaluateAll(els=>els.forEach(e=>{e.open=e.dataset.guideKey==='flow';}));
+    await page.locator('[data-guide-key="flow"] summary').scrollIntoViewIfNeeded();
+    await snap('31-guide-flow');
+    await groupsGuide.evaluateAll(els=>els.forEach(e=>{e.open=e.dataset.guideKey==='transfer';}));
+    const guideTransfer=page.locator('[data-guide-key="transfer"]');
+    await guideTransfer.locator('summary').first().scrollIntoViewIfNeeded();
+    assert.equal(await guideTransfer.locator('.guide-move').count(),3);
+    assert(await guideTransfer.locator('.guide-move').last().isVisible());
+    await guideTransfer.locator('.guide-move').last().scrollIntoViewIfNeeded();
+    await snap('29-guide-transfer');
+    await page.setViewportSize({width:1024,height:768});
+    await page.evaluate(()=>{setPanelWidth(280,false);setUiSize('large',false);});
+    await guideTransfer.locator('.guide-move').first().scrollIntoViewIfNeeded();
+    assert(await page.evaluate(()=>[...document.querySelectorAll('.guide-move,.guide-move-text,.guide-move-visual')].every(el=>el.scrollWidth<=el.clientWidth+1)));
+    await snap('30-guide-narrow');
+    assert.deepEqual(await snapshot(),beforeGuide);
+    assert.equal(await page.evaluate(()=>buildSvg('export').svg),exportGuide);
+    await page.evaluate(()=>{setUiSize('medium',false);setPanelWidth(340,false);});
+    pass('#80 簡潔な8分類ガイド・3種の図解・狭幅×文字大・保存と出力不変');
+    await snap('06-narrow');
+    pass('狭幅・ページ全体の横溢れなし');
+    report.csp = await page.evaluate(() => window.__ciCsp || []);
+    // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
+    const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
+    try{
+      const html=await fs.readFile(path.join(root,'org-transition-maker.html'),'utf8');
+      const changed=html.replace("const APP_VERSION = '0.9.8'","const APP_VERSION = '9.9.9'");assert.notEqual(changed,html);
+      const testFile=path.join(temp,'version-test.html');await fs.writeFile(testFile,changed);
+      await page.setViewportSize({width:1440,height:900});await page.goto(pathToFileURL(testFile).href);
+      await page.evaluate(()=>{setUiSize('medium',false);if(!$('#newProjectDlg').open)openProjectDialog(false);});
+      assert.equal(await page.locator('#projectVersion').innerText(),'Version 9.9.9');await click('#projectCancel');
+      assert.equal(await page.locator('#toolbarVersion').innerText(),'v9.9.9');await click('[data-menu="mFile"]');assert.equal(await page.locator('#fileVersion').innerText(),'アプリのバージョン：9.9.9');await page.keyboard.press('Escape');
+      await page.evaluate(()=>{ui.selected=null;ui.multi=[];setPanelOpen(true);renderPanel();});
+      const info=page.locator('.app-about');await info.locator('..').evaluate(el=>{el.closest('details').open=true;});assert((await info.innerText()).includes('Version 9.9.9'));
+      assert(!JSON.stringify(await snapshot()).includes('9.9.9'));assert(!(await page.evaluate(()=>buildSvg('export').svg)).includes('9.9.9'));
+      assert(!(await page.evaluate(()=>JSON.stringify(transitionRows()))).includes('9.9.9'));
+      pass('#77 APP_VERSIONだけ変更した一時HTMLで4表示更新・JSON/SVG/CSV非混入');
+    }finally{await fs.rm(temp,{recursive:true,force:true});}
+    report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
+    assert.deepEqual(report.errors, [], 'ブラウザエラー');
+    assert.deepEqual(report.network, [], '外部通信の試行');
+    assert.deepEqual(report.csp, [], 'CSP違反');
+    pass('外部通信・CSP違反・例外なし');
+  } catch (err) {
+    report.failure = String(err.stack || err);
+    if (page) await page.screenshot({ path: path.join(out, 'failure.png') }).catch(() => {});
+    throw err;
+  } finally {
+    if (page) report.csp = await page.evaluate(() => window.__ciCsp || []).catch(() => ['CSP記録取得失敗']);
+    await browser.close();
+    await fs.writeFile(path.join(out, 'browser-result.json'), JSON.stringify(report, null, 2));
+    console.log(JSON.stringify(report));
+  }
+}
+main().catch(err => { console.error(err); process.exitCode = 1; });
