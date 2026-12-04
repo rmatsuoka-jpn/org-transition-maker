@@ -392,7 +392,12 @@ async function main() {
     const base81=await snapshot();
     await import81('revised',csv81.split('\n').map((v,i,a)=>i===0?v:a[a.length-i]).join('\n'));
     assert.equal(await page.locator('#impTree .imp-status').filter({hasText:'組織：対応済み'}).count(),6);
+    // 予測ツリーがスクロール領域内に隠れない状態で画面を撮影する。
+    const preview81=page.locator('#impTree');
+    await preview81.scrollIntoViewIfNeeded();
+    await preview81.locator('.imp-status').filter({hasText:'組織：対応済み'}).last().scrollIntoViewIfNeeded();
     await snap('20-org-match-preview');
+    await preview81.screenshot({path:path.join(out,'22-org-match-tree.png'),animations:'disabled'});
     await click('#impRun');if(await page.locator('#actionDlg[open]').isVisible())await apply();
     const done81=await snapshot();
     assert(await page.evaluate(()=>{const I=buildIndex();return [...I.values()].filter(x=>x.kind==='node'&&x.side==='revised').every(x=>I.has(x.node.originId)&&pathOf(x)===pathOf(I.get(x.node.originId)));}));
