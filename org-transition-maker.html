@@ -4463,7 +4463,7 @@ function importTree(plan){
     const status=detailsOf(k).length?([...new Set(detailsOf(k).map(forecast).filter(Boolean))].join('・')):forecast(k);
     return {id:k.id,name:k.text,kind:'task',status,children:details};
   };
-  const org=(n,lv)=>({id:n.id,name:n.skip?'（'+lvName(lv)+'なし）':n.name,kind:'org',level:lv,skip:n.skip,status:side==='revised'&&!n.skip?(plan.match.orgPending?.includes(n.id)?'組織：未対応':n.status==='new'?'組織：新設':n.originId?'組織：対応済み':''):undefined,children:lv<2?n.children.filter(v=>touched.has(v.id)).map(v=>org(v,lv+1)):n.tasks.filter(v=>touched.has(v.id)).map(row)});
+  const org=(n,lv)=>({id:n.id,name:n.skip?'（'+lvName(lv)+'なし）':n.name,kind:'org',level:lv,skip:n.skip,status:side==='revised'&&!n.skip?(plan.match?.orgPending?.includes(n.id)?'組織：未対応':n.status==='new'?'組織：新設':n.originId?'組織：対応済み':''):undefined,children:lv<2?n.children.filter(v=>touched.has(v.id)).map(v=>org(v,lv+1)):n.tasks.filter(v=>touched.has(v.id)).map(row)});
   return next[side].filter(v=>touched.has(v.id)).map(v=>org(v,0));
 }
 function renderImportTree(tree){
