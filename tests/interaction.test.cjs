@@ -370,12 +370,25 @@ function scenarios(){
   // #5: 名前のみの変更と単一履歴。UI操作・IMEは実ブラウザで確認。
   setState(normalize(fixtures.detail));ui.mode='edit';
   const nameBefore=JSON.stringify(state),linkBefore=JSON.stringify(state.links);
-  assert(renameValue('detail_store','改名した詳細')&&undoStack.length===1,'#5 詳細名を1回の履歴で確定');
+  assert(applyRename('detail_store','改名した詳細')&&undoStack.length===1,'#5 詳細名を1回の履歴で確定');
   assert(buildIndex().get('detail_store').task.text==='改名した詳細'&&JSON.stringify(state.links)===linkBefore,'#5 名称以外のリンクを維持');
   assert(!renameValue('detail_store','改名した詳細')&&undoStack.length===1,'#5 同じ名前は履歴を増やさない');
   undo();assert(JSON.stringify(state)===nameBefore,'#5 Undo1回で完全復元');
   redo();assert(buildIndex().get('detail_store').task.text==='改名した詳細'&&JSON.stringify(state.links)===linkBefore,'#5 Redoで復元');
   assert(renameValue('team_a','改名した係')&&buildIndex().get('team_a').node.name==='改名した係','#5 組織の名称も編集');
+  // #72: 一意の明示対応のみ。名前だけ、異名、分割・統合は同期しない。
+  setState(normalize(fixtures.detail));
+  assert(renamePartner('detail_store')?.task.id==='detail_rstore'&&renamePartner('detail_rstore')?.task.id==='detail_store','#72 明示詳細の双方向対応');
+  const pairBefore=JSON.stringify(state);
+  assert(applyRename('detail_store','両方変更','detail_rstore')&&undoStack.length===1&&buildIndex().get('detail_rstore').task.text==='両方変更','#72 双方変更は単一履歴');
+  undo();assert(JSON.stringify(state)===pairBefore,'#72 双方Undo');redo();assert(buildIndex().get('detail_store').task.text==='両方変更','#72 双方Redo');
+  undo();applyRename('detail_store','異名');
+  assert(!renamePartner('detail_store')&&!renamePartner('detail_rstore'),'#72 異名は非同期');
+  setState(normalize(fixtures.detail));
+  assert(!renamePartner('detail_contact')&&!renamePartner('detail_rmerged'),'#72 分割・統合は非同期');
+  state.links=state.links.filter(l=>l.fromId!=='detail_store');
+  for(const x of buildIndex().values())if(isRow(x)&&x.task.originId==='detail_store')delete x.task.originId;
+  assert(!renamePartner('detail_store'),'#72 同名だけでは非同期');
   // #7: 検索の正規化・対象範囲と表示時だけの投影。
   setState(normalize(fixtures.detail));
   const I7=buildIndex();
