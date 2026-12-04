@@ -111,9 +111,9 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 
 ## 正式リリース前の残作業（2026-12-04 更新）
 
-最新の進捗・順序は [Issue #19](https://github.com/rmatsuoka-jpn/org-transition-maker/issues/19) を正とする。#81・#80はPR #82・#83で完了し、検証専用PR #84もマージ済み。現在はAPP_VERSION 0.9.8、SCHEMA_VERSION 6。
+最新の進捗・順序は [Issue #19](https://github.com/rmatsuoka-jpn/org-transition-maker/issues/19) を正とする。#81・#80はPR #82・#83で完了し、検証専用PR #84もマージ済み。リリース候補はAPP_VERSION 1.0.0、SCHEMA_VERSION 6。
 
-1. #64 総合確認：Actions・Windows Chrome/Edgeの代表フロー、Office、標準印刷プレビューは合格。物理印刷は試行不合格（原因未特定）、実IME・実マウス・実切断・LGWANは管理者確認に残る。未確認を合格扱いしない。
+1. #64 総合確認：Actions・Windows Chrome/Edgeの代表フロー、Office、標準印刷プレビューは合格。管理者からLGWANでの動作確認済みとの報告あり（詳細条件は未記録）。物理印刷は試行不合格（原因未特定）、実IME・実マウス・物理的な実切断の個別結果は未確認。未確認を合格扱いしない。
 2. #78 実画面付き操作マニュアル（PDF・Word原本）：#64と並行してPR #86で制作。正式版と表示・文言を一致させる。素材取得のための一時的なCI変更はマージ前に除去し、既存検証を維持する。
 3. #85 README・配布手順・開発文書の整合。v1.0.0の版番号2箇所・CHANGELOG・配布物は最終候補で照合し、管理者の承認後に公開する。
 
