@@ -183,15 +183,30 @@ async function main() {
       assert(await page.locator('#dropHint').isHidden());
     };
     const dragBefore=await snapshot();
+    const assertDropToast=async(operation,words)=>{
+      const hint=page.locator('#dropHint');
+      assert(await hint.isVisible());
+      assert.equal(await hint.getAttribute('data-operation'),operation);
+      assert((await page.locator('#dropHintTitle').innerText()).includes(words));
+      assert((await page.locator('#dropHintHelp').innerText()).length>0);
+      const css=await hint.evaluate(el=>{
+        const title=el.querySelector('#dropHintTitle'),icon=el.querySelector('.drop-icon-'+el.dataset.operation);
+        const r=el.getBoundingClientRect(),stage=el.parentElement.getBoundingClientRect();
+        return {font:parseFloat(getComputedStyle(title).fontSize),border:parseFloat(getComputedStyle(el).borderTopWidth),
+          pointer:getComputedStyle(el).pointerEvents,shadow:getComputedStyle(el).boxShadow,
+          icon:getComputedStyle(icon).display,inside:r.left>=stage.left&&r.right<=stage.right};
+      });
+      assert(css.font>=20&&css.border>=3&&css.pointer==='none'&&css.shadow!=='none'&&css.icon!=='none'&&css.inside);
+    };
     await drag(rect('task',ids.a),rect('task',ids.dst),async()=>{
-      assert((await page.locator('#dropHint').innerText()).includes('紐づけ'));
+      await assertDropToast('row','紐づけ');
       assert(await rect('task',ids.dst).evaluate(el=>el.classList.contains('drop-target')));
       await snap('08-drop-row');
     });
     assert(await page.evaluate(({a,dst})=>state.links.some(l=>l.fromId===a&&l.toId===dst),ids));
     await click('#btnUndo');assert.deepEqual(await snapshot(),dragBefore);
     await drag(rect('task',ids.a),rect('task',ids.e),async()=>{
-      assert((await page.locator('#dropHint').innerText()).includes('詳細'));
+      await assertDropToast('row','詳細');
       await snap('09-drop-detail');
     });
     assert(await page.evaluate(({a,e})=>state.links.some(l=>l.fromId===a&&l.toId===e),ids));
@@ -202,14 +217,14 @@ async function main() {
       assert(box&&row);return {x:box.x+4,y:row.y+row.height/2};
     };
     await drag(rect('task',ids.a),rail,async()=>{
-      assert((await page.locator('#dropHint').innerText()).includes('へ移管'));
+      await assertDropToast('team','へ移管');
       assert(await rect('taskbox',ids.team).evaluate(el=>el.classList.contains('drop-target')));
       assert(!(await rect('task',ids.dst).evaluate(el=>el.classList.contains('drop-target'))));
       await snap('12-drop-rail');
     },true);
     assert.deepEqual(await snapshot(),dragBefore);
     await drag(rect('task',ids.a),rect('node',ids.team),async()=>{
-      assert((await page.locator('#dropHint').innerText()).includes('へ移管'));
+      await assertDropToast('team','へ移管');
       assert(await rect('node',ids.team).evaluate(el=>el.classList.contains('drop-target')));
       assert(await rect('taskbox',ids.team).evaluate(el=>el.classList.contains('drop-target')));
       assert(!/drop-target|dropHint|drop-team/.test(await page.evaluate(()=>buildSvg('export').svg)));
@@ -217,7 +232,17 @@ async function main() {
     });
     assert(await page.evaluate(({a,team})=>state.links.some(l=>l.fromId===a&&buildIndex().get(l.toId)?.team.id===team),ids));
     await click('#btnUndo');assert.deepEqual(await snapshot(),dragBefore);
-    pass('#70 係・業務・詳細のドラッグ判定、強調、確定、キャンセル、Undo、出力分離');
+    // 何もない位置に移動した時も案内を切り替え、ドロップしてもデータを変えない。
+    const empty=async()=>{
+      const b=await page.locator('#canvasWrap').boundingBox();assert(b);
+      return {x:b.x+6,y:b.y+6};
+    };
+    await drag(rect('task',ids.a),empty,async()=>{
+      await assertDropToast('invalid','ここにはドロップできません');
+      await snap('13-drop-invalid');
+    });
+    assert.deepEqual(await snapshot(),dragBefore);
+    pass('#70 係・業務・詳細・無効領域のトースト、ドラッグ判定、確定、キャンセル、Undo、出力分離');
     const names=()=>page.evaluate(({b,dst,d,e})=>[b,dst,d,e].map(id=>buildIndex().get(id).task.text),ids);
     await rect('task',ids.b).dblclick();
     await page.locator('#inlineName').fill('CI双方変更');
