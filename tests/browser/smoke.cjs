@@ -29,8 +29,7 @@ async function main() {
     page.on('console', msg => { if (msg.type() === 'error') report.errors.push(msg.text()); });
     page.on('dialog', async d => {
       report.dialogs.push({ type: d.type(), message: d.message() });
-      if (d.type() === 'confirm' && /コピーが残っています/.test(d.message())) await d.accept();
-      else { report.errors.push('予期しないダイアログ: ' + d.message()); await d.dismiss(); }
+      report.errors.push('予期しないネイティブダイアログ: ' + d.message()); await d.dismiss();
     });
     page.setDefaultTimeout(15000);
     const click = s => page.locator(s).click();
@@ -82,6 +81,7 @@ async function main() {
     await click('#diagram .hitrow[data-id="' + source.id + '"]');
     await click('#diagram .hitrow[data-id="' + target.id + '"]');
     if (await page.locator('#btnLinkGo').isVisible()) await click('#btnLinkGo');
+    if(await page.locator('#actionDlg[open]').isVisible())await click('#actionChoices [data-choice="delete"]');
     await page.waitForFunction(({ from, to }) => state.links.some(l => l.fromId === from && l.toId === to), { from: source.id, to: target.id });
     const after = await snapshot();
     assert(after.links.length > before.links.length);
@@ -288,6 +288,55 @@ async function main() {
     assert.deepEqual((await names()).slice(0,2),['CI一覧で双方','CI一覧で双方']);
     await click('#btnUndo');assert.deepEqual(await snapshot(),renamed);
     pass('#72 直接編集・パネル・一覧Enter・双方／変更元のみ／キャンセル・異名・模擬IME・Undo/Redo・JSON');
+    // #76・#77: 実ブラウザで3択と残存コピーの原子的な確定、識別情報を確認。
+    const choiceCase=await page.evaluate(()=>{
+      const s=defaultState();
+      const add=(side,name)=>{const d=mkNode(0,name+'部'),c=mkNode(1,name+'課'),t=mkNode(2,name+'係');c.children.push(t);d.children.push(c);s[side].push(d);return t;};
+      const a=add('current','移管元'),b=add('revised','移管先'),old=add('revised','残存');
+      a.tasks=[mkTask('業務A'),mkTask('業務B')];
+      old.tasks=a.tasks.map(k=>cloneTask(k,true));
+      setState(s);renderAll();addNote(old.tasks[0].id);
+      return {ids:a.tasks.map(k=>k.id),to:b.id,old:old.tasks.map(k=>k.id)};
+    });
+    const choiceBefore=await snapshot(),historyBefore=await page.evaluate(()=>JSON.stringify([undoStack,redoStack,lastSnap,localStorage.getItem(STORE_KEY)]));
+    const startChoice=()=>page.evaluate(c=>performMulti(c.ids,'team',c.to),choiceCase);
+    await startChoice();await page.locator('#actionDlg[open]').waitFor();
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.choice),'cancel');
+    await snap('14-transfer-choice');await page.keyboard.press('Control+z');
+    assert.deepEqual(await snapshot(),choiceBefore);
+    await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
+    assert.equal(await page.evaluate(()=>JSON.stringify([undoStack,redoStack,lastSnap,localStorage.getItem(STORE_KEY)])),historyBefore);
+    await startChoice();await click('#actionChoices [data-choice="rows"]');
+    await page.locator('#actionDlg[open]').waitFor();
+    assert.deepEqual(await snapshot(),choiceBefore);await snap('15-leftover-choice');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.choice),'keep');
+    await page.keyboard.press('Escape');
+    assert(await page.evaluate(c=>c.old.every(id=>buildIndex().has(id))&&state.links.length===2,choiceCase));
+    await click('#btnUndo');assert.deepEqual(await snapshot(),choiceBefore);
+    await startChoice();await click('#actionChoices [data-choice="team"]');
+    await page.locator('#actionDlg[open]').waitFor();assert.deepEqual(await snapshot(),choiceBefore);
+    await click('#actionChoices [data-choice="delete"]');
+    assert(await page.evaluate(c=>c.old.every(id=>!buildIndex().has(id))&&state.links.length===1&&state.links[0].fromType==='team'&&!state.notes.length,choiceCase));
+    const moved=await snapshot();await click('#btnUndo');assert.deepEqual(await snapshot(),choiceBefore);await click('#btnRedo');assert.deepEqual(await snapshot(),moved);
+    await click('#btnUndo');await page.evaluate(()=>copyToRevised());await page.locator('#actionDlg[open]').waitFor();
+    await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
+    await menu('mFile','#btnNew');await click('#projectBlank');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
+    assert(await page.locator('#newProjectDlg').isVisible());await click('#projectCancel');assert.deepEqual(await snapshot(),choiceBefore);
+    await menu('mFile','#btnTutorial');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
+    await menu('mFile','#btnClearStore');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
+    assert.deepEqual(await snapshot(),choiceBefore);
+    await page.locator('#fileInput').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('not JSON')});
+    await page.locator('#actionDlg[open]').waitFor();await snap('16-json-warning');await click('#actionChoices [data-choice="close"]');
+    assert.deepEqual(await snapshot(),choiceBefore);
+    assert.equal(await page.locator('#toolbarVersion').innerText(),'v0.9.8');
+    await click('[data-menu="mFile"]');assert.equal(await page.locator('#fileVersion').innerText(),'アプリのバージョン：0.9.8');await snap('17-file-version');await page.keyboard.press('Escape');
+    await page.evaluate(()=>{ui.selected=null;ui.multi=[];setPanelOpen(true);renderPanel();});
+    const about=page.locator('.app-about');await about.locator('..').evaluate(el=>{const d=el.closest('details');if(d)d.open=true;});
+    assert(await about.locator('img').evaluate(el=>el.complete&&el.naturalWidth===96));
+    assert((await about.innerText()).includes('Version 0.9.8'));await about.scrollIntoViewIfNeeded();await snap('18-about');
+    assert(!/app-about|app-version|R\.Matsu|data:image\/webp/.test(await page.evaluate(()=>buildSvg('export').svg)));
+    assert(!/app-about|app-version|R\.Matsu|data:image\/webp/.test(JSON.stringify(await snapshot())));
+    pass('#76 係移管3択・残存コピー・付箋・取消・単一Undo/Redo・上書き取消・JSON警告／#77 オフライン作者画像・版番号・出力分離');
     await page.setViewportSize({ width: 1024, height: 768 });
     await assertDiagram();
     await snap('06-narrow');

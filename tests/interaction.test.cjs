@@ -10,6 +10,7 @@ function scenarios(){
   };
   let renders=0;const originalPanel=renderPanel;
   renderDiagram=()=>{renders++;};renderToolbar=()=>{};renderPanel=()=>{};toast=()=>{};
+  requestChoice=(spec,done)=>done(confirm(spec.title+'\n'+spec.summary)?spec.choices[0].id:spec.safe);
   const report=[],assert=(cond,msg)=>{if(!cond)throw Error(msg);report.push(msg);};
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const eqSet=(a,b)=>same([...a||[]].sort(),[...b].sort());
