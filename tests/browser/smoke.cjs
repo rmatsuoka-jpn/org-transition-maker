@@ -475,6 +475,28 @@ async function main() {
     pass('#80 課移管の残存コピー一括確認・Esc保持・削除・Undo、詳細非表示と別倍率');
     pass('#80 係名・業務箱・課名の実ドラッグ・選択中止・一括確定・Undo/Redo・保存再開');
 
+    // #80 管理者承認のガイド簡略化。幅・文字サイズ・開閉・状態不変を確認。
+    const beforeGuide=await snapshot();
+    const exportGuide=await page.evaluate(()=>buildSvg('export').svg);
+    await page.evaluate(()=>{ui.selected=null;ui.multi=[];setPanelOpen(true);setUiSize('medium',false);setPanelWidth(340,false);renderPanel();});
+    const groupsGuide=page.locator('.guide-group');
+    assert.equal(await groupsGuide.count(),8);
+    await groupsGuide.evaluateAll(els=>els.forEach(e=>{e.open=e.dataset.guideKey==='transfer';}));
+    const guideTransfer=page.locator('[data-guide-key="transfer"]');
+    await guideTransfer.locator('summary').first().scrollIntoViewIfNeeded();
+    assert.equal(await guideTransfer.locator('.guide-move').count(),3);
+    assert(await guideTransfer.locator('.guide-move').last().isVisible());
+    await guideTransfer.locator('.guide-move').last().scrollIntoViewIfNeeded();
+    await snap('29-guide-transfer');
+    await page.setViewportSize({width:1024,height:768});
+    await page.evaluate(()=>{setPanelWidth(280,false);setUiSize('large',false);});
+    await guideTransfer.locator('.guide-move').first().scrollIntoViewIfNeeded();
+    assert(await page.evaluate(()=>[...document.querySelectorAll('.guide-move,.guide-move-text,.guide-move-visual')].every(el=>el.scrollWidth<=el.clientWidth+1)));
+    await snap('30-guide-narrow');
+    assert.deepEqual(await snapshot(),beforeGuide);
+    assert.equal(await page.evaluate(()=>buildSvg('export').svg),exportGuide);
+    await page.evaluate(()=>{setUiSize('medium',false);setPanelWidth(340,false);});
+    pass('#80 簡潔な8分類ガイド・3種の図解・狭幅×文字大・保存と出力不変');
     await snap('06-narrow');
     pass('狭幅・ページ全体の横溢れなし');
     report.csp = await page.evaluate(() => window.__ciCsp || []);
