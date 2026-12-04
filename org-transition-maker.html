@@ -3907,8 +3907,8 @@ function planSectionDepartmentTransfer(data,fromId,toId){
     if(candidates.length>1)return null;
     let target=candidates[0];
     if(target&&(target.status==='abolished'||target.status==='new'||(target.originId&&target.originId!==team.id)||evidence(target).some(id=>id!==team.id)))return null;
-    // 対応係が別の課に残る場合は新しい対応係を無断で増やさない。
-    if(!target&&sections.some(x=>x.node!==dest&&x.node.children.some(n=>n.originId===team.id)))return null;
+    // コピー元IDで対応する係が別の課にも残る場合、移す係を自動で決めない。
+    if(sections.some(x=>x.node!==dest&&x.node.children.some(n=>n.originId===team.id)))return null;
     if(!target&&dest.children.some(n=>!n.originId&&!evidence(n).length&&sameName(team,n)))return null;
     const tasks=team.tasks.filter(canMove),detailCount=tasks.reduce((n,k)=>n+detailsOf(k).filter(canMove).length,0);
     const fresh=!target;
@@ -3924,7 +3924,10 @@ function planSectionDepartmentTransfer(data,fromId,toId){
       // 既存の編集行が改名されたコピーか独立行か判別できないとき、推測で不足分を増やさない。
       const reused=new Set(p.plan.filter(v=>!v.insert).map(v=>v.target.id)),kept=new Set(p.keep);
       if(p.plan.some(v=>v.insert)&&target.tasks.some(k=>k.status==='normal'&&!reused.has(k.id)&&!hasParentEvidence(k,next.links)))return null;
+      if(p.plan.some(v=>v.insert&&target.tasks.some(k=>parentEvidence(I.get(v.target.originId).task,k,next.links))))return null;
       if(p.plan.some(v=>v.add.length&&detailsOf(v.target).some(k=>k.status==='normal'&&!kept.has(k.id)&&!k.originId&&!next.links.some(l=>l.toId===k.id))))return null;
+      // 新設・廃止等の指定がある対応行も、複製して指定を迂回しない。
+      if(p.plan.some(v=>v.add.some(d=>detailsOf(v.target).some(k=>detailEvidence(I.get(d.originId).task,k,next.links)||(!k.originId&&normText(k.text)===normText(d.text))))))return null;
     }
     applyTeamTransfer(next,source,destination,p,already);
     moved.push(...p.moved);keep.push(...p.keep);
