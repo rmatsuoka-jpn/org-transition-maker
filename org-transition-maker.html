@@ -144,6 +144,8 @@
   #actionDlg:not([open]){display:none}
   #actionDlg::backdrop{background:rgba(16,24,40,.45)}
   #actionDlg .dlg-h{justify-content:flex-start;gap:10px;font-size:calc(var(--ui-size) + 5px);overflow-wrap:anywhere}
+  #actionTitle{flex:1;min-width:0}
+  #actionClose{flex:none}
   #actionIcon{flex:none;width:32px;height:32px;display:grid;place-items:center;border-radius:8px;background:#E6EEFF;color:#0046C8}
   #actionDlg[data-tone="danger"] #actionIcon,#actionDlg[data-tone="warning"] #actionIcon{background:#FFF1F0;color:#B42318}
   #actionBody p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 12px}
@@ -155,6 +157,8 @@
   #actionChoices button.danger{border:1px solid #B42318;color:#B42318;background:#FFF1F0}
   #actionChoices button:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
   .app-version{color:#475467;font-size:calc(var(--ui-size) - 1px);white-space:nowrap}
+  .app-brand{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none}
+  #toolbarVersion{font-size:calc(var(--ui-size) - 3px);line-height:1.15}
   #fileVersion{padding:8px 12px;border-top:1px solid var(--line)}
   .app-about{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .app-about img{width:48px;height:48px;flex:none;border-radius:8px}
@@ -380,8 +384,8 @@
 <body>
 <header id="toolbar">
   <div class="tb-left">
-    <div class="logo" title="組織・業務遷移図メーカー"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="6" height="5" rx="1"/><rect x="3" y="15" width="6" height="5" rx="1"/><rect x="15" y="9.5" width="6" height="5" rx="1"/><path d="M9 6.5c3 0 3 5.5 6 5.5M9 17.5c3 0 3-5.5 6-5.5"/></svg></div>
-    <span id="toolbarVersion" class="app-version"></span>
+    <div class="app-brand"><div class="logo" title="組織・業務遷移図メーカー"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="6" height="5" rx="1"/><rect x="3" y="15" width="6" height="5" rx="1"/><rect x="15" y="9.5" width="6" height="5" rx="1"/><path d="M9 6.5c3 0 3 5.5 6 5.5M9 17.5c3 0 3-5.5 6-5.5"/></svg></div>
+    <span id="toolbarVersion" class="app-version"></span></div>
     <input id="titleInput" type="text" title="図のタイトル（クリックで編集）" placeholder="図のタイトル">
   </div>
   <div class="tb-center">
@@ -530,8 +534,8 @@
   </div>
   <div class="dlg-f"><button class="btn" id="projectCancel">閉じる</button></div>
 </dialog>
-<dialog class="dlg" id="actionDlg" aria-labelledby="actionTitle" aria-describedby="actionSummary">
-  <div class="dlg-h"><span id="actionIcon" aria-hidden="true">!</span><span id="actionTitle"></span></div>
+<dialog class="dlg" id="actionDlg" aria-labelledby="actionTitle" aria-describedby="actionSummary actionNote">
+  <div class="dlg-h"><span id="actionIcon" aria-hidden="true">!</span><span id="actionTitle"></span><button type="button" class="btn ghost icon" id="actionClose" aria-label="閉じる">✕</button></div>
   <div class="dlg-b" id="actionBody"><p id="actionSummary"></p><ul id="actionItems" hidden></ul><p id="actionNote" class="caution" hidden></p></div>
   <div class="dlg-f" id="actionChoices"></div>
 </dialog>
@@ -738,16 +742,19 @@ function requestChoice(spec,done){
     if(choice.id===spec.safe)safe=b;
     buttons.append(b);
   }
+  const safeLabel=spec.choices.find(c=>c.id===spec.safe)?.label||'閉じる';
+  $('#actionClose').setAttribute('aria-label','閉じる（'+safeLabel+'）');
   dlg.showModal();safe?.focus();
   return false;
 }
 function finishAction(id){
   const p=pendingAction;if(!p)return;
   pendingAction=null;$('#actionDlg').close();
-  if(p.previous?.isConnected&&p.previous.getClientRects().length)p.previous.focus({preventScroll:true});
+  if(p.previous!==document.body&&p.previous?.isConnected&&p.previous.getClientRects().length)p.previous.focus({preventScroll:true});
   else $('[data-menu="mFile"]')?.focus({preventScroll:true});
   return p.done(id);
 }
+$('#actionClose').onclick=()=>{if(pendingAction)finishAction(pendingAction.spec.safe);};
 $('#actionDlg').addEventListener('cancel',e=>{e.preventDefault();if(pendingAction)finishAction(pendingAction.spec.safe);});
 $('#actionDlg').addEventListener('close',()=>{if(pendingAction&&!$('#actionDlg').open)finishAction(pendingAction.spec.safe);});
 function confirmAction(title,summary,label,done,options={}){
@@ -2972,8 +2979,8 @@ function panelHome(){
       guideTopic('業務・詳細を移す',guideList('現行の業務・詳細を選び、改正後の係名または業務一覧の外周（緑の箱）へドラッグすると移管、青い業務・詳細行へドラッグすると紐づけます。上部の大きな案内（ドラッグ中だけ表示）で確定先を確認してください。',
         '現行から選ぶ方法：行を右クリックして［改正後へ移す…］を選び、改正後の行・係を指定します。',
         '改正後の業務一覧の［＋ 現行から移す］や、親業務の［＋ 現行から詳細を移す］から、現行側を選ぶ方法もあります。'),
-        guideList('複数選択した業務・詳細は一括移管できます。係全体は現行係の右クリック［係ごと改正後へ移す…］を使います。',
-          '同じ現行業務から複数の移管先へつなぐと分岐、複数の業務から同じ移管先へつなぐと合流になります。元の位置にコピーが残る場合は削除確認が出ます。')),
+        guideList('複数選択した業務・詳細は一括移管できます。係全体を選択して移す場合は係ごと／業務ごと／移管中止を選べます。現行係の右クリック［係ごと改正後へ移す…］は係単位の指定です。',
+          '同じ現行業務から複数の移管先へつなぐと分岐、複数の業務から同じ移管先へつなぐと合流になります。元の位置にコピーが残る場合は、一覧を確認して削除または保持を選びます。Esc・閉じるはコピーを保持して移管を確定します。')),
       guideTopic('チェック結果',guideList('引き継ぎ漏れ：現行に行き先（コピー・リンク）がなく、廃止でもない業務・詳細。',
         '出所不明：改正後に移行元がなく、新設でもない業務・詳細。',
         '右上のチェックや「はじめに」の一覧から対象へ移動します。名前が似ている候補がある場合は編集パネルで確認できます。')),
@@ -5048,16 +5055,18 @@ function saveJson(){
   download(safeFile(state.meta.title) + '.json', new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
   dirty = false;
 }
+let fileReadSequence=0;
 $('#fileInput').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f||pendingAction) return;
-  const initialState=state;
+  const sequence=++fileReadSequence,initialState=JSON.stringify(state);
+  const obsolete=()=>sequence!==fileReadSequence||pendingAction||JSON.stringify(state)!==initialState;
   try {
-    const raw=await f.text();if(pendingAction||state!==initialState)return;
+    const raw=await f.text();if(obsolete())return;
     const s = normalize(JSON.parse(raw));
     setState(s); persist(); renderAll(); dirty = false;
     toast(`「${f.name}」を読み込みました`);
-  } catch (err) { notifyAction('JSONを読み込めませんでした',f.name,'原因：'+err.message+'\n正しいJSONファイルを選び直してください。'); }
+  } catch (err) { if(!obsolete())notifyAction('JSONを読み込めませんでした',f.name,'原因：'+err.message+'\n正しいJSONファイルを選び直してください。'); }
 });
 
 
