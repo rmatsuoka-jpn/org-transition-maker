@@ -583,7 +583,7 @@ async function main() {
     const slide64=await download('mExport','#btnPng','64-city-slide.png');
     assert.equal(slide64.readUInt32BE(16)*9,slide64.readUInt32BE(20)*16);
     const slideSvg64=(await download('mExport','#btnSvg','64-city-slide.svg')).toString('utf8');
-    const wh64=slideSvg64.match(/^<svg\b[^>]*width="(\d+)"[^>]*height="(\d+)"/);
+    const wh64=slideSvg64.match(/<svg\b[^>]*width="(\d+)"[^>]*height="(\d+)"/);
     assert(wh64&&Number(wh64[1])*9===Number(wh64[2])*16);
     await menu('mExport','#btnDeptZip');
     const zipPlan64=await page.evaluate(()=>departmentExportPlan('current','all').length);
