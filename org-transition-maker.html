@@ -3920,12 +3920,13 @@ function planSectionDepartmentTransfer(data,fromId,toId){
       const remaining=live.filter(v=>{
         const outside=externalFor(v);
         const local=localRows.some(w=>detailEvidence(v,w,next.links));
-        if(!outside.length||local)return true;
+        // 分割などで移管先が複数ある場合も、明示移管先の行を残存コピー整理から保護する。
         for(const l of outside){
           const x=I.get(l.toId);
           if(x?.level===2)keep.push(...x.node.tasks.flatMap(k=>[k.id,...detailsOf(k).map(d=>d.id)]));
           else if(isRow(x))keep.push(x.task.id);
         }
+        if(!outside.length||local)return true;
         retained++;return false;
       });
       if(!remaining.length)return [];
@@ -3971,6 +3972,8 @@ function planSectionDepartmentTransfer(data,fromId,toId){
     moved.push(...p.moved);keep.push(...p.keep);
     items.push((team.name||'（名称なし）')+' → '+(target.name||'（名称なし）')+'（'+(fresh?'新設':'再利用')+'、'+tasks.length+'業務・'+count+'詳細）');
   }
+  // 全行が別課への移管済みなら、空の新規課を無断で作らない。
+  if(!existing&&!teamCount)return null;
   // 既存課は箱ごと移す。下位のID、編集内容、独自の係・業務、付箋とリンクは維持する。
   if(existing&&existing.parent!==t.node)existing.list.splice(existing.list.indexOf(dest),1);
   if(!existing||existing.parent!==t.node)t.node.children.push(dest);

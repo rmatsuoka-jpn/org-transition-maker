@@ -1064,6 +1064,21 @@ function scenarios(){
     const soumu=state.current[0].children[0],soumuCopy=state.revised[0].children[0],hr=soumu.children[1],training=hr.tasks[2],outside=state.links.find(l=>l.fromId===training.id);
     const pp=planSectionDepartmentTransfer(state,soumu.id,state.revised[2].id),idx=buildIndex(pp.next),hrCopy=idx.get(soumuCopy.id).node.children[1];
     assert(hrCopy.tasks.length===2&&!hrCopy.tasks.some(k=>k.text===training.text)&&pp.next.links.some(l=>same(l,outside))&&!pp.next.links.some(l=>l.fromId===hr.id&&l.toId===hrCopy.id)&&hr.tasks.slice(0,2).every(k=>pp.next.links.some(l=>l.fromId===k.id&&idx.get(l.toId)?.team.id===hrCopy.id)),'#90 内蔵見本：一部業務の既存移管先保持と個別リンク');
+    // 詳細の一部移管と分割先保護。移管先が複数ある場合も既存リンクの端点・包括先を残す。
+    setState(normalize(fixtures.sticky));
+    const d90=defaultState(),a90=mkNode(0,'架空元部'),b90=mkNode(0,'架空先部'),c90=mkNode(0,'架空既存部');
+    const sc90=mkNode(1,'架空課'),tm90=mkNode(2,'架空係'),k90=mkTask('分割業務');
+    k90.details=[mkDetail('残る詳細'),mkDetail('既存移管詳細')];tm90.tasks=[k90];sc90.children=[tm90];a90.children=[sc90];
+    const dstSc90=Object.assign(mkNode(1,'架空課'),{originId:sc90.id}),dstTm90=Object.assign(mkNode(2,'架空係'),{originId:tm90.id}),dstK90=cloneTask(k90,true);
+    dstK90.details=dstK90.details.slice(0,1);dstTm90.tasks=[dstK90];dstSc90.children=[dstTm90];b90.children=[dstSc90];
+    const outSc90=mkNode(1,'既存課'),outTm90=mkNode(2,'既存係'),outK90=cloneTask(k90,true);
+    outTm90.tasks=[outK90];outSc90.children=[outTm90];c90.children=[outSc90];d90.current=[a90];d90.revised=[b90,c90];
+    const existingLink90={id:uid('link'),fromType:'team',fromId:tm90.id,toType:'team',toId:outTm90.id,color:''};
+    d90.links=[existingLink90];setState(d90);
+    const dp90=planSectionDepartmentTransfer(state,sc90.id,b90.id);
+    assert(dp90&&same(dp90.next.links[0],existingLink90)&&dp90.next.links.some(l=>l.fromId===k90.details[0].id&&l.toId===dstK90.details[0].id&&l.toType==='detail')&&dp90.next.revised[0].children[0].children[0].tasks[0].details.length===1&&outK90.details.every(v=>dp90.keep.includes(v.id)),'#90 分割済み詳細は既存移管先を保護し、残る詳細だけ個別リンク');
+    const all90=JSON.parse(JSON.stringify(d90));all90.revised[0].children=[];
+    assert(!planSectionDepartmentTransfer(all90,sc90.id,b90.id),'#90 全行が別課へ移管済みなら空の新規課を作らない');
     setState(normalize(fixtures.sticky));
   }
   // #65 編集パネルが生成するHTML属性を確認する。実際のクリック・アクセシビリティツリーは実ブラウザで確認する。
