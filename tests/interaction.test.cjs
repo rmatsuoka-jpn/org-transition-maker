@@ -988,6 +988,41 @@ function scenarios(){
       assert(plan.next.current.length===1&&state.current.length===0,'#56 白紙からの取り込み計画は確定前に非破壊');
     }finally{endTutorial();renderAll=oldRender;closeProjectDialog=oldClose;confirm=oldConfirm;if(oldWelcome===null)localStorage.removeItem(WELCOME_KEY);else localStorage.setItem(WELCOME_KEY,oldWelcome);}
   }
+  // #90 課→部：計画は非破壊、既存対応のIDと内容を保護し、名前だけで統合しない。
+  {
+    const d=defaultState(),a=mkNode(0,'架空A部'),b=mkNode(0,'架空B部'),c=mkNode(0,'架空C部');
+    const src=mkNode(1,'共通課'),other=mkNode(1,'共通課'),x=mkNode(2,'甲係'),y=mkNode(2,'乙係'),z=mkNode(2,'廃止係','abolished');
+    const k=mkTask('文書'),dead=mkDetail('廃止詳細','abolished');k.details=[mkDetail('受付'),dead,mkDetail('保存')];
+    x.tasks=[k,mkTask('集計'),mkTask('廃止業務','abolished')];y.tasks=[mkTask('集計')];z.tasks=[mkTask('除外')];src.children=[x,y,z];
+    const otherTeam=mkNode(2,'独立係');otherTeam.tasks=[mkTask('独立業務')];other.children=[otherTeam];
+    a.children=[src,other];d.current=[a];d.revised=[b,c];
+    const unrelated=Object.assign(mkNode(1,'共通課'),{originId:other.id});b.children=[unrelated];
+    setState(d);const before=JSON.stringify(state),I=buildIndex(),ds=dragSource(I,'node',src.id,[]);
+    const drop=dropPlan(I,ds,'node',b.id);
+    assert(drop?.type==='sectionDepartmentTransfer'&&dropPlan(I,ds,'node',unrelated.id)?.type==='sectionTransfer'&&!dropPlan(I,dragSource(I,'node',x.id,[]),'node',b.id)&&!dropPlan(I,dragSource(I,'node',a.id,[]),'node',b.id),'#90 課→部と課→課、対象外の区別');
+    const p=planSectionDepartmentTransfer(state,src.id,b.id),created=p.next.revised[0].children[1];
+    assert(JSON.stringify(state)===before&&same(p.next.current,d.current)&&created.originId===src.id&&created.name===src.name&&same(created.children.map(n=>n.originId),[x.id,y.id])&&same(created.children[0].tasks.map(k=>k.text),['文書','集計'])&&same(created.children[0].tasks[0].details.map(v=>v.text),['受付','保存'])&&p.next.links.length===2,'#90 新規課の階層・順序・廃止除外、同名別課、計画の非破壊');
+    const oldConfirm=confirm;
+    confirm=()=>false;applyDrop(drop);assert(JSON.stringify(state)===before&&!undoStack.length,'#90 確認取消で状態・履歴不変');
+    confirm=()=>true;applyDrop(drop);confirm=oldConfirm;
+    const saved=JSON.stringify(state),moved=state.revised[0].children[1];
+    assert(undoStack.length===1&&!runChecks().leaks.some(id=>[k.details[0].id,k.details[2].id,x.tasks[1].id,y.tasks[0].id].includes(id))&&same(parseSavedJson(saved).links,state.links)&&parseSavedJson(saved).schemaVersion===6,'#90 一括確定・引き継ぎチェック・スキーマ6往復');
+    undo();assert(JSON.stringify(state)===before,'#90 Undo');redo();assert(JSON.stringify(state)===saved,'#90 Redo');
+    moved.name='編集済み課'; // Redo後の実体を取り直して編集する。
+    const copy=buildIndex().get(moved.id).node;copy.name='編集済み課';copy.status='renamed';copy.prevName=src.name;
+    copy.children[0].tasks[0].text='編集済み業務';copy.children.reverse();
+    commit();
+    const edited=JSON.stringify(copy),links=JSON.stringify(state.links),p2=planSectionDepartmentTransfer(state,src.id,c.id);
+    assert(p2&&JSON.stringify(p2.next.revised[1].children[0])===edited&&JSON.stringify(p2.next.links)===links&&p2.next.revised[0].children.length===1,'#90 既存課のID・改名・順序・既存リンクを保って所属変更');
+    assert(JSON.stringify(planSectionDepartmentTransfer(p2.next,src.id,c.id).next)===JSON.stringify(p2.next),'#90 同じ部への再移管で重複しない');
+    const ambiguous=JSON.parse(before);ambiguous.revised[1].children.push(mkNode(1,src.name));
+    assert(!planSectionDepartmentTransfer(ambiguous,src.id,b.id),'#90 出所不明の同名課は自動統合しない');
+    const duplicate=JSON.parse(JSON.stringify(p2.next)),duplicateCopy=Object.assign(mkNode(1,src.name),{originId:src.id});duplicate.revised[0].children.push(duplicateCopy);
+    assert(!planSectionDepartmentTransfer(duplicate,src.id,b.id),'#90 対応課が複数なら中止');
+    const abolished=JSON.parse(before);abolished.revised[0].status='abolished';
+    assert(!planSectionDepartmentTransfer(abolished,src.id,b.id),'#90 廃止部は移管先にしない');
+    setState(normalize(fixtures.sticky));
+  }
   // #65 編集パネルが生成するHTML属性を確認する。実際のクリック・アクセシビリティツリーは実ブラウザで確認する。
   {
     const originalCreate=document.createElement,originalText=document.createTextNode;
