@@ -12,6 +12,15 @@
 - PRはhead SHAを明示checkoutし、HEAD一致を確認。mainはpush SHA。#68開始時のmainは40桁SHA-1（fda8f4c76c119441b9a79523a39c019719f4cb5a）。標準checkoutを維持し、形式不一致が実際に生じたときだけ参照先の手順を検討する。
 - 権限はcontents: read、認証情報をcheckoutに残さない。Pages公開とは独立し、公開処理は変更しない。
 
+## 開発・配布経路の保護（#96）
+
+参考：[セキュリティ開発ガイド](https://github.com/rmatsuoka-jpn/only-CGTP-manual/blob/main/docs/security-guide.md)。この公開リポジトリはmainへの変更をPR経由とし、管理者が最終HEADの検証結果を確認してマージする。Rulesetsはmainのみを対象とし、削除・非fast-forward更新を禁止、PR必須（必要承認数0、バイパスなし）を基本案とする。文書だけのPRではverifyが省略されるため必須ステータスチェックにはしない。設定の実施と確認は管理者が行い、適用結果をPRに記録する。
+
+- workflowの直接の `uses:` は公式Actionリポジトリで確認した完全なコミットSHAに固定する。更新時も公式タグ・コミットを照合し、既存CIまたはPagesの動作を確認する。Action内部の依存まで完全に固定されることを意味しない。
+- 検証CIはcontents: read、checkoutの認証情報を残さない。Pages公開はmainのみで、既存の公開権限を維持する。CI専用のnpm依存は既存verify内の `npm audit --prefix tests/browser --audit-level=high` で検査し、high以上や検査失敗を見逃さない。専用の新規workflowは設けない。アプリ本体に依存や通信を追加しない。
+- 管理者はSettingsのAdvanced Security（表示名は環境による）でSecret Scanning、Push Protection、Dependency graph・Dependabot alerts、Private vulnerability reportingの利用可否と状態を確認する。アカウントの二要素認証は本人が確認する。利用不可・未実施は記録し、秘密情報や未修正の問題の詳細を公開Issueに書かない。非公開報告経路は有効化・確認できたものだけを案内する。
+- Releaseの変更不可設定と配布候補・再取得物のSHA-256照合は [配布手順](RELEASE.md) に従う。設定変更は管理者承認、有料サービスや権限拡大は無断で導入しない。
+
 ## 実行方法
 Node.js、npm、Chrome/Chromium、日本語フォントがある場合：
 ```sh

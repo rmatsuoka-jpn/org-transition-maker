@@ -28,7 +28,7 @@ jobs:
       EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: 検証対象を取得
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ env.EXPECTED_HEAD }}
           persist-credentials: false
@@ -47,6 +47,8 @@ jobs:
           node --test tests/*.test.cjs | tee artifacts/unit-test.txt
       - name: ブラウザ検証専用依存
         run: npm ci --prefix tests/browser --ignore-scripts --no-audit --no-fund
+      - name: CI専用依存の既知脆弱性確認
+        run: npm audit --prefix tests/browser --audit-level=high
       - name: 日本語フォント（CIのみ）
         run: |
           sudo apt-get update -qq
@@ -58,7 +60,7 @@ jobs:
           BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node tests/browser/smoke.cjs
       - name: 検証成果物
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: verification-${{ env.EXPECTED_HEAD }}
           path: artifacts/
