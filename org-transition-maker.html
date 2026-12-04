@@ -139,6 +139,27 @@
   #dropHintTitle{font-size:max(20px,calc(var(--ui-size) + 8px));font-weight:700;line-height:1.3}
   #dropHintHelp{font-size:max(14px,var(--ui-size));line-height:1.5;color:#344054;margin-top:4px}
   @media(max-width:600px){#dropHint{gap:8px;padding:8px 12px;max-width:calc(100% - 16px)}#dropHint .drop-icon{width:32px;height:32px}#dropHint .drop-icon svg{width:24px;height:24px}#dropHint .drop-copy{padding-left:8px}}
+  /* #76・#77: 操作画面だけの確認・アプリ識別情報 */
+  #actionDlg{width:min(640px,calc(100% - 32px));max-height:calc(100% - 32px);padding:0;border:0;color:var(--ink)}
+  #actionDlg:not([open]){display:none}
+  #actionDlg::backdrop{background:rgba(16,24,40,.45)}
+  #actionDlg .dlg-h{justify-content:flex-start;gap:10px;font-size:calc(var(--ui-size) + 5px);overflow-wrap:anywhere}
+  #actionIcon{flex:none;width:32px;height:32px;display:grid;place-items:center;border-radius:8px;background:#E6EEFF;color:#0046C8}
+  #actionDlg[data-tone="danger"] #actionIcon,#actionDlg[data-tone="warning"] #actionIcon{background:#FFF1F0;color:#B42318}
+  #actionBody p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 12px}
+  #actionItems{max-height:200px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 8px 8px 28px;overflow-wrap:anywhere}
+  #actionItems li{margin:4px 0}
+  #actionChoices{display:flex;flex-direction:column;align-items:stretch}
+  #actionChoices button{height:auto;min-height:36px;white-space:normal;text-align:left;display:block;padding:8px 12px;overflow-wrap:anywhere}
+  #actionChoices button small{display:block;font-size:var(--ui-size);font-weight:400;line-height:1.5}
+  #actionChoices button.danger{border:1px solid #B42318;color:#B42318;background:#FFF1F0}
+  #actionChoices button:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+  .app-version{color:#475467;font-size:calc(var(--ui-size) - 1px);white-space:nowrap}
+  #fileVersion{padding:8px 12px;border-top:1px solid var(--line)}
+  .app-about{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .app-about img{width:48px;height:48px;flex:none;border-radius:8px}
+  @media(max-width:1350px){#toolbarVersion{display:none}}
+  @media print{#actionDlg{display:none!important}}
   #renameDlg{width:min(640px,calc(100% - 32px));max-height:calc(100% - 32px);padding:0;border:0;color:var(--ink)}
   #renameDlg:not([open]),#dropHint[hidden]{display:none}
   #renameDlg::backdrop{background:rgba(16,24,40,.45)}
@@ -360,6 +381,7 @@
 <header id="toolbar">
   <div class="tb-left">
     <div class="logo" title="組織・業務遷移図メーカー"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="6" height="5" rx="1"/><rect x="3" y="15" width="6" height="5" rx="1"/><rect x="15" y="9.5" width="6" height="5" rx="1"/><path d="M9 6.5c3 0 3 5.5 6 5.5M9 17.5c3 0 3-5.5 6-5.5"/></svg></div>
+    <span id="toolbarVersion" class="app-version"></span>
     <input id="titleInput" type="text" title="図のタイトル（クリックで編集）" placeholder="図のタイトル">
   </div>
   <div class="tb-center">
@@ -431,6 +453,7 @@
         <hr>
         <div class="mrow" title="ブラウザ内に自動保存します（共用端末ではOFF推奨）"><span>ブラウザに自動保存</span><label class="switch"><input type="checkbox" id="chkAutosave" aria-label="ブラウザに自動保存"><span></span></label></div>
         <button class="mi danger" id="btnClearStore"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>ブラウザの保存データを消去</button>
+        <div id="fileVersion" class="app-version"></div>
       </div>
     </div>
     <div class="menu-wrap">
@@ -495,6 +518,7 @@
 <dialog class="dlg" id="newProjectDlg" aria-labelledby="projectTitle" aria-describedby="projectIntro">
   <div class="dlg-h"><span id="projectTitle">新規作成</span><button class="btn ghost icon" id="projectClose" aria-label="閉じる">✕</button></div>
   <div class="dlg-b">
+    <p id="projectVersion" class="app-version"></p>
     <p id="projectIntro">作成方法を選択してください。</p>
     <div class="project-choices">
       <button class="btn primary" id="welcomeTutorial" hidden>サンプルで試す（チュートリアル）</button>
@@ -505,6 +529,11 @@
     <p id="welcomeHelp" hidden>後からでも［ファイル］→［新規作成］で作成方法を選択できます。</p>
   </div>
   <div class="dlg-f"><button class="btn" id="projectCancel">閉じる</button></div>
+</dialog>
+<dialog class="dlg" id="actionDlg" aria-labelledby="actionTitle" aria-describedby="actionSummary">
+  <div class="dlg-h"><span id="actionIcon" aria-hidden="true">!</span><span id="actionTitle"></span></div>
+  <div class="dlg-b" id="actionBody"><p id="actionSummary"></p><ul id="actionItems" hidden></ul><p id="actionNote" class="caution" hidden></p></div>
+  <div class="dlg-f" id="actionChoices"></div>
 </dialog>
 <dialog class="dlg" id="renameDlg" aria-labelledby="renameTitle" aria-describedby="renameSummary">
   <div class="dlg-h"><span id="renameTitle">対応する名称も変更しますか？</span></div>
@@ -687,6 +716,48 @@ function download(filename, blob){
 }
 const ymd = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
 const safeFile = s => (String(s || '業務遷移図').replace(/[\\/:*?"<>|\r\n]/g, '_').trim() || '業務遷移図') + '_' + ymd();
+
+/* ---------- 共通確認・警告（#76） ---------- */
+// 選択の継続処理はダイアログを閉じてから一度だけ実行する。
+let pendingAction=null;
+function requestChoice(spec,done){
+  if(pendingAction)return false;
+  const dlg=$('#actionDlg'),previous=document.activeElement;
+  pendingAction={spec,done,previous};
+  dlg.dataset.tone=spec.tone||'info';
+  $('#actionIcon').textContent=spec.tone==='danger'||spec.tone==='warning'?'!':'i';
+  $('#actionTitle').textContent=spec.title;
+  $('#actionSummary').textContent=spec.summary||'';
+  const items=$('#actionItems');items.textContent='';items.hidden=!spec.items?.length;
+  for(const item of spec.items||[])items.append(h('li',null,item));
+  const note=$('#actionNote');note.textContent=spec.note||'';note.hidden=!spec.note;
+  const buttons=$('#actionChoices');buttons.textContent='';
+  let safe;
+  for(const choice of spec.choices){
+    const b=h('button',{type:'button',class:'btn '+(choice.style||''),'data-choice':choice.id,onclick:()=>finishAction(choice.id)},choice.label,choice.help?h('small',null,choice.help):null);
+    if(choice.id===spec.safe)safe=b;
+    buttons.append(b);
+  }
+  dlg.showModal();safe?.focus();
+  return false;
+}
+function finishAction(id){
+  const p=pendingAction;if(!p)return;
+  pendingAction=null;$('#actionDlg').close();
+  if(p.previous?.isConnected&&p.previous.getClientRects().length)p.previous.focus({preventScroll:true});
+  else $('[data-menu="mFile"]')?.focus({preventScroll:true});
+  return p.done(id);
+}
+$('#actionDlg').addEventListener('cancel',e=>{e.preventDefault();if(pendingAction)finishAction(pendingAction.spec.safe);});
+$('#actionDlg').addEventListener('close',()=>{if(pendingAction&&!$('#actionDlg').open)finishAction(pendingAction.spec.safe);});
+function confirmAction(title,summary,label,done,options={}){
+  return requestChoice({title,summary,note:options.note||'元に戻す で復元できます。',items:options.items,tone:options.tone||'danger',safe:'cancel',choices:[
+    {id:'apply',label,style:options.tone==='info'?'primary':'danger'},{id:'cancel',label:options.cancel||'操作を中止する'}
+  ]},id=>id==='apply'?done():false);
+}
+function notifyAction(title,summary,note='',tone='warning'){
+  return requestChoice({title,summary,note,tone,safe:'close',choices:[{id:'close',label:'閉じる'}]},()=>{});
+}
 
 /* ---------- 文字の折り返し計測 ---------- */
 const measCtx = document.createElement('canvas').getContext('2d');
@@ -2958,8 +3029,7 @@ function panelHome(){
           '［出力］の［画像を16:9で出力（余白追加）］でPNG・SVG・コピー・部別ZIPを切り取らず16:9にします。印刷・CSVには適用しません。',
           '［部ごとにPNGで保存（ZIP）］で基準側と全部門／表示中の部を選びます。相手側は直接関係する部を含め、全部門では対応のない部も補足します。基準部の件数を表示し、検索の一時表示は含めません。'))),
     guideSec('about','このアプリについて',
-      h('p',null,`組織・業務遷移図メーカー　バージョン ${APP_VERSION}`),
-      h('p',null,'© 2026 R.Matsu（MIT License）'),
+      h('div',{class:'app-about'},h('img',{src:'data:image/webp;base64,UklGRj4CAABXRUJQVlA4IDICAABQDgCdASpgAGAAPm00l0gkIqIhJlSZYIANiWMA1EPq/AcQHypuAfjPeAeYDoK/5HfHt5cfYRgHaX2BcIEMUG06AQz1Leisp+GwjSHov3cvM9H92ghAzabDcYWh/U8KX/3WoDHOjhSvG2ZNHTcEocTn6I1zASFTKrkWCgAA/vunpK5xw1ACQsSdFbM3qFk26n28lXPWledOFp5JBhRz9dJoE2P3q+a/krLyskiIBbipL8May0Ca5cBFC0Qn7J5zi5Y5pWPbmUiw/e0MQrz7q26WtKpJTkmjkkigpjydSIaU7/vvyqBSDi2gL+RlvtmAEWR4jvdGDhpVaXEwDZaS8TW7CfMpcT1mggQUIWc6af3HOufpN76Pfm0bkZy2cE09i5Rcp6P7vYlINAvEzdRFy7lz6SeP75V8Hqa2cO8LzzHpMFShlqOOB7fBATC3OSR5ORpYN5rKOT131nPLGEC8ZBI7kwObs3H2AOKCLcmbqXABDrT4fEVmMfB/zdglxh6LMVWRez1xPJlrfLF8AzqgGSPLi5e4sA/YsXgdeOZrRcP0jgYzr7Ksz1AUxKr3vL6Dx/kt7wKuw7XZiUv9rX7R1Ow+uFs2rdo4fZ4Wx2AUgFqP3oSPGdZ63Uue7VcUaMZ1BFvrFX8lGOAZjCAINMDDQQZrNg1XetKvlV8IQgq+VF6Q2NvorNtDZZ1EmCu0sWqKOQ/OOR1Uh6Tt+NY0vUnprq9OXey2apOnrV0Jrks8eSAAAAAA',alt:'作者の芽のマーク',width:48,height:48}),h('div',null,h('strong',null,'組織・業務遷移図メーカー'),h('p',{class:'app-version'},'Version '+APP_VERSION),h('p',null,'© 2026 R.Matsu（MIT License）'))),
       h('p',null,'最新版・使い方：github.com/rmatsuoka-jpn/org-transition-maker')),
   ];
 }
@@ -2986,9 +3056,9 @@ function bulkStatus(ids, st){
   ids.forEach(id => { const x = I.get(id); if (isRow(x)){ setRowStatus(x.task,st); n++; } });
   commit(); toast(`${n}件を「${{ normal: '通常', abolished: '廃止', new: '新設' }[st]}」にしました`);
 }
-function bulkDelete(ids){
+function bulkDelete(ids,approved=false){
   if (!ids.length) return;
-  if (ids.length > 1 && !confirm(`選択中の${ids.length}件の業務と、それにつながる矢印を削除します。（元に戻す で復元できます）`)) return;
+  if(ids.length>1&&!approved){const I=buildIndex();return confirmAction('選択した業務を削除しますか？',`対象：${ids.length}件。関連する矢印・付箋も削除されます。`,'選択した業務を削除する',()=>bulkDelete(ids,true),{items:ids.map(id=>I.get(id)).filter(isRow).map(x=>x.task.text+'（'+pathOf(x)+'）')});}
   removeTasks(ids); ui.multi = []; ui.selected = null; commit();
 }
 
@@ -3324,12 +3394,12 @@ function applyOrderOptimization(plan){
   for(const {list,next} of changes)setListOrder(list,next);
   commit();return true;
 }
-function optimizeOrder(){
+function optimizeOrder(approved=false){
   if(ui.mode!=='edit'||ui.linkMode||ui.search||inlineName||panDrag||objectDrag)return;
   closeMenus();closeCtx();
   const plan=planOrderOptimization(),label='交差（端点の上下順が逆転する組数）：'+plan.before+' → '+plan.after;
-  if(!plan.orders.length){alert(label+'\n現在の表示条件・行揃えの範囲で、交差を減らせる並べ替えは見つかりませんでした。\n保存順は変更していません。');return;}
-  if(!confirm(label+'\n表示中の矢印 '+plan.visible+'本を評価しました（実際の線の交点数とは異なります）。\n改正後の同じ係内の業務・同じ課内の係だけを並べ替えます。\n現在の行揃えと所属・リンクは維持します。適用しますか？'))return;
+  if(!plan.orders.length)return notifyAction('自動整列：変更なし',label+'\n交差を減らせる並べ替えは見つかりませんでした。','保存順は変更していません。','info');
+  if(approved!==true)return confirmAction('自動整列を適用しますか？',label+'\n表示中の矢印 '+plan.visible+'本を評価しました（実際の線の交点数とは異なります）。','自動整列を適用する',()=>optimizeOrder(true),{tone:'info',note:'改正後の同じ係内の業務・同じ課内の係だけを並べ替えます。行揃え・所属・リンクを維持します。元に戻す で復元できます。'});
   if(applyOrderOptimization(plan))toast('並び順を整えました（交差 '+plan.before+' → '+plan.after+'）');
 }
 // ドラッグ元と移行先の判定はDOM・倍率から独立。詳細も既存の移管単位に従う。
@@ -3396,13 +3466,12 @@ function collectIds(n, lv, acc = new Set()){
   if (lv < 2) n.children.forEach(c => collectIds(c, lv + 1, acc)); else n.tasks.forEach(k => [k,...detailsOf(k)].forEach(v=>acc.add(v.id)));
   return acc;
 }
-function deleteNode(info){
+function deleteNode(info,approved=false){
   const n = info.node, lv = info.level;
   const ids = collectIds(n, lv);
   const nLinks = state.links.filter(l => ids.has(l.fromId) || ids.has(l.toId)).length;
   const nTasks = [...ids].filter(id => id.startsWith('task')).length;
-  if ((nTasks || nLinks || (lv < 2 && n.children.length)) &&
-      !confirm(`「${n.name}」を削除します。\n含まれる業務 ${nTasks}件・リンク ${nLinks}件も削除されます。\n（元に戻す で復元できます）`)) return;
+  if((nTasks||nLinks||(lv<2&&n.children.length))&&!approved)return confirmAction('組織を削除しますか？',`対象：${sideName(info.side)}／${n.name}\n含まれる業務 ${nTasks}件・リンク ${nLinks}件、関連する付箋も削除されます。`,'組織を削除する',()=>deleteNode(info,true));
   info.list.splice(info.list.indexOf(n), 1);
   state.links = state.links.filter(l => !ids.has(l.fromId) && !ids.has(l.toId));
   walkAllRows('revised',k=>{if(ids.has(k.originId))delete k.originId;});
@@ -3433,9 +3502,9 @@ function removeLink(id){
   if (ui.selected && ui.selected.kind === 'link') ui.selected = null;
   commit();
 }
-function copyToRevised(){
+function copyToRevised(approved=false){
   if (!state.current.length){ toast('現行側に組織がありません'); return; }
-  if (state.revised.length && !confirm('改正後側を、現行の内容で置き換えます。\n改正後側の内容とリンクはすべて削除されます。（元に戻す で復元できます）\nよろしいですか？')) return;
+  if(state.revised.length&&approved!==true)return confirmAction('改正後側を置き換えますか？','現行の組織・業務を改正後へコピーします。廃止指定は除きます。','改正後へコピーする',()=>copyToRevised(true),{note:'既存の改正後側の内容・リンク・関連付箋を削除します。元に戻す で復元できます。'});
   const clone = (n, lv) => {
     const c = { id: uid(['dept', 'sec', 'team'][lv]), name: n.name, status: 'normal', prevName: '', note: '', skip: !!n.skip, originId: n.id };
     if (lv < 2) c.children = n.children.filter(x => x.status !== 'abolished').map(x => clone(x, lv + 1));
@@ -3478,7 +3547,7 @@ function finishPending(){
 }
 
 /* 元の位置に残っているコピー（現行→改正後コピーで作られたもの）を消すか確認 */
-function cleanupLeftovers(srcTaskIds, keepIds){
+function cleanupLeftovers(srcTaskIds, keepIds, before, finish){
   const I=buildIndex(),src=new Set(srcTaskIds),keep=new Set(keepIds);
   // 親業務を移した場合はその詳細のコピーも候補とする。
   for(const id of srcTaskIds){const x=I.get(id);if(x?.kind==='task')detailsOf(x.task).forEach(v=>src.add(v.id));}
@@ -3489,14 +3558,24 @@ function cleanupLeftovers(srcTaskIds, keepIds){
     if(k.originId&&src.has(k.originId)&&!keep.has(k.id)&&!detailsOf(k).length&&!linksOf(k.id).length)left.push(k);
   });
   const top=left.filter(k=>{const x=I.get(k.id);return x.kind!=='detail'||!left.includes(x.parentTask);});
-  if(!top.length)return;
-  const names=top.slice(0,6).map(k=>'・'+k.text+'（'+pathOf(I.get(k.id))+'）').join('\n');
-  if(!confirm('改正後側にコピーが残っています。\n'+names+'\n移動したので削除しますか？（空になるコピー親と削除対象の付箋も削除されます。分割で残す場合はキャンセル）'))return;
-  const parents=top.map(k=>I.get(k.id)).filter(x=>x.kind==='detail').map(x=>x.parentTask);
-  removeTasks(top.map(k=>k.id));
-  // 全詳細が移ったコピー元の空の親は残さない。ただし移行先・独自の業務は維持。
-  const empty=parents.filter(k=>k.originId&&k.status==='normal'&&I.get(k.originId)?.task?.text===k.text&&!detailsOf(k).length&&!keep.has(k.id)&&!linksOf(k.id).length);
-  removeTasks(empty.map(k=>k.id));
+  if(!top.length)return finish();
+  // 移管計画を一時退避し、選択中は元の図・保存状態・履歴を維持する。
+  const proposed=state,items=top.map(k=>k.text+'（'+pathOf(I.get(k.id))+'）');
+  state=JSON.parse(before);
+  return requestChoice({title:'改正後側にコピーが残っています',summary:'移管元のコピーが別の場所に残っています。整理する対象：'+top.length+'件',items,
+    note:'削除する場合、不要となる空のコピー親業務と削除対象の付箋も削除されます。分割などで必要なコピーは残してください。',
+    tone:'warning',safe:'keep',choices:[{id:'delete',label:'残っているコピーを削除する',style:'danger',help:'移管先に残し、一覧のコピーを整理します。'},{id:'keep',label:'コピーを残す',help:'移管を実行し、一覧のコピーも保持します。'}]},id=>{
+    if(JSON.stringify(state)!==before)return;
+    state=proposed;
+    if(id==='delete'){
+      const parents=top.map(k=>I.get(k.id)).filter(x=>x.kind==='detail').map(x=>x.parentTask);
+      removeTasks(top.map(k=>k.id));
+      // 全詳細が移ったコピー元の空の親は残さない。ただし移行先・独自の業務は維持。
+      const empty=parents.filter(k=>k.originId&&k.status==='normal'&&I.get(k.originId)?.task?.text===k.text&&!detailsOf(k).length&&!keep.has(k.id)&&!linksOf(k.id).length);
+      removeTasks(empty.map(k=>k.id));
+    }
+    return finish();
+  });
 }
 
 function addTransition(src,toType,toId){
@@ -3515,21 +3594,26 @@ function detailDestination(s,t){
   if(matches.length>1)return null;
   const k=mkTask(s.parentTask.text);k.autoDetailParent=true;t.node.tasks.push(k);return k;
 }
-function moveRows(ids,toType,toId){
+function moveRows(ids,toType,toId,individual=false){
+  if(pendingAction)return;
   const I=buildIndex(),t=I.get(toId);
   if(!t||t.side!=='revised')return;
   const selected=new Set(ids);
   const parents=[...selected].map(id=>I.get(id)).filter(x=>isRow(x)&&x.side==='current'&&canMove(x.task)&&!(x.kind==='detail'&&selected.has(x.parentTask.id)));
   const items=parents.flatMap(x=>x.kind==='task'&&detailsOf(x.task).length?detailsOf(x.task).filter(canMove).map(v=>I.get(v.id)):[x]);
   if(!items.length){toast('移せる業務・詳細がありません');return;}
-  if(toType==='team'&&parents.every(x=>x.kind==='task')&&new Set(parents.map(x=>x.team.id)).size===1){
+  if(!individual&&toType==='team'&&parents.every(x=>x.kind==='task')&&new Set(parents.map(x=>x.team.id)).size===1){
     const team=parents[0].team,all=team.tasks.filter(canMove);
-    if(all.length>=2&&all.every(k=>parents.some(x=>x.task.id===k.id))&&confirm('係ごとの移管にしますか？（キャンセルで業務ごとに移す）')){
-      performLink({type:'team',id:team.id},'team',toId);return;
+    if(all.length>=2&&all.every(k=>parents.some(x=>x.task.id===k.id))){
+      return requestChoice({title:'係ごとの移管方法を選んでください',summary:'現行：'+pathOf(parents[0])+' → 改正後：'+pathOf(t)+' / '+all.length+'業務',tone:'info',safe:'cancel',choices:[
+        {id:'team',label:'係ごと移管する',style:'primary',help:'係単位でまとめて移管し、括弧でつなぎます。'},
+        {id:'rows',label:'業務ごとに移管する',help:'業務単位で個別の移管関係を作成します。'},
+        {id:'cancel',label:'移管を中止する',help:'図・保存・履歴は変更しません。'}
+      ]},id=>id==='team'?performLink({type:'team',id:team.id},'team',toId):id==='rows'?moveRows(ids,toType,toId,true):false);
     }
   }
   if(toType==='detailParent'&&t.kind!=='task')return;
-  const made=[],moved=[],destinations=new Map();
+  const before=JSON.stringify(state),made=[],moved=[],destinations=new Map();
   for(const x of items){
     let target=t.task,type=toType;
     if(toType==='team'){
@@ -3569,12 +3653,11 @@ function moveRows(ids,toType,toId){
     }
   }
   if(!moved.length){toast('同じリンクがすでにあります');return;}
-  cleanupLeftovers(moved,made);
-  ui.multi=[];validateSelection();commit();
-  toast(moved.length+'件を移しました／つなぎました');
+  return cleanupLeftovers(moved,made,before,()=>{ui.multi=[];validateSelection();commit();toast(moved.length+'件を移しました／つなぎました');});
 }
 
 function performLink(src,toType,toId){
+  if(pendingAction)return;
   if(src.type==='tasks')return moveRows(src.ids,toType,toId);
   const I=buildIndex(),s=I.get(src.id),t=I.get(toId);
   if(!s||!t||s.side!=='current'||t.side!=='revised')return;
@@ -3584,8 +3667,9 @@ function performLink(src,toType,toId){
     if(!isRow(t))return;
     if(s.node.tasks.some(k=>detailsOf(k).length)||t.kind==='detail'||detailsOf(t.task).length||toType==='detailParent')return moveRows(s.node.tasks.map(k=>k.id),toType,toId);
     if(state.links.some(l=>l.fromId===src.id&&l.toId===toId)){toast('同じリンクがすでにあります');return;}
+    const before=JSON.stringify(state);
     state.links.push({id:uid('link'),fromType:'team',fromId:src.id,toType:'task',toId,color:''});
-    cleanupLeftovers(s.node.tasks.map(k=>k.id),[toId]);commit();return;
+    return cleanupLeftovers(s.node.tasks.map(k=>k.id),[toId],before,()=>commit());
   }
   if(t.level!==2)return;
   if(state.links.some(l=>l.fromId===src.id&&l.toId===toId)){toast('同じリンクがすでにあります');return;}
@@ -3623,6 +3707,7 @@ function performLink(src,toType,toId){
       moved.push(k.id);keep.push(target.id);
     }
   }
+  const before=JSON.stringify(state);
   for(const {target,insert,add} of plan){
     if(insert)t.node.tasks.push(target);
     target.details.push(...add);
@@ -3630,8 +3715,7 @@ function performLink(src,toType,toId){
   state.links.push({id:uid('link'),fromType:'team',fromId:src.id,toType:'team',toId,color:''});
   // 同じ係にある継続・新設詳細なども、削除確認の対象から除外する。
   const destIds=t.node.tasks.flatMap(k=>[k.id,...detailsOf(k).map(v=>v.id)]);
-  cleanupLeftovers(moved,[...keep,...destIds]);
-  commit();toast('係ごと移管しました');
+  return cleanupLeftovers(moved,[...keep,...destIds],before,()=>{commit();toast('係ごと移管しました');});
 }
 function performMulti(ids,toType,toId){return moveRows(ids,toType,toId);}
 
@@ -4465,15 +4549,15 @@ function autoMatchRevised(s=state){
   },s);
   return { cont, moved };
 }
-function runImport(){
+function runImport(approved=false){
   const {rows}=parseImport($('#impText').value);
   if(!rows.length)return;
   const side=impSide(),mode=impMode();
-  if(mode==='replace'){
+  if(mode==='replace'&&approved!==true){
     if(side==='current'){
       const hasLinks=state.links.length>0,hasRev=state.revised.length>0;
-      if((state.current.length||hasRev)&&!confirm('現行側を取り込んだ内容で置き換えます。'+(hasLinks||hasRev?'\n改正後側との対応（コピー元・矢印）は外れます。改正後側を作り直す場合は、取り込み後に［改正後へコピー］を実行するか、改正後もテキストで取り込んでください。':'')+'\n（元に戻す で復元できます）'))return;
-    }else if(state.revised.length&&!confirm('改正後側を取り込んだ内容で置き換えます。\n改正後側の内容と矢印はすべて削除されます。（元に戻す で復元できます）'))return;
+      if(state.current.length||hasRev)return confirmAction('現行側を取り込み内容で置き換えますか？',`取り込み先：現行（左）／入力 ${rows.length}行。`,'現行側を置き換える',()=>runImport(true),{note:(hasLinks||hasRev?'改正後側との対応（コピー元・矢印）は外れます。必要に応じて改正後へコピーするか、改正後側も取り込んでください。':'')+' 元に戻す で復元できます。'});
+    }else if(state.revised.length)return confirmAction('改正後側を取り込み内容で置き換えますか？',`取り込み先：改正後（右）／入力 ${rows.length}行。`,'改正後側を置き換える',()=>runImport(true),{note:'既存の改正後側の内容・矢印・関連付箋を削除します。元に戻す で復元できます。'});
   }
   // 予測と同一の計画処理。確定時だけstateに反映して履歴を1件作る。
   const plan=importPlan(rows,side,mode);
@@ -4949,7 +5033,7 @@ function doPrint(){
   let failure='';
   const pages=makePrintPages(reason=>{failure=reason;});
   if(!pages){
-    alert(failure==='elbow'?'印刷用の中央幅では折れ線の間隔を確保できません。表示する部を絞るか、矢印の形を変更してから印刷してください。':'最小の組織単位でも用紙1枚に収まりません。図の文字サイズ・列幅を調整するか、変化のない業務を省くなど表示内容を減らすか、付箋を出力に含めない設定にしてください。');
+    notifyAction('印刷できません',failure==='elbow'?'印刷用の中央幅では折れ線の間隔を確保できません。表示する部を絞るか、矢印の形を変更してから印刷してください。':'最小の組織単位でも用紙1枚に収まりません。図の文字サイズ・列幅を調整するか、変化のない業務を省くなど表示内容を減らすか、付箋を出力に含めない設定にしてください。');
     return;
   }
   const pa=$('#printArea');
@@ -4966,12 +5050,14 @@ function saveJson(){
 }
 $('#fileInput').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
-  if (!f) return;
+  if (!f||pendingAction) return;
+  const initialState=state;
   try {
-    const s = normalize(JSON.parse(await f.text()));
+    const raw=await f.text();if(pendingAction||state!==initialState)return;
+    const s = normalize(JSON.parse(raw));
     setState(s); persist(); renderAll(); dirty = false;
     toast(`「${f.name}」を読み込みました`);
-  } catch (err) { alert('読み込めませんでした：' + err.message); }
+  } catch (err) { notifyAction('JSONを読み込めませんでした',f.name,'原因：'+err.message+'\n正しいJSONファイルを選び直してください。'); }
 });
 
 
@@ -4993,9 +5079,9 @@ function closeProjectDialog(){
   if(dlg.open){dlg.close();projectReturnFocus?.focus();}
   projectReturnFocus=null;
 }
-function createNewProject(mode,initial=false){
+function createNewProject(mode,initial=false,approved=false){
   if(!['sample','blank'].includes(mode))return false;
-  if(!initial&&!confirm('新規作成します。現在の内容は消えます（必要なら先に「保存」してください）。'))return false;
+  if(!initial&&!approved)return confirmAction('新規作成しますか？',mode==='sample'?'サンプルありで新規作成します。':'白紙から新規作成します。','新規作成する',()=>createNewProject(mode,false,true),{note:'現在の図と履歴を置き換えます。必要な図は先に［ファイル］→［保存］でJSONに保存してください。',cancel:'現在の図を残す'});
   const next=mode==='sample'?sampleState(true):blankState();
   closeProjectDialog();setState(next);ui.mode='edit';ui.previewNotesOpen=false;
   dirty=true;persist();renderAll();$('[data-menu="mFile"]')?.focus();return true;
@@ -5017,9 +5103,9 @@ const TUTORIAL_STEPS=[
   ['AI用プロンプトとテキスト取り込み','右の［編集パネル］→「はじめに」の［AI用プロンプト］を開きます。対象選択中はEscで選択解除するか、ここから既存のプロンプト画面を開けます。\n事務分掌規則・組織図・業務一覧をCSV（部,課,係,業務,詳細,状態）にする指示文です。［プロンプトをコピー］→利用が認められた生成AIに貼り付け、末尾に元資料を追加→CSVを原文と照合→［テキストで取り込む…］に貼り付け→現行／改正後・追加／置き換え・予測ツリー・警告を確認して取り込みます。\n所属団体の情報セキュリティ・生成AI利用ルールを守り、非公開資料は利用が認められたAIでのみ扱ってください。アプリはAIへ接続・送信しません。説明と画面確認だけで進めます。説明欄はスクロールできます。'],
   ['プレビュー・保存・出力','［プレビュー］に切り替えて仕上がりを確認します。［ファイル］→［保存］で編集用JSON、［出力］から画像や印刷用資料を作れます。実際の保存・印刷は不要です。']
 ];
-function restartTutorial(){
+function restartTutorial(approved=false){
   // 確認前には現在の図・履歴・自動保存・案内の進行を変更しない。
-  if(!confirm('チュートリアルをサンプルで最初から実施します。現在の図と元に戻す／やり直しの履歴は置き換わります。必要な図は先に［ファイル］→［保存］でJSONに保存してください。\n\n続けますか？'))return false;
+  if(approved!==true)return confirmAction('チュートリアルを最初から実施しますか？','サンプルに切り替えてチュートリアルを開始します。','チュートリアルを開始する',()=>restartTutorial(true),{note:'現在の図と履歴を置き換えます。必要な図は先に［ファイル］→［保存］でJSONに保存してください。',cancel:'現在の図を残す'});
   closeMenus();setState(sampleState());ui.mode='edit';ui.previewNotesOpen=false;
   dirty=true;persist();renderAll();startTutorial();return true;
 }
@@ -5313,16 +5399,16 @@ $('#chkAutosave').onchange = e => {
   try { localStorage.setItem(AUTOSAVE_KEY, ui.autosave ? '1' : '0'); if (!ui.autosave) localStorage.removeItem(STORE_KEY); else persist(); } catch (err) {}
   toast(ui.autosave ? 'ブラウザ内への自動保存をONにしました' : '自動保存をOFFにし、ブラウザ内の保存データを消去しました');
 };
-$('#btnClearStore').onclick = () => {
-  if (!confirm('このブラウザ内に保存されたデータを消去します（画面の内容はそのまま残ります）。')) return;
+$('#btnClearStore').onclick = () => confirmAction('ブラウザの保存データを消去しますか？','このブラウザ内の自動保存データを消去し、自動保存をOFFにします。画面の図は残ります。','保存データを消去する',()=>{
   try { localStorage.removeItem(STORE_KEY); } catch (e) {}
   if (ui.autosave){ ui.autosave = false; try { localStorage.setItem(AUTOSAVE_KEY, '0'); } catch (e) {} }
   renderToolbar(); toast('ブラウザ内の保存データを消去し、自動保存をOFFにしました');
-};
+},{note:'消去したブラウザ内の保存データは元に戻せません。必要な図はJSONに保存してください。'});
 
 document.addEventListener('keydown', e => {
   if(e.defaultPrevented||e.isComposing||e.keyCode===229)return;
   // ネイティブのモーダル内では図のショートカットを実行しない。
+  if(pendingAction){if((e.ctrlKey||e.metaKey)&&['s','z','y','f'].includes(e.key.toLowerCase()))e.preventDefault();return;}
   if($('#newProjectDlg').open||pendingRename)return;
   const inField=isTypingTarget(e.target);
   if(panDrag||objectDrag){if(e.key==='Escape'){e.preventDefault();resetPan();}return;}
@@ -5372,6 +5458,9 @@ window.addEventListener('beforeunload', e => { if (!ui.autosave && dirty){ e.pre
 
 /* ---------- 起動 ---------- */
 (function init(){
+  $('#toolbarVersion').textContent='v'+APP_VERSION;
+  $('#fileVersion').textContent='アプリのバージョン：'+APP_VERSION;
+  $('#projectVersion').textContent='Version '+APP_VERSION;
   let saved = null;
   try {
     ui.autosave = localStorage.getItem(AUTOSAVE_KEY) !== '0';
