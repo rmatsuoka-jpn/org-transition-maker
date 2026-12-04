@@ -39,6 +39,11 @@ async function main() {
     page.setDefaultTimeout(15000);
     const click = s => page.locator(s).click();
     const value = () => page.locator('#titleInput').inputValue();
+    const loadJson = async file => {
+      const needsConfirm=await page.evaluate(()=>!!(state.current.length||state.revised.length||dirty||undoStack.length||redoStack.length));
+      await page.locator('#fileInput').setInputFiles(file);
+      if(needsConfirm)await page.locator('#actionChoices [data-choice="apply"]').click();
+    };
     const snapshot = () => page.evaluate(() => JSON.parse(JSON.stringify(state)));
     const menu = async (m, s) => { await click('[data-menu="' + m + '"]'); await click(s); };
     const snap = async name => {
@@ -96,7 +101,7 @@ async function main() {
     pass('業務紐づけ・Undo/Redo');
     const json = await download('mFile', '#btnSave', 'sample-saved.json');
     assert.deepEqual(JSON.parse(json), after);
-    await page.locator('#fileInput').setInputFiles(path.join(root, 'samples/sample-city-reorg.json'));
+    await loadJson(path.join(root, 'samples/sample-city-reorg.json'));
     await page.waitForFunction(() => document.querySelector('#titleInput').value.includes('サンプル市'));
     await assertDiagram();
     await snap('04-city-edit');
@@ -104,7 +109,7 @@ async function main() {
     await assertDiagram();
     await snap('05-city-preview');
     await click('#segEdit');
-    await page.locator('#fileInput').setInputFiles(path.join(out, 'sample-saved.json'));
+    await loadJson(path.join(out, 'sample-saved.json'));
     await page.waitForFunction(() => document.querySelector('#titleInput').value === '【架空】CI確認');
     assert.deepEqual(await snapshot(), after);
     pass('JSON保存・都市サンプル読込・プレビュー・再読込');
@@ -138,7 +143,7 @@ async function main() {
     assert.deepEqual(JSON.parse(detailJson),detailBefore);
     await page.evaluate(()=>{setState(defaultState());renderAll();});
     assert.equal(await page.evaluate(id=>buildIndex().has(id),detailCase.parent),false);
-    await page.locator('#fileInput').setInputFiles(path.join(out,'detail-saved.json'));
+    await loadJson(path.join(out,'detail-saved.json'));
     await page.waitForFunction(id=>buildIndex().get(id)?.task.autoDetailParent===true,detailCase.parent);
     assert.deepEqual(await snapshot(),detailBefore);
     await page.evaluate(({detail})=>{removeTasks([detail]);commit();},detailCase);
@@ -278,7 +283,7 @@ async function main() {
     const renamed=await snapshot();
     const saved=await download('mFile','#btnSave','interaction-saved.json');
     assert.deepEqual(JSON.parse(saved),renamed);
-    await page.locator('#fileInput').setInputFiles(path.join(out,'interaction-saved.json'));
+    await loadJson(path.join(out,'interaction-saved.json'));
     await page.waitForFunction(({e})=>buildIndex().get(e)?.task.text==='CI変更元のみ',ids);
     assert.deepEqual(await snapshot(),renamed);
     // 異名は確認せず変更元のみ。一覧編集のEnterは双方変更と次行追加を単一履歴にする。
@@ -355,6 +360,29 @@ async function main() {
     await page.locator('#fileInput').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('not JSON')});
     await page.locator('#actionDlg[open]').waitFor();await snap('16-json-warning');await click('#actionChoices [data-choice="close"]');
     assert.deepEqual(await snapshot(),choiceBefore);
+    // #97 正規JSONの置換中止と履歴・ブラウザ保存の不変性。
+    const history97=()=>page.evaluate(()=>JSON.stringify([state,undoStack,redoStack,lastSnap,localStorage.getItem(STORE_KEY)]));
+    const before97=await history97();
+    await page.locator('#fileInput').setInputFiles(path.join(out,'sample-saved.json'));
+    await page.locator('#actionDlg[open]').waitFor();
+    await page.keyboard.press('Escape');assert.equal(await history97(),before97);
+    const broken97=await snapshot();broken97.current[0].children=null;
+    await page.locator('#fileInput').setInputFiles({name:'invalid-structure.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(broken97))});
+    await page.locator('#actionChoices [data-choice="close"]').click();assert.equal(await history97(),before97);
+    const storage97=await page.evaluate(()=>{
+      const oldSet=Storage.prototype.setItem,oldRemove=Storage.prototype.removeItem;
+      try{
+        Storage.prototype.setItem=function(k,v){if(k===STORE_KEY)throw Error('試験');return oldSet.call(this,k,v);};
+        const failed=persist()===false&&storageWarning.includes('自動保存できません');
+        Storage.prototype.setItem=oldSet;
+        const recovered=persist()===true&&!storageWarning;
+        Storage.prototype.removeItem=function(k){if(k===STORE_KEY)throw Error('試験');return oldRemove.call(this,k);};
+        const clearFailed=disableAutosave()===false&&storageWarning.includes('消去できません')&&localStorage.getItem(STORE_KEY)!==null;
+        return {failed,recovered,clearFailed};
+      }finally{Storage.prototype.setItem=oldSet;Storage.prototype.removeItem=oldRemove;ui.autosave=true;localStorage.setItem(AUTOSAVE_KEY,'1');persist();renderToolbar();}
+    });
+    assert.deepEqual(storage97,{failed:true,recovered:true,clearFailed:true});
+    pass('#97 JSON置換取消・異常入力・履歴保持・自動保存と消去の失敗通知');
     assert.equal(await page.locator('#toolbarVersion').innerText(),'v'+appVersion);
     await click('[data-menu="mFile"]');assert.equal(await page.locator('#fileVersion').innerText(),'アプリのバージョン：'+appVersion);await snap('17-file-version');await page.keyboard.press('Escape');
     await page.evaluate(()=>{ui.selected=null;ui.multi=[];setPanelOpen(true);renderPanel();});
@@ -409,7 +437,7 @@ async function main() {
     await click('#btnUndo');assert.deepEqual(await snapshot(),base81);
     await click('#btnRedo');assert.deepEqual(await snapshot(),done81);
     const save81=await download('mFile','#btnSave','org-match.json');assert.deepEqual(JSON.parse(save81),done81);
-    await page.locator('#fileInput').setInputFiles(path.join(out,'org-match.json'));
+    await loadJson(path.join(out,'org-match.json'));
     await page.waitForFunction(()=>state.revised.length===2);
     assert.deepEqual(await snapshot(),done81);
     await page.evaluate(()=>{state.meta.settings.alignLevel=2;renderAll();});
@@ -453,7 +481,7 @@ async function main() {
     await assertDiagram();await snap('26-bulk-section-confirmed');
     await click('#btnUndo');assert.deepEqual(await snapshot(),before80);await click('#btnRedo');assert.deepEqual(await snapshot(),done80);
     const save80=await download('mFile','#btnSave','bulk-transfer.json');assert.deepEqual(JSON.parse(save80),done80);
-    await page.locator('#fileInput').setInputFiles(path.join(out,'bulk-transfer.json'));await page.waitForFunction(()=>state.links.length===2);
+    await loadJson(path.join(out,'bulk-transfer.json'));await page.waitForFunction(()=>state.links.length===2);
     assert.deepEqual(await snapshot(),done80);
     // 別の課に残存コピーを置き、詳細非表示・別倍率でも課全体の移管と整理を確認する。
     const residual80=await page.evaluate(s=>{
@@ -520,7 +548,7 @@ async function main() {
     assert((await page.locator('#impWarnings').innerText()).includes('引用符'));
     await snap('64-01-import-warning');
     assert(!(await snapshot()).current.length);
-    await click('#impRun');
+    await click('#impRun');await apply();
     const current64=await snapshot();
     const n64=await page.evaluate(()=>[...buildIndex().values()].filter(x=>x.side==='current'&&x.kind==='task').length);
     assert.equal(n64,73);assert.equal(current64.current.length,6);
@@ -546,17 +574,17 @@ async function main() {
     assert.equal(check64.leaks,6);assert.equal(check64.orphans,4);
     const importSaved64=await download('mFile','#btnSave','64-city-import.json');
     assert.deepEqual(JSON.parse(importSaved64),imported64);
-    await page.locator('#fileInput').setInputFiles(path.join(root,'samples/sample-city-reorg.json'));
+    await loadJson(path.join(root,'samples/sample-city-reorg.json'));
     await page.waitForFunction(()=>state.meta.title.includes('サンプル市')&&runChecks().leaks.length===0&&runChecks().orphans.length===0);
     const city64=await snapshot();
-    await page.locator('#fileInput').setInputFiles(path.join(out,'64-city-import.json'));
+    await loadJson(path.join(out,'64-city-import.json'));
     await page.waitForFunction(()=>runChecks().leaks.length===6&&runChecks().orphans.length===4);
     assert.deepEqual(await snapshot(),imported64);
     await snap('64-04-imported-checks');
     pass('#64 白紙・CSV警告・現行73業務・コピー・Undo/Redo・両側取込・JSON往復');
 
     // 完成済みの都市・詳細・付箋・折れ線サンプルで出力と実ブラウザの描画を確認。
-    await page.locator('#fileInput').setInputFiles(path.join(root,'samples/sample-city-reorg.json'));
+    await loadJson(path.join(root,'samples/sample-city-reorg.json'));
     await page.waitForFunction(()=>state.meta.title.includes('サンプル市')&&runChecks().leaks.length===0&&runChecks().orphans.length===0);
     assert.deepEqual(await snapshot(),city64);
     const expectedCsv64=await page.evaluate(()=>transitionRows());
@@ -625,7 +653,7 @@ async function main() {
     // 詳細の統合・分割と付箋を完成図の実ファイルで確認。
     for(const name of ['sample-task-details','sample-sticky-notes','sample-elbow-arrows']){
       const input64=JSON.parse(await fs.readFile(path.join(root,'samples',name+'.json'),'utf8'));
-      await page.locator('#fileInput').setInputFiles(path.join(root,'samples',name+'.json'));
+      await loadJson(path.join(root,'samples',name+'.json'));
       await page.waitForFunction(title=>state.meta.title===title,input64.meta.title);
       await assertDiagram();
       if(name==='sample-sticky-notes')await page.evaluate(()=>{state.meta.settings.includeNotes=true;renderAll();});
@@ -678,7 +706,35 @@ async function main() {
     }
     pass('#64 ページ間参照・同一番号の両端・A4/A3実PDF');
 
-    report.csp = await page.evaluate(() => window.__ciCsp || []);
+    // #97 外部入力の表示・CSV実出力・SVG・印刷。架空データの文字列と保存モデルを照合する。
+    const special97=await page.evaluate(()=>{
+      const d=defaultState(),dep=mkNode(0,'架空部'),sec=mkNode(1,'架空課'),team=mkNode(2,'架空係');
+      d.meta.title='架空 ＜確認＞';dep.children=[sec];sec.children=[team];team.tasks=[mkTask('=文字列'),mkTask('<確認>&"')];d.current=[dep];return d;
+    });
+    await page.locator('#fileInput').setInputFiles({name:'security-fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(special97))});
+    await apply();await page.waitForFunction(()=>state.meta.title==='架空 ＜確認＞');
+    const specialState97=await snapshot();
+    assert.deepEqual(specialState97,special97);
+    assert(await page.locator('#diagram text').evaluateAll(els=>els.some(e=>e.textContent==='<確認>&"')));
+    const safeCsv97=(await download('mExport','#btnCsv','97-safe.csv')).toString('utf8');
+    assert(safeCsv97.includes("\"'=文字列\"")&&safeCsv97.includes('<確認>&""'));
+    const safeSvg97=(await download('mExport','#btnSvg','97-safe.svg')).toString('utf8');
+    assert(safeSvg97.includes('&lt;確認&gt;&amp;&quot;'));
+    assert(await page.evaluate(svg=>{const doc=new DOMParser().parseFromString(svg,'image/svg+xml');return !doc.querySelector('parsererror')&&[...doc.querySelectorAll('text')].some(t=>t.textContent==='<確認>&"');},safeSvg97));
+    await menu('mExport','#btnPrint');
+    assert(await page.locator('#printArea text').evaluateAll(els=>els.some(e=>e.textContent==='<確認>&"')));
+    await page.evaluate(()=>document.querySelector('#printArea').innerHTML='');
+    assert.deepEqual(await snapshot(),specialState97);
+    await snap('97-special-text');
+    pass('#97 外部入力文字列の編集・CSV実出力・SVG・印刷DOMと元データ保持');
+    await page.evaluate(()=>{localStorage.setItem(STORE_KEY,'invalid');localStorage.setItem(AUTOSAVE_KEY,'1');});
+    report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
+    await page.reload();
+    await page.waitForFunction(()=>!ui.autosave&&storageWarning.includes('復元できません'));
+    assert.equal(await page.evaluate(()=>localStorage.getItem(STORE_KEY)),'invalid');
+    await page.evaluate(()=>{localStorage.removeItem(STORE_KEY);localStorage.setItem(AUTOSAVE_KEY,'1');});
+    pass('#97 自動保存の復元失敗時に元の保存データを保護');
+    report.csp.push(...await page.evaluate(() => window.__ciCsp || []));
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
     try{
@@ -705,7 +761,7 @@ async function main() {
     if (page) await page.screenshot({ path: path.join(out, 'failure.png') }).catch(() => {});
     throw err;
   } finally {
-    if (page) report.csp = await page.evaluate(() => window.__ciCsp || []).catch(() => ['CSP記録取得失敗']);
+    if (page) report.csp = [...new Set([...report.csp,...await page.evaluate(() => window.__ciCsp || []).catch(() => ['CSP記録取得失敗'])])];
     await browser.close();
     await fs.writeFile(path.join(out, 'browser-result.json'), JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report));
