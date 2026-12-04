@@ -21,6 +21,10 @@
 - 管理者はSettingsのAdvanced Security（表示名は環境による）でSecret Scanning、Push Protection、Dependency graph・Dependabot alerts、Private vulnerability reportingの利用可否と状態を確認する。アカウントの二要素認証は本人が確認する。利用不可・未実施は記録し、秘密情報や未修正の問題の詳細を公開Issueに書かない。非公開報告経路は有効化・確認できたものだけを案内する。
 - Releaseの変更不可設定と配布候補・再取得物のSHA-256照合は [配布手順](RELEASE.md) に従う。設定変更は管理者承認、有料サービスや権限拡大は無断で導入しない。
 
+## アプリのセキュリティ検証範囲（#97）
+
+[セキュリティ開発ガイド](https://github.com/rmatsuoka-jpn/only-CGTP-manual/blob/main/docs/security-guide.md)を参考に、単一HTML・閉域・認証なしの構成では、外部入力の妥当性、表示・出力時の安全性、作業データ・履歴の保護、自動保存・消去の成否、外部通信・CSPを重点とする。通常の実装・レビュー・既存CIに組み込み、変更のリスクに応じて検証範囲を見直す。専用CIや一律の全面監査は設けない。正式配布済みv1.0.0（スキーマ6）の正規保存データとの互換性を確認し、実務データを試験に使用しない。
+
 ## 実行方法
 Node.js、npm、Chrome/Chromium、日本語フォントがある場合：
 ```sh
