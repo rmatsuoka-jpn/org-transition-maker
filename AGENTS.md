@@ -70,6 +70,8 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 - 開発専用のテスト依存・CIフォントは許容するが、アプリ本体・配布物へのnpm依存、ビルド、外部通信、CSP緩和は禁止のまま。詳細は [開発環境](docs/chatgpt-development-environment.md) を参照する。
 - PR更新時のCIはドラフトでも実行し、古い同一PRのrunはキャンセルする。変更に関連するテストに限定し、最終HEADの結果と成果物を確認してPRに記録する。
 
+- 正式公開後はv1.0.0（スキーマ6）との互換性を維持する。外部入力・出力・ブラウザ保存を変更する際は、[セキュリティ開発ガイド](https://github.com/rmatsuoka-jpn/only-CGTP-manual/blob/main/docs/security-guide.md) と [開発環境](docs/chatgpt-development-environment.md) の検証範囲に従い、異常入力・状態保護・表示／出力・保存成否を重点確認する。未確認事項・未修正の問題の詳細は公開PRに載せない。
+
 ## 作業の進め方
 
 1. **原則として1つのイシューにつき、1つのブランチ・1つのプルリクエスト**で対応する。
