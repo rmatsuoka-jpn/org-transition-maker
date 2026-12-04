@@ -177,7 +177,7 @@ async function main() {
     const rect=(kind,id)=>page.locator('#diagram rect[data-kind="'+kind+'"][data-id="'+id+'"]:not(.hitpad)');
     const point=async l=>{const b=await l.boundingBox();assert(b);return {x:b.x+b.width/2,y:b.y+b.height/2};};
     const drag=async (source,dest,check,cancel=false)=>{
-      const a=await point(source),b=await point(dest);
+      const a=await point(source),b=typeof dest==='function'?await dest():await point(dest);
       await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(b.x,b.y,{steps:10});
       await check();if(cancel)await page.keyboard.press('Escape');await page.mouse.up();
       assert(await page.locator('#dropHint').isHidden());
@@ -187,11 +187,25 @@ async function main() {
       assert((await page.locator('#dropHint').innerText()).includes('紐づけ'));
       assert(await rect('task',ids.dst).evaluate(el=>el.classList.contains('drop-target')));
       await snap('08-drop-row');
-    },true);
-    assert.deepEqual(await snapshot(),dragBefore);
+    });
+    assert(await page.evaluate(({a,dst})=>state.links.some(l=>l.fromId===a&&l.toId===dst),ids));
+    await click('#btnUndo');assert.deepEqual(await snapshot(),dragBefore);
     await drag(rect('task',ids.a),rect('task',ids.e),async()=>{
       assert((await page.locator('#dropHint').innerText()).includes('詳細'));
       await snap('09-drop-detail');
+    });
+    assert(await page.evaluate(({a,e})=>state.links.some(l=>l.fromId===a&&l.toId===e),ids));
+    await click('#btnUndo');assert.deepEqual(await snapshot(),dragBefore);
+    // 同じ行の中央ではなく、箱の内側の外周に狙いを移しても係になる。
+    const rail=async()=>{
+      const box=await rect('taskbox',ids.team).boundingBox(),row=await rect('task',ids.dst).boundingBox();
+      assert(box&&row);return {x:box.x+4,y:row.y+row.height/2};
+    };
+    await drag(rect('task',ids.a),rail,async()=>{
+      assert((await page.locator('#dropHint').innerText()).includes('へ移管'));
+      assert(await rect('taskbox',ids.team).evaluate(el=>el.classList.contains('drop-target')));
+      assert(!(await rect('task',ids.dst).evaluate(el=>el.classList.contains('drop-target'))));
+      await snap('12-drop-rail');
     },true);
     assert.deepEqual(await snapshot(),dragBefore);
     await drag(rect('task',ids.a),rect('node',ids.team),async()=>{
@@ -208,6 +222,13 @@ async function main() {
     await rect('task',ids.b).dblclick();
     await page.locator('#inlineName').fill('CI双方変更');
     assert(await page.locator('#renameDlg').isHidden());
+    // 実IMEの代用としてcompositionイベントと変換中Enterの抑止を確認。
+    await page.locator('#inlineName').dispatchEvent('compositionstart');
+    await page.locator('#inlineName').press('Enter');
+    assert(await page.locator('#renameDlg').isHidden());
+    assert(await page.locator('#inlineName').isVisible());
+    assert.deepEqual(await snapshot(),dragBefore);
+    await page.locator('#inlineName').dispatchEvent('compositionend');
     await page.locator('#inlineName').press('Enter');
     await page.locator('#renameDlg[open]').waitFor();
     assert.deepEqual(await snapshot(),dragBefore);
@@ -229,7 +250,19 @@ async function main() {
     await page.locator('#fileInput').setInputFiles(path.join(out,'interaction-saved.json'));
     await page.waitForFunction(({e})=>buildIndex().get(e)?.task.text==='CI変更元のみ',ids);
     assert.deepEqual(await snapshot(),renamed);
-    pass('#72 直接編集・パネル・双方／変更元のみ／キャンセル・Undo/Redo・JSON');
+    // 異名は確認せず変更元のみ。一覧編集のEnterは双方変更と次行追加を単一履歴にする。
+    await rect('task',ids.e).dblclick();
+    await page.locator('#inlineName').fill('CI異名の再変更');await page.locator('#inlineName').press('Enter');
+    assert(await page.locator('#renameDlg').isHidden());
+    assert.deepEqual((await names()).slice(2),['CI詳細','CI異名の再変更']);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),renamed);
+    await rect('node',ids.team).click();
+    const listInput=page.locator('[data-task-input="'+ids.dst+'"]');
+    await listInput.fill('CI一覧で双方');await listInput.press('Enter');
+    await page.locator('#renameDlg[open]').waitFor();await click('#renameBoth');
+    assert.deepEqual((await names()).slice(0,2),['CI一覧で双方','CI一覧で双方']);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),renamed);
+    pass('#72 直接編集・パネル・一覧Enter・双方／変更元のみ／キャンセル・異名・模擬IME・Undo/Redo・JSON');
     await page.setViewportSize({ width: 1024, height: 768 });
     await assertDiagram();
     await snap('06-narrow');
