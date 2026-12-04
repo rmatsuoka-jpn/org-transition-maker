@@ -471,6 +471,7 @@
         <hr>
         <div class="mrow" title="ブラウザ内に自動保存します（共用端末ではOFF推奨）"><span>ブラウザに自動保存</span><label class="switch"><input type="checkbox" id="chkAutosave" aria-label="ブラウザに自動保存"><span></span></label></div>
         <button class="mi danger" id="btnClearStore"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>ブラウザの保存データを消去</button>
+        <div id="storageWarning" class="app-version" role="status" hidden></div>
         <div id="fileVersion" class="app-version"></div>
       </div>
     </div>
@@ -709,10 +710,10 @@ const WELCOME_KEY='otm:welcome-v1';
 /* ---------- ユーティリティ ---------- */
 const $ = s => document.querySelector(s);
 const uid = p => p + '_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu,'\uFFFD').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lvName = lv => (state.meta.headers[lv] || '').replace(/名$/, '') || ['部','課','係','業務'][lv];
 const sideName = s => s === 'current' ? '現行' : '改正後';
-function toast(msg, ms = 2600){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms); }
+function toast(msg, ms = 2600){ const t = $('#toast'); t.textContent = storageWarning&&msg!==storageWarning?msg+' ／ '+storageWarning:msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms); }
 function h(tag, props, ...kids){
   const el = document.createElement(tag);
   kids.flat(Infinity).forEach(c => { if (c == null || c === false) return; el.append(c.nodeType ? c : document.createTextNode(String(c))); });
@@ -1155,7 +1156,7 @@ function commit(opts = {}){
   const now = JSON.stringify(state);
   if (now !== lastSnap){
     undoStack.push(lastSnap); if (undoStack.length > 50) undoStack.shift();
-    redoStack = []; lastSnap = now; dirty = true; persist();
+    redoStack = []; lastSnap = now; dirty = true; if(opts.persist!==false)persist();
   }
   if(opts.diagram!==false)renderDiagram(); renderToolbar();
   if (opts.panel !== false) renderPanel();
@@ -1185,9 +1186,111 @@ function validateSelection(){
   const { kind, id } = ui.selected;
   if (kind === 'note' ? !state.notes.some(n=>n.id===id) : kind === 'link' ? !state.links.some(l => l.id === id) : (kind !== 'header' && !I0.has(id))) ui.selected = null;
 }
+let storageWarning='';
+function showStorageWarning(message){
+  storageWarning=message;
+  const status=$('#storageWarning');if(status){status.textContent=message;status.hidden=!message;}
+  if(message)toast(message,7000);
+}
 function persist(){
-  if (!ui.autosave) return;
-  try { localStorage.setItem(STORE_KEY, lastSnap); } catch (e) { /* 保存不可環境では無視 */ }
+  if (!ui.autosave) return false;
+  try { localStorage.setItem(STORE_KEY,lastSnap); showStorageWarning(''); return true; }
+  catch(e){showStorageWarning('自動保存できませんでした。［保存］でJSONを保存してください。');return false;}
+}
+function disableAutosave(){
+  ui.autosave=false;
+  let removed=false,preference=false;
+  try{localStorage.removeItem(STORE_KEY);removed=localStorage.getItem(STORE_KEY)===null;}catch(e){}
+  try{localStorage.setItem(AUTOSAVE_KEY,'0');preference=localStorage.getItem(AUTOSAVE_KEY)==='0';}catch(e){}
+  renderToolbar();
+  if(removed&&preference){showStorageWarning('');toast('ブラウザ内の保存データを消去し、自動保存をOFFにしました');return true;}
+  showStorageWarning((removed?'保存データは消去しました。':'保存データを消去できませんでした。')+(preference?'':'OFF設定を保存できませんでした。')+' 現在の画面では自動保存をOFFにしました。ブラウザの設定を確認してください。');
+  return false;
+}
+
+/* 外部入力の検証（#97）。通常の自治体データを想定し、異常な入力だけを止める。
+   文字数はUTF-16単位。ファイル容量は読込前にも確認する。 */
+const INPUT_LIMITS=Object.freeze({jsonBytes:32*1024*1024,csvChars:8*1024*1024,rows:20000,items:100000,text:16384,id:128});
+const invalidInput=message=>{throw new Error(message);};
+function validateInputText(value,label='文字列'){
+  if(typeof value!=='string'||value.length>INPUT_LIMITS.text||/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/u.test(value))invalidInput(label+'の型・長さ・文字を確認してください');
+}
+function validateSavedData(obj){
+  const record=(v,label)=>{if(!v||typeof v!=='object'||Array.isArray(v))invalidInput(label+'の形式が正しくありません');};
+  const list=(v,label)=>{if(!Array.isArray(v)||v.length>INPUT_LIMITS.items)invalidInput(label+'の形式または件数が正しくありません');};
+  const id=(v)=>{if(typeof v!=='string'||v.length>INPUT_LIMITS.id||! /^[A-Za-z0-9_-]+$/.test(v)||Object.hasOwn(Object.prototype,v))invalidInput('識別子の形式が正しくありません');};
+  const field=(o,k)=>{if(Object.hasOwn(o,k))validateInputText(o[k],k);};
+  const bool=(o,k)=>{if(Object.hasOwn(o,k)&&typeof o[k]!=='boolean')invalidInput(k+'の形式が正しくありません');};
+  const choice=(o,k,values)=>{if(Object.hasOwn(o,k)&&!values.includes(o[k]))invalidInput(k+'の値が正しくありません');};
+  record(obj,'保存データ');
+  if(obj.schemaVersion!==undefined&&(!Number.isInteger(obj.schemaVersion)||obj.schemaVersion<1||obj.schemaVersion>SCHEMA_VERSION))invalidInput('対応していない保存形式です');
+  const ids=new Map(),origins=[];let count=0;
+  const register=(o,kind,side)=>{
+    record(o,kind);id(o.id);
+    if(ids.has(o.id))invalidInput('識別子が重複しています');
+    if(++count>INPUT_LIMITS.items)invalidInput('データ件数が上限を超えています');
+    ids.set(o.id,{kind,side});
+    if(Object.hasOwn(o,'originId')){id(o.originId);origins.push({id:o.originId,kind,side});}
+  };
+  const walk=(nodes,level,side)=>{
+    list(nodes,'組織');
+    for(const n of nodes){
+      register(n,['dept','sec','team'][level],side);
+      for(const k of ['name','prevName','note'])field(n,k);
+      bool(n,'skip');choice(n,'status',['normal','new','abolished','renamed']);
+      if(level<2){if(Object.hasOwn(n,'tasks'))invalidInput('組織階層が正しくありません');walk(n.children,level+1,side);}
+      else{
+        if(Object.hasOwn(n,'children'))invalidInput('組織階層が正しくありません');
+        list(n.tasks,'業務');
+        for(const t of n.tasks){
+          register(t,'task',side);field(t,'text');bool(t,'autoDetailParent');choice(t,'status',['normal','new','abolished']);
+          if(t.details===undefined&&obj.schemaVersion!==SCHEMA_VERSION)continue;
+          list(t.details,'詳細');
+          for(const d of t.details){register(d,'detail',side);field(d,'text');choice(d,'status',['normal','new','abolished']);if(Object.hasOwn(d,'details'))invalidInput('詳細の階層が正しくありません');}
+        }
+      }
+    }
+  };
+  walk(obj.current,0,'current');walk(obj.revised,0,'revised');
+  if(obj.meta!==undefined){
+    record(obj.meta,'基本情報');field(obj.meta,'title');
+    if(obj.meta.headers!==undefined){list(obj.meta.headers,'見出し');if(obj.meta.headers.length!==4)invalidInput('見出しの数が正しくありません');obj.meta.headers.forEach(v=>validateInputText(v,'見出し'));}
+    if(obj.meta.settings!==undefined){
+      const st=obj.meta.settings;record(st,'表示設定');
+      for(const k of ['autoTaskWidth','showLegend','showCounts','onlyChanged','collapseUnchanged','omitUnchangedTasks','showDetails','includeNotes'])bool(st,k);
+      choice(st,'diagramSize',['small','medium','large']);choice(st,'arrowStyle',['curve','elbow','straight']);choice(st,'alignLevel',[0,1,2]);choice(st,'printPaper',['A4','A3']);
+      if(st.centerGap!==undefined&&(typeof st.centerGap!=='number'||!Number.isFinite(st.centerGap)))invalidInput('中央幅が正しくありません');
+      if(st.diagramWidths!==undefined&&(!Array.isArray(st.diagramWidths)||st.diagramWidths.length!==4||!st.diagramWidths.every(v=>typeof v==='number'&&Number.isFinite(v))))invalidInput('列幅が正しくありません');
+      if(st.hidden!==undefined){list(st.hidden,'非表示設定');st.hidden.forEach(id);}
+    }
+  }
+  // v1.0.0は削除済みの組織のコピー元IDを保持する場合がある。存在する参照の方向・種類は検証し、欠落した組織のコピー元だけは互換性のため許容する。
+  for(const o of origins){
+    const target=ids.get(o.id);
+    if(o.side!=='revised'||(target?(target.side!=='current'||target.kind!==o.kind):['task','detail'].includes(o.kind)))invalidInput('コピー元の参照が正しくありません');
+  }
+  const endpoint=(key,kind,side)=>{id(key);const v=ids.get(key);return v&&v.kind===kind&&v.side===side&&['team','task','detail'].includes(kind);};
+  list(obj.links,'リンク');
+  for(const l of obj.links){
+    register(l,'link',null);
+    if(!endpoint(l.fromId,l.fromType,'current')||!endpoint(l.toId,l.toType,'revised'))invalidInput('リンクの参照が正しくありません');
+    if(l.color!==undefined&&(typeof l.color!=='string'||! /^(?:#[0-9a-fA-F]{6})?$/.test(l.color)))invalidInput('リンクの色が正しくありません');
+  }
+  if(obj.notes!==undefined){
+    list(obj.notes,'付箋');
+    for(const n of obj.notes){register(n,'note',null);id(n.targetId);if(!ids.get(n.targetId)?.side)invalidInput('付箋の参照が正しくありません');field(n,'text');choice(n,'color',['yellow','blue','pink']);}
+  }
+}
+function utf8InputBytes(raw){
+  let bytes=0;for(const ch of raw){const n=ch.codePointAt(0);bytes+=n<=127?1:n<=2047?2:n<=65535?3:4;if(bytes>INPUT_LIMITS.jsonBytes)break;}
+  return bytes;
+}
+function parseSavedJson(raw){
+  if(typeof raw!=='string'||raw.length>INPUT_LIMITS.jsonBytes||utf8InputBytes(raw)>INPUT_LIMITS.jsonBytes)invalidInput('JSONの容量が上限（32 MiB）を超えています');
+  let obj;
+  try{obj=JSON.parse(raw.replace(/^\uFEFF/,''));}catch(e){invalidInput('JSONの形式が正しくありません');}
+  validateSavedData(obj);
+  return normalize(obj);
 }
 
 /* 読み込み時の検証・正規化 */
@@ -2992,7 +3095,7 @@ function panelHome(){
       guideList('［ファイル］→［保存］（Ctrl+S）、［開く…］で作業再開。',
         '［出力］→画像コピー／PNG／SVG／遷移サマリー（CSV）。',
         '［印刷用紙］を選び、［印刷 / PDF］で出力。'),
-      guideNote('再編集にはJSONが必要。共有端末ではブラウザ自動保存をオフに。'),
+      guideNote('再編集にはJSONが必要。共有端末ではブラウザ自動保存をオフにし、消去の結果を確認してください。自動保存できない場合もJSONで保存してください。'),
       guideMore('output-detail','画像の便利な出力',guideList('［画像を16:9で出力（余白追加）］：スライド用。','［部ごとにPNGで保存（ZIP）］：部別資料用。'))),
     guideSec('about','このアプリについて',
       h('div',{class:'app-about'},h('img',{src:'data:image/webp;base64,UklGRj4CAABXRUJQVlA4IDICAABQDgCdASpgAGAAPm00l0gkIqIhJlSZYIANiWMA1EPq/AcQHypuAfjPeAeYDoK/5HfHt5cfYRgHaX2BcIEMUG06AQz1Leisp+GwjSHov3cvM9H92ghAzabDcYWh/U8KX/3WoDHOjhSvG2ZNHTcEocTn6I1zASFTKrkWCgAA/vunpK5xw1ACQsSdFbM3qFk26n28lXPWledOFp5JBhRz9dJoE2P3q+a/krLyskiIBbipL8May0Ca5cBFC0Qn7J5zi5Y5pWPbmUiw/e0MQrz7q26WtKpJTkmjkkigpjydSIaU7/vvyqBSDi2gL+RlvtmAEWR4jvdGDhpVaXEwDZaS8TW7CfMpcT1mggQUIWc6af3HOufpN76Pfm0bkZy2cE09i5Rcp6P7vYlINAvEzdRFy7lz6SeP75V8Hqa2cO8LzzHpMFShlqOOB7fBATC3OSR5ORpYN5rKOT131nPLGEC8ZBI7kwObs3H2AOKCLcmbqXABDrT4fEVmMfB/zdglxh6LMVWRez1xPJlrfLF8AzqgGSPLi5e4sA/YsXgdeOZrRcP0jgYzr7Ksz1AUxKr3vL6Dx/kt7wKuw7XZiUv9rX7R1Ow+uFs2rdo4fZ4Wx2AUgFqP3oSPGdZ63Uue7VcUaMZ1BFvrFX8lGOAZjCAINMDDQQZrNg1XetKvlV8IQgq+VF6Q2NvorNtDZZ1EmCu0sWqKOQ/OOR1Uh6Tt+NY0vUnprq9OXey2apOnrV0Jrks8eSAAAAAA',alt:'作者の芽のマーク',width:48,height:48}),h('div',null,h('strong',null,'組織・業務遷移図メーカー'),h('p',{class:'app-version'},'Version '+APP_VERSION),h('p',null,'© 2026 R.Matsu（MIT License）'))),
@@ -4399,14 +4502,16 @@ function splitLine(line){
   return out.map(v => v.trim());
 }
 function parseImport(text){
+  if(typeof text!=='string'||text.length>INPUT_LIMITS.csvChars)return {rows:[],warns:[],error:'テキストの容量が上限（約800万文字）を超えています。'};
   const lines=text.replace(/\r\n?/g,'\n').split('\n').map(l=>l.replace(/^\uFEFF/,''));
+  if(lines.length>INPUT_LIMITS.rows+2)return {rows:[],warns:[],error:'行数が上限（約2万行）を超えています。'};
   const rows=[],warns=[];
   let prev=['','',''],prevTask='',first=true,hasDetail=null;
   lines.forEach((line,idx)=>{
     if(!line.trim()||/^```/.test(line.trim()))return;
     const c=splitLine(line);
     if(!c){warns.push((idx+1)+'行目：引用符が閉じていません');return;}
-    if(c.slice(6).some(Boolean)){warns.push((idx+1)+'行目：列数が多すぎます（最大6列）');return;}
+    if(c.length>6){warns.push((idx+1)+'行目：列数が多すぎます（最大6列）');return;}
     if(first){
       first=false;
       if(/^(部|部名|本部|局)$/.test(c[0]||'')&&/業務/.test(c[3]||'')){
@@ -4415,9 +4520,11 @@ function parseImport(text){
     }
     if(hasDetail===null&&c.length>=6)hasDetail=true;
     const detailFormat=hasDetail===true;
-    if(c.slice(detailFormat?6:5).some(Boolean)){warns.push((idx+1)+'行目：見出しと列数が一致しません');return;}
+    if(c.length>(detailFormat?6:5)){warns.push((idx+1)+'行目：見出しと列数が一致しません');return;}
     while(c.length<(detailFormat?6:5))c.push('');
+    if(c.some(v=>v.length>INPUT_LIMITS.text||/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/u.test(v))){warns.push((idx+1)+'行目：文字の種類または長さが正しくありません');prev=['','',''];prevTask='';return;}
     const detail=detailFormat?cleanLine(c[4]):'',status=c[detailFormat?5:4];
+    if(status&&!['通常','廃止','廃止予定','新設','新規','normal','abolished','new'].includes(status)){warns.push((idx+1)+'行目：状態の値が正しくありません');prev=['','',''];prevTask='';return;}
     if(c.slice(0,4).every(v=>!v)&&!detail){if(status)warns.push((idx+1)+'行目：状態だけで組織・業務がありません');return;}
     let k=0;while(k<3&&!c[k])k++;
     for(let j=0;j<k;j++)c[j]=prev[j];
@@ -4431,7 +4538,7 @@ function parseImport(text){
       warns.push((idx+1)+'行目：詳細の親業務がありません');return;
     }
     prev=levels;prevTask=task;
-    rows.push({dept:c[0],sec:c[1],team:c[2],task,detail,abolished:/廃止/.test(status),isNew:/新設|新規/.test(status)});
+    rows.push({dept:c[0],sec:c[1],team:c[2],task,detail,abolished:/廃止|abolished/.test(status),isNew:/新設|新規|^new$/.test(status)});
   });
   return {rows,warns};
 }
@@ -4517,6 +4624,7 @@ function importPlan(rows,side,mode,source=state){
   const count=buildFromRows(input,next[side],next,touched);
   const match=side==='revised'?autoMatchRevised(next):{cont:0,moved:0};
   pruneNotes(next);
+  if(buildIndex(next).size+next.links.length+next.notes.length>INPUT_LIMITS.items)invalidInput('データ件数が上限を超えています');
   return {next,touched,count,match,side};
 }
 function importTree(plan){
@@ -4550,10 +4658,12 @@ function updateImportPreview(){
   const txt=$('#impText').value,r=$('#impResult'),tree=$('#impTree'),warnings=$('#impWarnings');
   tree.textContent='';warnings.textContent='';$('#impRun').disabled=true;
   if(!txt.trim()){r.className='result';r.textContent='テキストを貼り付けると、読み取り結果がここに表示されます。';return;}
-  const {rows,warns}=parseImport(txt);
+  const {rows,warns,error}=parseImport(txt);
+  if(error){r.className='result ng';r.textContent=error;return;}
   if(warns.length)warnings.append(h('details',{open:true},h('summary',{},'読み取れなかった行：'+warns.length+'件（取り込み対象外）'),h('ul',{},warns.map(w=>h('li',{},w)))));
   if(!rows.length){r.className='result ng';r.textContent='読み取れる行がありません。「部,課,係,業務,詳細,状態」の順になっているか確認してください。';return;}
-  const side=impSide(),mode=impMode(),plan=importPlan(rows,side,mode);
+  const side=impSide(),mode=impMode();let plan;
+  try{plan=importPlan(rows,side,mode);}catch(e){r.className='result ng';r.textContent='取り込み内容を確認できませんでした。入力件数・形式を確認してください。';return;}
   r.className='result '+(warns.length?'ng':'ok');
   r.textContent='読み取り結果：'+summarize(rows)+(warns.length?' ／ 警告 '+warns.length+'件':'');
   tree.append(h('div',{class:'imp-tree-heading'},'取り込み内容の確認：'+sideName(side)+(mode==='append'?'に追加':'を置き換え')),
@@ -4662,20 +4772,20 @@ function autoMatchRevised(s=state){
   return { cont, moved, orgPending:[...org.pending] };
 }
 function runImport(approved=false){
-  const {rows}=parseImport($('#impText').value);
-  if(!rows.length)return;
+  const {rows,warns,error}=parseImport($('#impText').value);
+  if(error||!rows.length)return;
   const side=impSide(),mode=impMode();
   if(mode==='replace'&&approved!==true){
     if(side==='current'){
       const hasLinks=state.links.length>0,hasRev=state.revised.length>0;
-      if(state.current.length||hasRev)return confirmAction('現行側を取り込み内容で置き換えますか？',`取り込み先：現行（左）／入力 ${rows.length}行。`,'現行側を置き換える',()=>runImport(true),{note:(hasLinks||hasRev?'改正後側との対応（コピー元・矢印）は外れます。必要に応じて改正後へコピーするか、改正後側も取り込んでください。':'')+' 元に戻す で復元できます。'});
-    }else if(state.revised.length)return confirmAction('改正後側を取り込み内容で置き換えますか？',`取り込み先：改正後（右）／入力 ${rows.length}行。`,'改正後側を置き換える',()=>runImport(true),{note:'既存の改正後側の内容・矢印・関連付箋を削除します。元に戻す で復元できます。'});
+      if(state.current.length||hasRev)return confirmAction('現行側を取り込み内容で置き換えますか？',`取り込み先：現行（左）／入力 ${rows.length}行。`,'現行側を置き換える',()=>runImport(true),{note:(hasLinks||hasRev?'改正後側との対応（コピー元・矢印）は外れます。必要に応じて改正後へコピーするか、改正後側も取り込んでください。':'')+' 元に戻す で復元できます。'+(warns.length?' 警告 '+warns.length+'件は取り込みません。':'')});
+    }else if(state.revised.length)return confirmAction('改正後側を取り込み内容で置き換えますか？',`取り込み先：改正後（右）／入力 ${rows.length}行。`,'改正後側を置き換える',()=>runImport(true),{note:'既存の改正後側の内容・矢印・関連付箋を削除します。元に戻す で復元できます。'+(warns.length?' 警告 '+warns.length+'件は取り込みません。':'')});
   }
+  if(warns.length&&approved!==true)return confirmAction('警告のある行を除いて取り込みますか？',`入力 ${rows.length}行／警告 ${warns.length}件。`,'正常な行だけ取り込む',()=>runImport(true),{note:'警告行は取り込まれません。入力を修正する場合は中止してください。'});
   // 予測と同一の計画処理。確定時だけstateに反映して履歴を1件作る。
-  const plan=importPlan(rows,side,mode);
-  state=plan.next;
-  if(mode==='replace'||side==='revised')ui.selected=null;
-  commit();
+  let plan;
+  try{plan=importPlan(rows,side,mode);applyLoadedData(plan.next,false);}
+  catch(e){notifyAction('取り込めませんでした','現在の作業データと履歴を保持しました。','入力内容や件数を確認してください。');return;}
   if(side==='current')toast(`現行${mode==='replace'?'を置き換え':'に追加し'}ました（業務 ${plan.count}件）`);
   else{
     const {leaks,orphans}=runChecks(),m=plan.match;
@@ -5015,8 +5125,14 @@ function transitionCounts(focusId){
   for(const row of transitionRows(focusId).slice(1))if(Object.hasOwn(counts,row[5]))counts[row[5]]++;
   return counts;
 }
+// 表計算用CSVのセルだけを安全化する。元のモデル・JSONは変更しない。
+function csvCell(value){
+  let t=String(value??'');
+  if(/^[\s\uFEFF]*[=+\-@＝＋－＠]/u.test(t)||/^[\t\r\n]/.test(t))t="'"+t;
+  return /[",\r\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;
+}
 function exportCsv(){
-  const csv=transitionRows().map(r=>r.map(v=>{const t=String(v??'');return /[",\r\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;}).join(',')).join('\r\n');
+  const csv=transitionRows().map(r=>r.map(csvCell).join(',')).join('\r\n');
   download(safeFile(state.meta.title)+'_遷移サマリー.csv',new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
 }
 function paginatePrintBands(full, pageH, render, footerReserve){
@@ -5160,6 +5276,18 @@ function saveJson(){
   download(safeFile(state.meta.title) + '.json', new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
   dirty = false;
 }
+function applyLoadedData(next,resetHistory){
+  const prior={state,undo:[...undoStack],redo:[...redoStack],lastSnap,dirty};
+  try{
+    if(resetHistory){setState(next);renderAll();dirty=false;}
+    else{state=next;ui.selected=null;commit({persist:false});}
+  }catch(e){
+    state=prior.state;undoStack=prior.undo;redoStack=prior.redo;lastSnap=prior.lastSnap;dirty=prior.dirty;
+    try{validateSelection();renderAll();}catch(err){}
+    invalidInput('図を更新できませんでした。現在の作業データと履歴を保持しました。');
+  }
+  persist();
+}
 let fileReadSequence=0;
 $('#fileInput').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
@@ -5167,10 +5295,17 @@ $('#fileInput').addEventListener('change', async e => {
   const sequence=++fileReadSequence,initialState=JSON.stringify(state);
   const obsolete=()=>sequence!==fileReadSequence||pendingAction||JSON.stringify(state)!==initialState;
   try {
+    if(f.size>INPUT_LIMITS.jsonBytes)invalidInput('JSONの容量が上限（32 MiB）を超えています');
     const raw=await f.text();if(obsolete())return;
-    const s = normalize(JSON.parse(raw));
-    setState(s); persist(); renderAll(); dirty = false;
-    toast(`「${f.name}」を読み込みました`);
+    const s=parseSavedJson(raw);
+    const apply=()=>{
+      if(obsolete())return;
+      try{applyLoadedData(s,true);toast(`「${f.name}」を読み込みました`);}
+      catch(err){notifyAction('JSONを読み込めませんでした',f.name,err.message);}
+    };
+    if(state.current.length||state.revised.length||dirty||undoStack.length||redoStack.length){
+      confirmAction('現在の図をJSONで置き換えますか？',f.name,'JSONを読み込む',apply,{note:'現在の図と履歴を置き換えます。必要な図は先に［ファイル］→［保存］でJSONに保存してください。',cancel:'現在の図を残す'});
+    }else apply();
   } catch (err) { if(!obsolete())notifyAction('JSONを読み込めませんでした',f.name,'原因：'+err.message+'\n正しいJSONファイルを選び直してください。'); }
 });
 
@@ -5509,14 +5644,16 @@ $('#btnZoomFit').onclick = () => setZoom(($('#canvasWrap').clientWidth - 40) / l
 $('#badgeLeak').onclick = () => cycleIssue('leak');
 $('#badgeOrphan').onclick = () => cycleIssue('orphan');
 $('#chkAutosave').onchange = e => {
-  ui.autosave = e.target.checked;
-  try { localStorage.setItem(AUTOSAVE_KEY, ui.autosave ? '1' : '0'); if (!ui.autosave) localStorage.removeItem(STORE_KEY); else persist(); } catch (err) {}
-  toast(ui.autosave ? 'ブラウザ内への自動保存をONにしました' : '自動保存をOFFにし、ブラウザ内の保存データを消去しました');
+  if(!e.target.checked){disableAutosave();return;}
+  ui.autosave=true;
+  let preference=false;
+  try{localStorage.setItem(AUTOSAVE_KEY,'1');preference=localStorage.getItem(AUTOSAVE_KEY)==='1';}catch(err){}
+  const saved=persist();
+  if(!preference)showStorageWarning('自動保存のON設定を保存できませんでした。再起動時の設定を確認してください。'+(saved?'':' JSONも保存してください。'));
+  else if(saved)toast('ブラウザ内への自動保存をONにしました');
 };
 $('#btnClearStore').onclick = () => confirmAction('ブラウザの保存データを消去しますか？','このブラウザ内の自動保存データを消去し、自動保存をOFFにします。画面の図は残ります。','保存データを消去する',()=>{
-  try { localStorage.removeItem(STORE_KEY); } catch (e) {}
-  if (ui.autosave){ ui.autosave = false; try { localStorage.setItem(AUTOSAVE_KEY, '0'); } catch (e) {} }
-  renderToolbar(); toast('ブラウザ内の保存データを消去し、自動保存をOFFにしました');
+  disableAutosave();
 },{note:'消去したブラウザ内の保存データは元に戻せません。必要な図はJSONに保存してください。'});
 
 document.addEventListener('keydown', e => {
@@ -5568,19 +5705,19 @@ document.addEventListener('keydown', e => {
     else if (s.kind === 'node'){ const x = buildIndex().get(s.id); if (x) deleteNode(x); }
   }
 });
-window.addEventListener('beforeunload', e => { if (!ui.autosave && dirty){ e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if ((!ui.autosave || storageWarning) && dirty){ e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- 起動 ---------- */
 (function init(){
   $('#toolbarVersion').textContent='v'+APP_VERSION;
   $('#fileVersion').textContent='アプリのバージョン：'+APP_VERSION;
   $('#projectVersion').textContent='Version '+APP_VERSION;
-  let saved = null;
+  let saved = null,restoreFailed=false;
   try {
     ui.autosave = localStorage.getItem(AUTOSAVE_KEY) !== '0';
     const raw = localStorage.getItem(STORE_KEY);
-    if (raw && ui.autosave) saved = normalize(JSON.parse(raw));
-  } catch (e) { saved = null; }
+    if (raw && ui.autosave) saved = parseSavedJson(raw);
+  } catch (e) { saved = null; restoreFailed=true; }
   let pOpen = null; try { pOpen = localStorage.getItem('otm:panel'); } catch (e) {}
   setUiSize(getUiPref(UI_SIZE_KEY),false);
   setPanelWidth(getUiPref(PANEL_WIDTH_KEY),false);
@@ -5591,7 +5728,8 @@ window.addEventListener('beforeunload', e => { if (!ui.autosave && dirty){ e.pre
   const avail = $('#canvasWrap').clientWidth - 48;
   if (lastSize.W > avail && avail > 0) setZoom(avail / lastSize.W);
   $('#canvasWrap').scrollTop=0;$('#canvasWrap').scrollLeft=0;
-  if(shouldShowWelcome(saved))openProjectDialog(true);
+  if(restoreFailed){ui.autosave=false;renderToolbar();showStorageWarning('ブラウザの保存データを復元できませんでした。上書きを避けるため、現在の画面では自動保存をOFFにしています。');}
+  if(shouldShowWelcome(saved)&&!restoreFailed)openProjectDialog(true);
 })();
 </script>
 </body>

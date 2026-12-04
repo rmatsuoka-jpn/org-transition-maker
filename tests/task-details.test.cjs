@@ -7,6 +7,17 @@ renderDiagram=()=>{};renderToolbar=()=>{};renderPanel=()=>{};toast=()=>{};
   requestChoice=(spec,done)=>done(confirm(spec.title+'\n'+spec.summary)?spec.choices[0].id:spec.safe);
 const report=[],assert=(cond,msg)=>{if(!cond)throw Error(msg);report.push(msg);};
 const clean=()=>{const c=runChecks();return c.leaks.length===0&&c.orphans.length===0;};
+// #97 外部入力の境界。正式形式の往復と保存モデルを変更しないCSV処理。
+{
+  const formal=normalize(JSON.parse(city)),raw=JSON.stringify(formal);
+  assert(JSON.stringify(parseSavedJson(raw))===raw,'#97 正式形式のJSON往復');
+  assert(csvCell('通常,業務')==='"通常,業務"'&&csvCell('=文字')==="'=文字"&&csvCell('  ＋文字')==="'  ＋文字",'#97 CSVセルの安全化');
+  const broken=JSON.parse(raw);broken.current[0].children=null;
+  let rejected=false;try{parseSavedJson(JSON.stringify(broken));}catch(e){rejected=true;}
+  assert(rejected,'#97 JSON構造異常を拒否');
+  assert(parseImport('部,課,係,業務,詳細,状態\n架空部,課,係,業務,,不明').warns.length===1,'#97 CSV状態の異常を警告');
+  assert(!!parseImport(' '.repeat(INPUT_LIMITS.csvChars+1)).error,'#97 CSV容量上限');
+}
 setState(normalize(JSON.parse(city)));
 assert(clean(),'既存都市サンプル：漏れ・出所不明0');
 assert(transitionRows().every(r=>r.length===12),'既存サンプルCSVの全行12列');
