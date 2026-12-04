@@ -481,6 +481,9 @@ async function main() {
     await page.evaluate(()=>{ui.selected=null;ui.multi=[];setPanelOpen(true);setUiSize('medium',false);setPanelWidth(340,false);renderPanel();});
     const groupsGuide=page.locator('.guide-group');
     assert.equal(await groupsGuide.count(),8);
+    await groupsGuide.evaluateAll(els=>els.forEach(e=>{e.open=e.dataset.guideKey==='flow';}));
+    await page.locator('[data-guide-key="flow"] summary').scrollIntoViewIfNeeded();
+    await snap('31-guide-flow');
     await groupsGuide.evaluateAll(els=>els.forEach(e=>{e.open=e.dataset.guideKey==='transfer';}));
     const guideTransfer=page.locator('[data-guide-key="transfer"]');
     await guideTransfer.locator('summary').first().scrollIntoViewIfNeeded();
