@@ -12,6 +12,11 @@ const pass = name => { report.checks.push(name); console.log('PASS', name); };
 async function main() {
   await fs.mkdir(out, { recursive: true });
   assert(process.env.BROWSER_BIN, 'BROWSER_BIN が必要');
+  const releaseHtml = await fs.readFile(path.join(root, 'org-transition-maker.html'), 'utf8');
+  const versionMatch = releaseHtml.match(/const APP_VERSION = '(\d+\.\d+\.\d+)';/);
+  assert(versionMatch, 'APP_VERSION が必要');
+  const appVersion = versionMatch[1];
+  assert.equal(releaseHtml.match(/^  Version (\d+\.\d+\.\d+)$/m)?.[1], appVersion, 'HTML冒頭とAPP_VERSIONの一致');
   const browser = await chromium.launch({ executablePath: process.env.BROWSER_BIN, headless: true });
   let page;
   try {
@@ -56,7 +61,7 @@ async function main() {
     await page.goto(pathToFileURL(path.join(root, 'org-transition-maker.html')).href);
     await page.locator('#newProjectDlg[open]').waitFor();
     for (const id of ['welcomeTutorial', 'projectSample', 'projectBlank']) assert(await page.locator('#' + id).isVisible());
-    assert.equal(await page.locator('#projectVersion').innerText(),'Version 0.9.8');
+    assert.equal(await page.locator('#projectVersion').innerText(),'Version '+appVersion);
     await snap('01-welcome');
     await click('#welcomeTutorial');
     await page.locator('#tutorial').waitFor({ state: 'visible' });
@@ -342,7 +347,7 @@ async function main() {
     await page.evaluate(()=>optimizeOrder());await page.locator('#actionDlg[open]').waitFor();
     assert((await page.locator('#actionTitle').innerText()).includes('自動整列'));await click('#actionClose');assert.deepEqual(await snapshot(),choiceBefore);
     pass('#76 削除・改正後コピー・左右取り込み上書きの確定／取消・自動整列通知・背後操作と連続実行の抑止');
-    await menu('mFile','#btnNew');assert.equal(await page.locator('#projectVersion').innerText(),'Version 0.9.8');await click('#projectBlank');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
+    await menu('mFile','#btnNew');assert.equal(await page.locator('#projectVersion').innerText(),'Version '+appVersion);await click('#projectBlank');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
     assert(await page.locator('#newProjectDlg').isVisible());await click('#projectCancel');assert.deepEqual(await snapshot(),choiceBefore);
     await menu('mFile','#btnTutorial');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
     await menu('mFile','#btnClearStore');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
@@ -350,12 +355,12 @@ async function main() {
     await page.locator('#fileInput').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('not JSON')});
     await page.locator('#actionDlg[open]').waitFor();await snap('16-json-warning');await click('#actionChoices [data-choice="close"]');
     assert.deepEqual(await snapshot(),choiceBefore);
-    assert.equal(await page.locator('#toolbarVersion').innerText(),'v0.9.8');
-    await click('[data-menu="mFile"]');assert.equal(await page.locator('#fileVersion').innerText(),'アプリのバージョン：0.9.8');await snap('17-file-version');await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#toolbarVersion').innerText(),'v'+appVersion);
+    await click('[data-menu="mFile"]');assert.equal(await page.locator('#fileVersion').innerText(),'アプリのバージョン：'+appVersion);await snap('17-file-version');await page.keyboard.press('Escape');
     await page.evaluate(()=>{ui.selected=null;ui.multi=[];setPanelOpen(true);renderPanel();});
     const about=page.locator('.app-about');await about.locator('..').evaluate(el=>{const d=el.closest('details');if(d)d.open=true;});
     assert(await about.locator('img').evaluate(el=>el.complete&&el.naturalWidth===96));
-    assert((await about.innerText()).includes('Version 0.9.8'));await about.scrollIntoViewIfNeeded();await snap('18-about');
+    assert((await about.innerText()).includes('Version '+appVersion));await about.scrollIntoViewIfNeeded();await snap('18-about');
     assert(!/app-about|app-version|R\.Matsu|data:image\/webp/.test(await page.evaluate(()=>buildSvg('export').svg)));
     assert(!/app-about|app-version|R\.Matsu|data:image\/webp/.test(JSON.stringify(await snapshot())));
     pass('#76 係移管3択・残存コピー・付箋・取消・単一Undo/Redo・上書き取消・JSON警告／#77 オフライン作者画像・版番号・出力分離');
@@ -363,7 +368,7 @@ async function main() {
     await page.evaluate(()=>setUiSize('large',false));
     await assertDiagram();
     assert(await page.locator('#toolbarVersion').isHidden());
-    await click('[data-menu="mFile"]');assert.equal(await page.locator('#fileVersion').innerText(),'アプリのバージョン：0.9.8');await page.keyboard.press('Escape');
+    await click('[data-menu="mFile"]');assert.equal(await page.locator('#fileVersion').innerText(),'アプリのバージョン：'+appVersion);await page.keyboard.press('Escape');
     await startChoice();await page.locator('#actionDlg[open]').waitFor();
     const fits=await page.locator('#actionDlg').evaluate(el=>{const r=el.getBoundingClientRect(),f=el.querySelector('#actionChoices').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&f.bottom<=r.bottom&&parseFloat(getComputedStyle(el.querySelector('#actionSummary')).fontSize)>=16;});
     assert(fits);await snap('19-narrow-large-dialog');await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
@@ -678,7 +683,7 @@ async function main() {
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
     try{
       const html=await fs.readFile(path.join(root,'org-transition-maker.html'),'utf8');
-      const changed=html.replace("const APP_VERSION = '0.9.8'","const APP_VERSION = '9.9.9'");assert.notEqual(changed,html);
+      const changed=html.replace("const APP_VERSION = '"+appVersion+"'","const APP_VERSION = '9.9.9'");assert.notEqual(changed,html);
       const testFile=path.join(temp,'version-test.html');await fs.writeFile(testFile,changed);
       await page.setViewportSize({width:1440,height:900});await page.goto(pathToFileURL(testFile).href);
       await page.evaluate(()=>{setUiSize('medium',false);if(!$('#newProjectDlg').open)openProjectDialog(false);});
