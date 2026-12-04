@@ -419,6 +419,7 @@ async function main() {
       c.children=[x,y];d.children=[z,w];a.children=[c];b.children=[d];s.current=[a];s.revised=[b];s.meta.settings.alignLevel=1;
       setState(s);renderAll();setZoom(.65);return {c:c.id,d:d.id,x:x.id,z:z.id};
     });
+    await page.evaluate(()=>$('#toast').classList.remove('show'));
     const before80=await snapshot();
     const stable80=()=>page.evaluate(()=>JSON.stringify([undoStack,redoStack,lastSnap,localStorage.getItem(STORE_KEY)]));
     const history80=await stable80();
@@ -449,6 +450,29 @@ async function main() {
     const save80=await download('mFile','#btnSave','bulk-transfer.json');assert.deepEqual(JSON.parse(save80),done80);
     await page.locator('#fileInput').setInputFiles(path.join(out,'bulk-transfer.json'));await page.waitForFunction(()=>state.links.length===2);
     assert.deepEqual(await snapshot(),done80);
+    // 別の課に残存コピーを置き、詳細非表示・別倍率でも課全体の移管と整理を確認する。
+    const residual80=await page.evaluate(s=>{
+      const dest=s.revised[0].children[0],source=s.current[0].children[0],other=mkNode(1,'元の課'),team=mkNode(2,'元の係');
+      team.tasks=[cloneTask(source.children[1].tasks[0],true)];other.children=[team];s.revised[0].children.push(other);
+      s.meta.settings.showDetails=false;setState(s);renderAll();setZoom(.60);$('#toast').classList.remove('show');
+      return {from:source.id,to:dest.id,other:team.id};
+    },before80);
+    const saved80=await snapshot(),hist80=await stable80();
+    await drag(rect('node',residual80.from),rect('node',residual80.to),async()=>{await assertDropToast('team','課全体');});
+    await page.locator('#actionDlg[open]').waitFor();await apply();
+    await page.locator('#actionTitle').filter({hasText:'コピーが残っています'}).waitFor();
+    assert.deepEqual(await snapshot(),saved80);assert.equal(await stable80(),hist80);
+    await snap('28-bulk-leftover-choice');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(id=>buildIndex().get(id).node.tasks.length,residual80.other),1);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),saved80);
+    await drag(rect('node',residual80.from),rect('node',residual80.to),async()=>{await assertDropToast('team','課全体');});
+    await page.locator('#actionDlg[open]').waitFor();await apply();
+    await page.locator('#actionTitle').filter({hasText:'コピーが残っています'}).waitFor();
+    await click('#actionChoices [data-choice="delete"]');
+    assert.equal(await page.evaluate(id=>buildIndex().get(id).node.tasks.length,residual80.other),0);
+    assert.equal(await page.evaluate(()=>undoStack.length),1);await click('#btnUndo');assert.deepEqual(await snapshot(),saved80);
+    pass('#80 課移管の残存コピー一括確認・Esc保持・削除・Undo、詳細非表示と別倍率');
     pass('#80 係名・業務箱・課名の実ドラッグ・選択中止・一括確定・Undo/Redo・保存再開');
 
     await snap('06-narrow');

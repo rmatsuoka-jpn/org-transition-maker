@@ -467,6 +467,17 @@ assert(actual.length===1&&actual[0][4]==='受付'&&actual[0][10]==='受付'&&act
    assert(buildIndex().get(other.id).node.tasks.length===1&&undoStack.length===1,'#80 残存コピー保持');
    reset();I=buildIndex();I.get(to).node.children.push(mkNode(2,'乙係'),mkNode(2,'乙係'));const ambiguous=JSON.stringify(state);
    assert(!planSectionTransfer(state,from,to)&&JSON.stringify(state)===ambiguous&&!undoStack.length,'#80 2係目が曖昧なら全体中止');
+   // 既存包括リンクがある係に業務を追加しても、同じリンクを増やさず残りの係も移せる。
+   reset();I=buildIndex();I.get(c.id).node.status='abolished';I.get(c.id).node.tasks.push(mkTask('追加業務'));
+   state.links.push({id:uid('link'),fromType:'team',fromId:c.id,toType:'team',toId:a.id,color:''});
+   const extraBefore=JSON.stringify(state),extraPlan=planSectionTransfer(state,from,to);
+   assert(extraPlan&&extraPlan.next.links.length===2&&buildIndex(extraPlan.next).get(a.id).node.tasks.some(k=>k.text==='追加業務')&&JSON.stringify(state)===extraBefore,'#80 廃止係の生きた業務・既存包括リンクの不足分を補う');
+   // 残存コピー削除の途中失敗は確定せず、全体を元に戻す。
+   reset();const originalRemove=removeTasks;
+   performSectionTransfer(from,to);pending.done('apply');
+   removeTasks=ids=>{originalRemove(ids);throw Error('模擬削除失敗');};
+   pending.done('delete');removeTasks=originalRemove;
+   assert(JSON.stringify(state)===saved&&!undoStack.length&&pending.spec.title==='移管を中止しました','#80 残存コピー削除失敗でも全体を復元');
    requestChoice=choice;
  }
 
