@@ -502,6 +502,177 @@ async function main() {
     pass('#80 簡潔な8分類ガイド・3種の図解・狭幅×文字大・保存と出力不変');
     await snap('06-narrow');
     pass('狭幅・ページ全体の横溢れなし');
+    // #64 正式リリース前：既存の重点検証で不足する連続フローと実ファイル。
+    await page.setViewportSize({width:1440,height:900});
+    await menu('mFile','#btnNew');await click('#projectBlank');await apply();
+    assert(!(await snapshot()).current.length&&!(await snapshot()).revised.length);
+    const currentCsv=await fs.readFile(path.join(root,'samples/sample-city-current.csv'),'utf8');
+    const revisedCsv=await fs.readFile(path.join(root,'samples/sample-city-revised.csv'),'utf8');
+    await menu('mFile','#btnImport');
+    await page.locator('input[name=impSide][value=current]').check();
+    await page.locator('input[name=impMode][value=replace]').check();
+    await page.locator('#impText').fill(currentCsv+'\n"未閉じ引用符');
+    assert((await page.locator('#impWarnings').innerText()).includes('引用符'));
+    await snap('64-01-import-warning');
+    assert(!(await snapshot()).current.length);
+    await click('#impRun');
+    const current64=await snapshot();
+    const n64=await page.evaluate(()=>[...buildIndex().values()].filter(x=>x.side==='current'&&x.kind==='task').length);
+    assert.equal(n64,73);assert.equal(current64.current.length,6);
+    await click('#btnCopy');
+    if(await page.locator('#actionDlg[open]').isVisible())await apply();
+    const copied64=await snapshot();
+    assert(copied64.revised.length);
+    assert.deepEqual(copied64.current,current64.current);
+    assert.deepEqual(await page.evaluate(()=>runChecks()),{leaks:[],orphans:[]});
+    await snap('64-02-copy');
+    await click('#btnUndo');assert.deepEqual(await snapshot(),current64);
+    await click('#btnRedo');assert.deepEqual(await snapshot(),copied64);
+    await menu('mFile','#btnImport');
+    await page.locator('input[name=impSide][value=revised]').check();
+    await page.locator('input[name=impMode][value=replace]').check();
+    await page.locator('#impText').fill(revisedCsv);
+    await snap('64-03-revised-preview');
+    assert.deepEqual(await snapshot(),copied64);
+    await click('#impRun');await apply();
+    const imported64=await snapshot();
+    const check64=await page.evaluate(()=>{const c=runChecks();return {leaks:c.leaks.length,orphans:c.orphans.length};});
+    report.cityImport=check64;
+    assert.equal(check64.leaks,6);assert.equal(check64.orphans,4);
+    const importSaved64=await download('mFile','#btnSave','64-city-import.json');
+    assert.deepEqual(JSON.parse(importSaved64),imported64);
+    await page.locator('#fileInput').setInputFiles(path.join(root,'samples/sample-city-reorg.json'));
+    await page.waitForFunction(()=>state.meta.title.includes('サンプル市')&&runChecks().leaks.length===0&&runChecks().orphans.length===0);
+    const city64=await snapshot();
+    await page.locator('#fileInput').setInputFiles(path.join(out,'64-city-import.json'));
+    await page.waitForFunction(()=>runChecks().leaks.length===6&&runChecks().orphans.length===4);
+    assert.deepEqual(await snapshot(),imported64);
+    await snap('64-04-imported-checks');
+    pass('#64 白紙・CSV警告・現行73業務・コピー・Undo/Redo・両側取込・JSON往復');
+
+    // 完成済みの都市・詳細・付箋・折れ線サンプルで出力と実ブラウザの描画を確認。
+    await page.locator('#fileInput').setInputFiles(path.join(root,'samples/sample-city-reorg.json'));
+    await page.waitForFunction(()=>state.meta.title.includes('サンプル市')&&runChecks().leaks.length===0&&runChecks().orphans.length===0);
+    assert.deepEqual(await snapshot(),city64);
+    const expectedCsv64=await page.evaluate(()=>transitionRows());
+    const csv64=await download('mExport','#btnCsv','64-city.csv');
+    assert.equal(csv64.subarray(0,3).toString('hex'),'efbbbf');
+    const encodeCsv64=rows=>'\uFEFF'+rows.map(r=>r.map(v=>{const t=String(v??'');return /[",\r\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;}).join(',')).join('\r\n');
+    assert.equal(csv64.toString('utf8'),encodeCsv64(expectedCsv64));
+    assert(expectedCsv64.every(row=>row.length===12));
+    assert(expectedCsv64.some(row=>row.includes('土地・家屋の評価')));
+    await fs.writeFile(path.join(out,'64-city-rows.json'),JSON.stringify(expectedCsv64,null,2));
+    const data64=await snapshot();
+    for(const [level,style] of [[0,'curve'],[1,'elbow'],[2,'straight']]){
+      await page.evaluate(([level,style])=>{state.meta.settings.alignLevel=level;state.meta.settings.arrowStyle=style;renderAll();},[level,style]);
+      await assertDiagram();
+      const output=await page.evaluate(()=>buildSvg('export').svg);
+      assert(output.includes('職員研修')&&!/data-kind=|context-add|linkhit|tutorial-target/.test(output));
+      await fs.writeFile(path.join(out,'64-city-'+style+'.svg'),output);
+      await snap('64-city-'+style);
+      assert.deepEqual(await page.evaluate(()=>transitionRows()),expectedCsv64);
+    }
+    assert.deepEqual((await snapshot()).links,data64.links);
+    await page.evaluate(()=>{state.meta.settings.alignLevel=1;state.meta.settings.arrowStyle='curve';renderAll();});
+    await menu('mView','#btnSearch');
+    await page.locator('#searchQuery').fill('職員研修');
+    assert(!(await page.locator('#searchCount').innerText()).includes('/0'));
+    await snap('64-05-search');await page.keyboard.press('Escape');
+    await click('#btnZoomIn');await click('#btnZoomFit');
+    await click('[data-menu="mExport"]');await page.locator('#chkSlideExport').check();await page.keyboard.press('Escape');
+    const slide64=await download('mExport','#btnPng','64-city-slide.png');
+    assert.equal(slide64.readUInt32BE(16)*9,slide64.readUInt32BE(20)*16);
+    const slideSvg64=(await download('mExport','#btnSvg','64-city-slide.svg')).toString('utf8');
+    const wh64=slideSvg64.match(/<svg\b[^>]*width="(\d+)"[^>]*height="(\d+)"/);
+    assert(wh64&&Number(wh64[1])*9===Number(wh64[2])*16);
+    await menu('mExport','#btnDeptZip');
+    const zipPlan64=await page.evaluate(()=>departmentExportPlan('current','all').length);
+    assert(zipPlan64>=6);
+    const [zip64]=await Promise.all([page.waitForEvent('download',{timeout:90000}),click('#deptZipRun')]);
+    await zip64.saveAs(path.join(out,'64-city-departments.zip'));assert.equal(await zip64.failure(),null);
+    const zipBytes64=await fs.readFile(path.join(out,'64-city-departments.zip'));
+    assert.equal(zipBytes64.readUInt32LE(0),0x04034b50);
+    assert.equal(zipBytes64.readUInt16LE(zipBytes64.length-12),zipPlan64);
+    report.departmentImages=zipPlan64;
+    assert.deepEqual(await snapshot(),data64);
+    pass('#64 都市CSV実出力・3種の行揃え/矢印・検索ズーム・16:9 PNG/SVG・部別ZIP実出力');
+
+    // ネイティブ印刷呼出のみ代替し、アプリ生成の印刷DOMをChromeのPDFへ。
+    await page.evaluate(()=>{window.print=()=>{};});
+    report.print64=[];
+    for(const paper of ['A4','A3']){
+      await click('[data-menu="mExport"]');
+      await page.locator('input[name=printPaper][value='+paper+']').check();
+      await page.keyboard.press('Escape');
+      const printState64=await snapshot();
+      await menu('mExport','#btnPrint');
+      const p64=await page.locator('#printArea .printPage').evaluateAll(els=>els.map(el=>el.innerHTML));
+      assert(p64.length>1,'都市サンプルの複数頁');
+      assert(p64.join('').includes('職員研修'));
+      assert(!/data-kind=|context-add|linkhit|tutorial-target/.test(p64.join('')));
+      report.print64.push({paper,pages:p64.length,refs:p64.join('').match(/\d+頁#\d+/g)||[]});
+      for(let i=0;i<p64.length;i++)await fs.writeFile(path.join(out,'64-'+paper+'-page-'+(i+1)+'.svg'),p64[i]);
+      await page.pdf({path:path.join(out,'64-city-'+paper+'.pdf'),preferCSSPageSize:true,printBackground:true});
+      await page.evaluate(()=>document.querySelector('#printArea').innerHTML='');
+      assert.deepEqual(await snapshot(),printState64);
+    }
+    pass('#64 A4/A3複数頁の印刷DOM・Chrome PDF実ファイル（標準印刷ダイアログは未検証）');
+    // 詳細の統合・分割と付箋を完成図の実ファイルで確認。
+    for(const name of ['sample-task-details','sample-sticky-notes','sample-elbow-arrows']){
+      const input64=JSON.parse(await fs.readFile(path.join(root,'samples',name+'.json'),'utf8'));
+      await page.locator('#fileInput').setInputFiles(path.join(root,'samples',name+'.json'));
+      await page.waitForFunction(title=>state.meta.title===title,input64.meta.title);
+      await assertDiagram();
+      if(name==='sample-sticky-notes')await page.evaluate(()=>{state.meta.settings.includeNotes=true;renderAll();});
+      const rows64=await page.evaluate(()=>transitionRows());
+      if(name==='sample-task-details'){
+        assert.deepEqual(await page.evaluate(()=>runChecks()),{leaks:[],orphans:[]});
+        const detailCsv64=await download('mExport','#btnCsv','64-details.csv');
+        assert.equal(detailCsv64.toString('utf8'),encodeCsv64(rows64));
+        assert(rows64.some(row=>row.includes('台帳・目録')));
+        assert(rows64.some(row=>row.includes('庁内連絡'))&&rows64.some(row=>row.includes('庁外連絡')));
+      }
+      const sampleSvg64=await download('mExport','#btnSvg','64-'+name+'.svg');
+      assert(sampleSvg64.toString('utf8').includes('<svg'));
+      await snap('64-'+name);
+    }
+    pass('#64 詳細・付箋・折れ線サンプルの実ブラウザとSVG/詳細CSV');
+
+    // #64 ページ間参照：既存関数テストの架空8係×9業務を実PDFでも確認。
+    const fixture64=await page.evaluate(()=>{
+      const d=defaultState(),c=mkNode(0,'架空部'),r=mkNode(0,'架空部'),cs=mkNode(1,'課'),rs=mkNode(1,'課');
+      r.originId=c.id;rs.originId=cs.id;c.children=[cs];r.children=[rs];d.current=[c];d.revised=[r];
+      const source=mkTask('共通移管');source.details=[mkDetail('移管元')];
+      for(let i=0;i<8;i++){
+        const a=mkNode(2,'係'+i),b=mkNode(2,'係'+i);b.originId=a.id;cs.children.push(a);rs.children.push(b);
+        for(let j=0;j<9;j++){const k=mkTask('定例'+i+'-'+j);a.tasks.push(k);b.tasks.push(cloneTask(k,true));}
+        if(i===0)a.tasks.push(source);
+        const t=mkTask('移管先'+i);t.details=[mkDetail('移管先')];b.tasks.push(t);
+        d.links.push({id:'across'+i,fromType:'detail',fromId:source.details[0].id,toType:'detail',toId:t.details[0].id,color:''});
+      }
+      d.meta.title='架空・ページ間参照検証';d.meta.settings.alignLevel=2;d.meta.settings.arrowStyle='elbow';d.meta.settings.showDetails=true;
+      setState(d);renderAll();return state;
+    });
+    await fs.writeFile(path.join(out,'64-print-ref.json'),JSON.stringify(fixture64,null,2));
+    report.crossPage64=[];
+    for(const paper of ['A4','A3']){
+      await click('[data-menu="mExport"]');
+      await page.locator('input[name=printPaper][value='+paper+']').check();await page.keyboard.press('Escape');
+      const expected=await page.evaluate(()=>{
+        const pages=makePrintPages(),pageOf=id=>pages.findIndex(p=>p.anchors.task[id]);
+        return displayLinks(buildIndex()).map(l=>({number:l.number,from:pageOf(l.fromId),to:pageOf(l.toId)})).filter(l=>l.from!==l.to);
+      });
+      assert(expected.length>0);
+      await menu('mExport','#btnPrint');
+      const svgs=await page.locator('#printArea .printPage').evaluateAll(els=>els.map(el=>el.innerHTML));
+      for(const l of expected){assert(l.from>=0&&l.to>=0&&svgs[l.from].includes('#'+l.number)&&svgs[l.to].includes('#'+l.number));}
+      report.crossPage64.push({paper,pages:svgs.length,expected});
+      for(let i=0;i<svgs.length;i++)await fs.writeFile(path.join(out,'64-refs-'+paper+'-page-'+(i+1)+'.svg'),svgs[i]);
+      await page.pdf({path:path.join(out,'64-refs-'+paper+'.pdf'),preferCSSPageSize:true,printBackground:true});
+      await page.evaluate(()=>document.querySelector('#printArea').innerHTML='');
+    }
+    pass('#64 ページ間参照・同一番号の両端・A4/A3実PDF');
+
     report.csp = await page.evaluate(() => window.__ciCsp || []);
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
