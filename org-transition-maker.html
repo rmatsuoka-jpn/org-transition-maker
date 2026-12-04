@@ -2266,7 +2266,7 @@ function layoutSide(side, X, dir, ctx){
     const start=ctx.shapes.length;
     const x = X[3], w = W[3];
     const bg = ctx.decor.boxBg.get(team.id) || '#fff';
-    const tip = editing ? `クリックで「${team.name}」の業務一覧を編集` : null;
+    const tip = editing ? `クリックで「${team.name}」の業務一覧を編集${side==='current'?'／外周・余白からドラッグで係全体を移管':''}` : null;
     if (editing) ctx.shapes.push(rectS(x - 8, top - 2, w + 16, tm.boxH + 6, { fill: 'rgba(255,255,255,.01)', stroke: 'none', cls: 'hitpad', tip, data: { kind: 'taskbox', id: team.id } }));
     ctx.shapes.push(rectS(x, top, w, tm.boxH, { fill: bg, stroke: COL.gray, tip, data: interactive ? { kind: 'taskbox', id: team.id } : null }));
     if (sel('taskbox', team.id) || isSrc('team', team.id)) ctx.overlay.push(rectS(x - 3, top - 3, w + 6, tm.boxH + 6, { fill: 'none', stroke: isSrc('team', team.id) ? COL.orange : COL.sel, sw: 2.5, dash: isSrc('team', team.id) ? '5 3' : null, rx: 3 }));
@@ -2282,7 +2282,9 @@ function layoutSide(side, X, dir, ctx){
       if (boxCol){ fill = boxCol; bold = true; }
       const tc = ctx.decor.taskColor.get(k.id); if (tc){ fill = tc; bold = true; }
       if (k.status === 'abolished'){ fill = COL.gray; bold = false; strike = true; }
-      if (interactive) ctx.shapes.push(rectS(x + 2, y, w - 4, r.h, { fill: 'transparent', stroke: 'none', cls: 'hitrow', tip: !editing || ui.linkMode ? null : 'クリックで編集／Ctrl・Shift＋クリックで複数選択／右クリックでメニュー', data: { kind: 'task', id: k.id } }));
+      // 現行の編集時は行の左右8pxを係全体のドラッグ領域にする。文字・出力は変えない。
+      const hitInset=editing&&side==='current'&&!ui.linkMode?8:2;
+      if (interactive) ctx.shapes.push(rectS(x + hitInset, y, w - hitInset*2, r.h, { fill: 'transparent', stroke: 'none', cls: 'hitrow', tip: !editing || ui.linkMode ? null : 'クリックで編集／Ctrl・Shift＋クリックで複数選択／右クリックでメニュー', data: { kind: 'task', id: k.id } }));
       if (editing){
         const warn = ctx.leak.has(k.id) || ctx.orphan.has(k.id) || (!ctx.showDetail({parentTask:k})&&detailsOf(k).some(v=>ctx.leak.has(v.id)||ctx.orphan.has(v.id)));
         if (warn) ctx.overlay.push(rectS(x + 2, y, w - 4, r.h, { fill: 'rgba(229,57,53,.07)', stroke: COL.warn, sw: 1.5, dash: '4 2', rx: 2 }));

@@ -429,8 +429,10 @@ async function main() {
     // 業務行に当たらない箱の左端を使う。
     const rail80=async id=>{const box=await rect('taskbox',id).boundingBox();assert(box);return {x:box.x+2,y:box.y+box.height/2};};
     const a80=await rail80(bulk80.x),b80=await rail80(bulk80.z);
+    assert.equal(await page.evaluate(p=>document.elementFromPoint(p.x,p.y)?.closest('[data-kind]')?.dataset.kind,a80),'taskbox','現行の業務箱外周は係全体の当たり領域');
+
     await page.mouse.move(a80.x,a80.y);await page.mouse.down();await page.mouse.move(b80.x,b80.y,{steps:10});
-    await assertDropToast('team','係全体');await check80();await page.mouse.up();
+    await assertDropToast('team','係全体');await check80();await snap('27-bulk-taskbox-drag');await page.mouse.up();
     await page.locator('#actionDlg[open]').waitFor();await click('#actionChoices [data-choice="team"]');
     assert.equal((await snapshot()).links.length,1);await click('#btnUndo');assert.deepEqual(await snapshot(),before80);
     await drag(rect('node',bulk80.c),rect('node',bulk80.d),async()=>{await assertDropToast('team','課全体');await snap('24-bulk-section-drag');},true);
