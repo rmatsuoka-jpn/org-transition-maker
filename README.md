@@ -57,9 +57,9 @@
 - AI用プロンプトは、所属団体で利用が認められた生成AIに利用者自身が貼り付けて使います。非公開資料の扱いは所属団体のルールに従ってください。
 - ブラウザの自動保存にはデータが残ります。共有端末では自動保存をオフにし、必要なデータをJSONで保管してください。
 
-## 要望・不具合・開発情報
+## 開発情報
 
-- [要望や不具合を報告する（Issues）](https://github.com/rmatsuoka-jpn/org-transition-maker/issues)：公開リポジトリのため、実在の組織・職員名や非公開資料は登録しないでください。
+- [開発状況・今後の改善予定（Issues）](https://github.com/rmatsuoka-jpn/org-transition-maker/issues)：閲覧はどなたでも可能です。Issue・PRの新規作成は共同開発者に限定しています。
 - [変更履歴](CHANGELOG.md) ／ [開発ルール](AGENTS.md) ／ [デザインガイド](docs/DESIGN_GUIDE.md) ／ [テスト方針](docs/TESTING.md) ／ [リリース手順](docs/RELEASE.md)
 
 ## ライセンス
