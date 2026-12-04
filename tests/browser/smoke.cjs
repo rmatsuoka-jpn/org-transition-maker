@@ -728,12 +728,13 @@ async function main() {
     await snap('97-special-text');
     pass('#97 外部入力文字列の編集・CSV実出力・SVG・印刷DOMと元データ保持');
     await page.evaluate(()=>{localStorage.setItem(STORE_KEY,'invalid');localStorage.setItem(AUTOSAVE_KEY,'1');});
+    report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
     await page.reload();
     await page.waitForFunction(()=>!ui.autosave&&storageWarning.includes('復元できません'));
     assert.equal(await page.evaluate(()=>localStorage.getItem(STORE_KEY)),'invalid');
     await page.evaluate(()=>{localStorage.removeItem(STORE_KEY);localStorage.setItem(AUTOSAVE_KEY,'1');});
     pass('#97 自動保存の復元失敗時に元の保存データを保護');
-    report.csp = await page.evaluate(() => window.__ciCsp || []);
+    report.csp.push(...await page.evaluate(() => window.__ciCsp || []));
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
     try{
@@ -760,7 +761,7 @@ async function main() {
     if (page) await page.screenshot({ path: path.join(out, 'failure.png') }).catch(() => {});
     throw err;
   } finally {
-    if (page) report.csp = await page.evaluate(() => window.__ciCsp || []).catch(() => ['CSP記録取得失敗']);
+    if (page) report.csp = [...new Set([...report.csp,...await page.evaluate(() => window.__ciCsp || []).catch(() => ['CSP記録取得失敗'])])];
     await browser.close();
     await fs.writeFile(path.join(out, 'browser-result.json'), JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report));

@@ -17,7 +17,8 @@ const clean=()=>{const c=runChecks();return c.leaks.length===0&&c.orphans.length
   assert(rejected,'#97 JSON構造異常を拒否');
   for(const mutate of [
     s=>{s.revised[0].id=s.current[0].id;},
-    s=>{s.links[0].toId='欠落ID';},
+    s=>{s.links[0].toId='missing_test_id';},
+    s=>{s.links[0].toId=s.links[0].fromId;},
     s=>{s.current[0].name={};},
     s=>{s.schemaVersion=SCHEMA_VERSION+1;}
   ]){
