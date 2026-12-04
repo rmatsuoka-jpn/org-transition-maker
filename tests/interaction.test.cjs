@@ -933,7 +933,8 @@ function scenarios(){
       assert(same(titles,['基本の流れ','取り込み','組織・業務の編集','業務の移管・チェック','画面操作・表示','付箋（メモ）','保存・出力','このアプリについて'])&&groups.at(-1)===all.at(-1),'#38 8分類・利用順・末尾のアプリ情報');
       const textOf=v=>typeof v==='object'?(v.kids||[]).map(textOf).join(' '):String(v);
       const text=groups.map(textOf).join(' ');
-      assert(['F2','Tab / Shift+Tab','Ctrl+F','Ctrl+Y / Ctrl+Shift+Z','取り込む','並び順を整える…','部を折りたたむ','図の文字サイズ・列幅…','画像を16:9で出力（余白追加）','部ごとにPNGで保存（ZIP）','印刷 / PDF','リンクを解除'].every(v=>text.includes(v))&&nodes(groups).some(v=>v.tag==='kbd')&&nodes(groups).some(v=>v.props.class==='guide-note'),'#38 主要な操作・キー・注意を構造化');
+      assert(['F2','Ctrl+F','Ctrl+Y','取り込む','並び順を整える…','部を折りたたむ','図の文字サイズ・列幅…','画像を16:9で出力（余白追加）','部ごとにPNGで保存（ZIP）','印刷 / PDF','リンクを解除','残存コピー確認のEsc','対応済み／新設／未対応'].every(v=>text.includes(v))&&nodes(groups).some(v=>v.tag==='kbd')&&nodes(groups).some(v=>v.props.class==='guide-note'),'#38 主要な操作・キー・注意を構造化');
+      assert(nodes(groups).filter(v=>v.props.class==='guide-move').length===3&&groups.slice(0,7).map(textOf).join('').replace(/\s/g,'').length<1800,'#80 操作ガイドを簡潔に保ち、3種類の移管模式図を表示');
       let calls=[];openImport=(ai)=>calls.push(ai);const quick=all.find(v=>v.props.class==='quick');quick.kids.forEach(v=>v.props.onclick());assert(same(calls,[false,true]),'#38 取り込み・AIプロンプトの既存導線');
       const summary=groups[1],el={open:true};summary.props.ontoggle({target:el,currentTarget:el});
       const nested=nodes(groups).find(v=>v.props.class==='guide-more'),sub={open:true};nested.props.ontoggle({target:sub,currentTarget:sub});summary.props.ontoggle({target:sub,currentTarget:el});

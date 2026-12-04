@@ -242,6 +242,20 @@
   .guide-body .kbd{font-family:inherit;white-space:normal;overflow-wrap:anywhere;max-width:100%;box-sizing:border-box}
   .guide-body .guide-more{border-top:1px solid var(--line);margin:8px 0 4px;padding-top:8px}
   .guide-body .guide-more>summary{font-weight:600;cursor:pointer;overflow-wrap:anywhere}
+  /* 操作ガイドの模式図。図本体・出力とは独立。 */
+  .guide-move{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;align-items:center;margin:8px 0;padding:4px 0}
+  .guide-move+.guide-move{border-top:1px solid var(--line)}
+  .guide-move-text{min-width:0;overflow-wrap:anywhere}
+  .guide-move-text p{margin:4px 0 0}
+  .guide-move-visual{display:grid;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr);gap:4px;align-items:center;color:#00875F}
+  .guide-move-visual.row{color:#2F6FEB}
+  .guide-move-arrow{text-align:center;font-weight:700}
+  .guide-move-box{display:grid;gap:4px;align-content:center;min-height:36px;padding:4px;border:1px solid #8C8C8C;background:#fff;box-sizing:border-box}
+  .guide-move-box i{display:block;height:4px;background:#B3B3B3}
+  .guide-move-visual.row .guide-move-box i:nth-child(2){background:#2F6FEB}
+  .guide-move-visual.team .guide-move-box{border:2px solid #00875F}
+  .guide-move-visual.section .guide-move-box{border:2px solid #00875F;text-align:center;font-weight:700;color:#1A1A1A}
+
   .quick{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:14px}
   .quick .btn{justify-content:center;height:34px}
   /* ダイアログ */
@@ -2266,7 +2280,7 @@ function layoutSide(side, X, dir, ctx){
     const start=ctx.shapes.length;
     const x = X[3], w = W[3];
     const bg = ctx.decor.boxBg.get(team.id) || '#fff';
-    const tip = editing ? `クリックで「${team.name}」の業務一覧を編集` : null;
+    const tip = editing ? `クリックで「${team.name}」の業務一覧を編集${side==='current'?'／外周・余白からドラッグで係全体を移管':''}` : null;
     if (editing) ctx.shapes.push(rectS(x - 8, top - 2, w + 16, tm.boxH + 6, { fill: 'rgba(255,255,255,.01)', stroke: 'none', cls: 'hitpad', tip, data: { kind: 'taskbox', id: team.id } }));
     ctx.shapes.push(rectS(x, top, w, tm.boxH, { fill: bg, stroke: COL.gray, tip, data: interactive ? { kind: 'taskbox', id: team.id } : null }));
     if (sel('taskbox', team.id) || isSrc('team', team.id)) ctx.overlay.push(rectS(x - 3, top - 3, w + 6, tm.boxH + 6, { fill: 'none', stroke: isSrc('team', team.id) ? COL.orange : COL.sel, sw: 2.5, dash: isSrc('team', team.id) ? '5 3' : null, rx: 3 }));
@@ -2282,7 +2296,9 @@ function layoutSide(side, X, dir, ctx){
       if (boxCol){ fill = boxCol; bold = true; }
       const tc = ctx.decor.taskColor.get(k.id); if (tc){ fill = tc; bold = true; }
       if (k.status === 'abolished'){ fill = COL.gray; bold = false; strike = true; }
-      if (interactive) ctx.shapes.push(rectS(x + 2, y, w - 4, r.h, { fill: 'transparent', stroke: 'none', cls: 'hitrow', tip: !editing || ui.linkMode ? null : 'クリックで編集／Ctrl・Shift＋クリックで複数選択／右クリックでメニュー', data: { kind: 'task', id: k.id } }));
+      // 現行の編集時は行の左右8pxを係全体のドラッグ領域にする。文字・出力は変えない。
+      const hitInset=editing&&side==='current'&&!ui.linkMode?8:2;
+      if (interactive) ctx.shapes.push(rectS(x + hitInset, y, w - hitInset*2, r.h, { fill: 'transparent', stroke: 'none', cls: 'hitrow', tip: !editing || ui.linkMode ? null : 'クリックで編集／Ctrl・Shift＋クリックで複数選択／右クリックでメニュー', data: { kind: 'task', id: k.id } }));
       if (editing){
         const warn = ctx.leak.has(k.id) || ctx.orphan.has(k.id) || (!ctx.showDetail({parentTask:k})&&detailsOf(k).some(v=>ctx.leak.has(v.id)||ctx.orphan.has(v.id)));
         if (warn) ctx.overlay.push(rectS(x + 2, y, w - 4, r.h, { fill: 'rgba(229,57,53,.07)', stroke: COL.warn, sw: 1.5, dash: '4 2', rx: 2 }));
@@ -2906,6 +2922,13 @@ function guideKeys(rows){return h('dl',{class:'guide-keys'},rows.map(([name,key]
 function guideMore(key,title,...body){
   return h('details',{class:'guide-more',open:!!guideOpen[key],ontoggle:e=>guideToggle(key,e)},h('summary',null,title),...body);
 }
+// 3種類のドラッグ元と移管先を小さな模式図で示す。説明文でも操作を特定できる。
+function guideMove(kind,title,description){
+  const box=()=>h('span',{class:'guide-move-box'},kind==='section'?'課':[h('i'),h('i'),h('i')]);
+  return h('div',{class:'guide-move'},
+    h('span',{class:'guide-move-visual '+kind,'aria-hidden':'true'},box(),h('span',{class:'guide-move-arrow'},'→'),box()),
+    h('div',{class:'guide-move-text'},h('strong',null,title),h('p',null,description)));
+}
 function panelHome(){
   const I = buildIndex(); const { leaks, orphans } = runChecks();
   const issue = (ids, label) => ids.length ? [h('div', { class: 'section-title' }, `${label}（${ids.length}件）`),
@@ -2919,101 +2942,58 @@ function panelHome(){
     ...issue(orphans, '出所不明'),
     leaks.length || orphans.length ? h('div', { style: 'height:10px' }) : null,
     guideSec('flow','基本の流れ',
-      guideSteps('［ファイル］→［新規作成］でサンプルあり（ひな形）または白紙を選びます。白紙には仮の組織・業務もありません。',
-        '左（現行）に部・課・係・業務を入力します。Excelなどの表から取り込むこともできます。',
-        '［改正後へコピー］で右（改正後）に複製します。',
-        '右側を改正後の組織に変更します。新しい業務は新設、なくなる現行業務は廃止にします。',
-        '移る業務は現行側から改正後側へドラッグするか、移管の操作でつなぎます。',
-        '引き継ぎ漏れ・出所不明の一覧を確認し、すべての行き先・移行元を整理します。',
-        '［ファイル］→［保存］でJSONを保存し、［出力］から資料を書き出します。'),
-      guideNote('改正後へのコピーは廃止指定を除き、既存の改正後側と移管リンクを置き換えます。改正後の編集前に実行し、必要なら元に戻してください。'),
-      guideNote('［ファイル］→［チュートリアルを実施］で見本を使って再体験できます。現在の図と履歴を置き換えるため、必要なら先にJSONを保存してください。青い目印と［対象へ移動］を利用できます。')),
+      guideSteps('［ファイル］→［新規作成］でサンプルあり／白紙を選ぶ。',
+        '左（現行）の組織・業務を入力する。',
+        '［改正後へコピー］で右側に複製する。',
+        '右側を編集し、移管・新設・廃止を設定する。',
+        'チェック結果を確認し、保存・出力する。'),
+      guideNote('改正後へコピーすると右側を置き換えます。'),
+      h('p',null,'初めての方は［ファイル］→［チュートリアルを実施］。再実行前はJSONを保存してください。')),
     guideSec('import','取り込み',
-      guideTopic('テキスト・Excelの表',guideSteps('［ファイル］→［テキストで取り込む…］を開きます。',
-        '部,課,係,業務,詳細,状態 の順のCSVまたはタブ区切りの表を貼り付けます。詳細がなければ空欄にします。従来の5列形式も使えます。',
-        '現行／改正後、追加／置き換えを選び、ツリーと行番号付き警告を確認します。',
-        '改正後の継続・移動・未対応・新設の予測を確認し、［取り込む］を押します。')),
-      guideTopic('取り込み結果の確認',guideList('警告のある行は対象外です。空欄の課・係は「なし」と表示されます。',
-        '改正後の取り込みでは、現行側の同名の業務・詳細と自動で対応づけます。追加時は既存の未対応業務も対象です。',
-        '詳細の候補を一つに絞れない場合は未対応になります。',
-        '確定前は保存データ・履歴を変更しません。確定後は元に戻すで復元できます。'),
-        guideNote('置き換えでは対象側の既存データが置き換わり、対応が外れます。必要なデータは事前にJSON保存してください。')),
-      guideTopic('AIで表を作る',guideList('［AI用プロンプト］で事務分掌規則などから表を作る指示文をコピーできます。',
-        'プロンプトを所属団体で利用が認められたAIに貼り付け、末尾に元資料を追加します。生成されたCSVは原文と照合し、取り込み先・方式・ツリー・警告を確認してください。',
-        '所属団体の情報セキュリティ・生成AI利用ルールを守り、非公開資料は利用が認められたAIでのみ扱います。アプリからAIへの通信は行いません。'))),
+      guideSteps('［テキストで取込］を開く。',
+        '部,課,係,業務,詳細,状態 の順の表を貼り付ける（詳細なしは空欄）。',
+        '現行／改正後、追加／置き換えを選ぶ。',
+        '予測と警告を確認して［取り込む］。'),
+      h('p',null,'同名組織は所属も考慮して対応づけます。組織の対応済み／新設／未対応を確認。曖昧な対応は確定しません。'),
+      guideNote('置き換え前にJSONを保存。警告行は取り込まれません。'),
+      guideTopic('AIで表を作る',h('p',null,'［AI用プロンプト］をコピーし、所属団体が認めたAIで表を作成。非公開資料の取扱いに注意し、原文と照合してください。'))),
     guideSec('edit','組織・業務の編集',
-      guideTopic('追加・名称変更・削除',guideList('箱や行をクリックすると右パネルで編集できます。右クリックには対象に応じた操作が出ます。',
-        '係名・業務一覧の箱を選択するか、業務一覧にマウスを合わせると下端に追加ボタンが出ます。',
-        '組織の状態・注釈・階層の省略は右パネルで設定します。［表示設定］→［タイトル・階層名を変更］で見出しを変えられます。',
-        '直接編集はダブルクリック、F2、右クリックの［名前を変更］。確定後は元に戻すで復元できます。',
-        '業務・詳細の名称は確定時に反映します。明示的に1対1で対応し変更前が同名なら、両側・変更元のみ・キャンセルを選べます。',
-        '業務・詳細の入力欄にExcel等の複数行を貼り付けると一括登録できます。')),
-      guideTopic('直接編集・選択のキー',guideKeys([['名前を直接編集','F2'],['直接編集の確定','Enter'],['直接編集の取消','Esc'],['次／前の表示中の業務・詳細（同じ側）','Tab / Shift+Tab'],['一覧入力で次の行を追加','Enter'],['複数選択','Ctrl+クリック'],['同じ一覧内の範囲選択','Shift+クリック'],['選択中の項目を削除','Delete'],['元に戻す','Ctrl+Z'],['やり直す','Ctrl+Y / Ctrl+Shift+Z']]),
-        guideNote('キー操作は対象の選択や入力状態に応じて働きます。日本語変換中のEnterは確定しません。')),
-      guideTopic('詳細・順序',guideList('業務行を選び、右パネルの詳細一覧で追加・編集・削除・上下移動します。',
-        '同じ一覧の行や同じ親の組織は↑・↓またはドラッグで並べ替えます。対象の上半分／下半分へドロップすると前／後へ挿入します。',
-        '破線は候補、太い枠と上部の操作案内は現在のドロップ先、横線は挿入位置です。Escで中止、1回のドロップは元に戻す1回で復元できます。'),
-        guideNote('行揃えが優先されます。検索・リンク作成中は移管・並べ替えのドラッグはできません。'))),
+      guideList('クリック：右パネルで編集。右クリック：追加・削除など。',
+        '業務箱にマウスを合わせると追加ボタンが表示されます。',
+        'ダブルクリック／F2：名前を変更。',
+        '業務を選び、右パネルで詳細を追加・編集。',
+        '同じ一覧内はドラッグまたは上下ボタンで並べ替え。'),
+      guideKeys([['複数選択','Ctrl+クリック / Shift+クリック'],['確定／取消','Enter / Esc'],['元に戻す','Ctrl+Z'],['やり直す','Ctrl+Y']]),
+      h('p',null,'一覧に複数行を貼り付けて一括登録できます。')),
     guideSec('transfer','業務の移管・チェック',
-      guideTopic('業務・詳細を移す',guideList('現行の業務・詳細を選び、改正後の係名または業務一覧の外周（緑の箱）へドラッグすると移管、青い業務・詳細行へドラッグすると紐づけます。上部の大きな案内（ドラッグ中だけ表示）で確定先を確認してください。',
-        '現行から選ぶ方法：行を右クリックして［改正後へ移す…］を選び、改正後の行・係を指定します。',
-        '改正後の業務一覧の［＋ 現行から移す］や、親業務の［＋ 現行から詳細を移す］から、現行側を選ぶ方法もあります。'),
-        guideList('複数選択した業務・詳細は一括移管できます。係全体を選択して移す場合は係ごと／業務ごと／移管中止を選べます。現行係の右クリック［係ごと改正後へ移す…］は係単位の指定です。',
-          '同じ現行業務から複数の移管先へつなぐと分岐、複数の業務から同じ移管先へつなぐと合流になります。元の位置にコピーが残る場合は、一覧を確認して削除または保持を選びます。Esc・閉じるはコピーを保持して移管を確定します。')),
-      guideTopic('チェック結果',guideList('引き継ぎ漏れ：現行に行き先（コピー・リンク）がなく、廃止でもない業務・詳細。',
-        '出所不明：改正後に移行元がなく、新設でもない業務・詳細。',
-        '右上のチェックや「はじめに」の一覧から対象へ移動します。名前が似ている候補がある場合は編集パネルで確認できます。')),
-      guideTopic('矢印を読む',guideList('部内は朱の実線、他部は青の破線。手動で色を変えても線種は変わりません。',
-        '係単位は括弧、合流・分岐は丸と共通幹。折れ線の無関係な交点の切れ目は接続を示しません。',
-        '矢印を選択すると移行元・移行先の確認、色の変更、［リンクを解除］ができます。')),
-      guideMore('transfer-detail','詳細の移管・状態変更の注意',
-        guideList('係へ詳細を移すときはコピー元・既存リンクを優先して再利用します。同名の詳細なし業務や新設詳細、別の移管元を持つ業務は独立したまま残します。',
-          '移管のためだけに作った親業務は最後の詳細を削除すると一緒に削除されます。名称・状態を編集した親や、親自体にリンク・付箋がある場合は残します。',
-          '対応が曖昧なときは係ごとの移管を行わず、個別につなぐよう案内します。',
-          '詳細を廃止・新設に変更すると対応が解除されます。親業務の状態変更は配下の詳細にも適用されます。元に戻すで復元できます。'))),
+      guideTopic('左から右へドラッグ',
+        guideMove('row','業務・詳細ごと','行を改正後の係へ移すか、業務・詳細行につなぐ。'),
+        guideMove('team','係ごと','係名か業務箱の外周を改正後の係へ。移管方法を選ぶ。'),
+        guideMove('section','課ごと','課名を改正後の課名へ。係の再利用・新設を確認する。'),
+        h('p',null,'緑の枠は係・課、青い枠は業務行。複数選択も可能。右クリックの移管操作も使えます。'),
+        guideNote('最初の確認のEscは中止。残存コピー確認のEscはコピーを残して確定します。確定後はCtrl+Zで戻せます。')),
+      guideTopic('チェック結果',guideList('引き継ぎ漏れ：廃止でない現行業務に行き先がない。','出所不明：新設でない改正後業務に移行元がない。','一覧をクリックして対象を確認。')),
+      guideTopic('矢印',h('p',null,'部内は実線、他部は破線、係単位は括弧。矢印を選ぶと［リンクを解除］できます。')),
+      guideMore('transfer-detail','移管できないとき',h('p',null,'曖昧な対応は中止されます。係・業務・詳細を個別につないでください。部の移管・逆方向は対象外。'))),
     guideSec('display','画面操作・表示',
-      guideTopic('移動・検索・強調',guideList('編集・プレビュー共通：Ctrl＋ホイールでポインター中心に拡大・縮小。余白の左ドラッグ、スペース＋ドラッグ、中ボタンドラッグで画面を移動します。',
-        '［表示設定］→［図内検索］で組織・業務・詳細を検索します。隠れた結果は一時表示されます。',
-        '業務・詳細・係・矢印にマウスを合わせると直接の移管を強調し、空白へ移動すると解除されます。'),
-        guideKeys([['図内検索（入力欄の外）','Ctrl+F'],['次／前の検索結果','Enter / Shift+Enter'],['検索を閉じる','Esc']])),
-      guideTopic('行揃え・絞り込み',guideList('［表示設定］の［揃える単位］で部／課／係を切り替えます。所属部の背景と境界は左右独立です。',
-        '［変更のある部だけ表示］、［表示する部（出力にも反映）］、［変化のない帯をたたむ］、［変化のない業務を省く］で図を整理します。',
-        '［詳細を表示する］をオフにすると親業務へ矢印を集約します。一部の詳細だけにリンクがあれば「一部」と表示します。'),
-        guideNote('絞り込みや詳細表示の設定は図の出力にも反映します。チェックとCSVは詳細単位です。')),
-      guideTopic('部を一時的にたたむ',guideList('編集時に部を右クリックして［部を折りたたむ］。要約の［＋ 展開］で戻します。',
-        '反対側の対応行は維持するので図全体が短くならないことがあります。検索では移動先の部だけ、リンク作成中はすべての部を一時展開します。'),
-        guideNote('部の折りたたみ・検索・ズーム・強調は一時表示で、保存・履歴・出力には反映しません。付箋一覧・チェックから移動すると対象部を展開します。')),
-      guideTopic('矢印と図の寸法',guideList('［表示設定］の［矢印の形］で曲線／折れ線／直線、［中央の幅］で左右の間隔を調整します。密集する折れ線は中央幅を自動拡張します。',
-        '［並び順を整える…］では逆転数の改善前後を確認して、改正後の同じ係内の業務・同じ課内の係だけを並べ替えます。',
-        '［図の文字サイズ・列幅…］で小／中／大と左右共通の列幅、業務の自動幅（上限480px）を設定します。',
-        '［変更件数を表示］・［凡例を表示］で説明を追加します。件数はCSV行単位です。'),
-        guideNote('自動整列は実際の交点数や最適解を保証しません。列幅を広げると印刷時に文字が小さくなる場合があります。')),
-      guideMore('display-detail','操作画面・パネルの調整',
-        guideList('［表示設定］の［操作画面の文字サイズ］で小・中・大を選びます。図の文字サイズとは別です。',
-          '右パネル境界をドラッグ、またはフォーカスして左右キーで幅を調整。ダブルクリックで標準幅に戻します。',
-          '［編集パネル］で開閉します。［表示設定］は図の設定・絞り込みなどを変更する別のメニューです。閉じているときは対象の右クリック［編集パネルで開く］も使えます。',
-          '狭い画面ではアイコンと［…］に操作が整理されます。操作文字サイズ・幅・開閉はブラウザに保存し、JSONや履歴には入りません。'))),
+      guideList('拡大・縮小：Ctrl＋ホイール。',
+        '画面移動：余白をドラッグ。',
+        '図内検索：Ctrl+F。対象を指すと移管先を強調。',
+        '［表示設定］：部／課／係の行揃え、絞り込み、詳細表示。',
+        '部を右クリック→［部を折りたたむ］。'),
+      guideNote('絞り込み・詳細表示は出力にも反映します。一時的な折りたたみ・検索は反映しません。'),
+      guideMore('display-detail','図・操作画面の調整',guideList('［図の文字サイズ・列幅…］や矢印の形を調整。','［並び順を整える…］で自動整列。','操作画面の文字サイズや編集パネルの幅も調整できます。'))),
     guideSec('notes','付箋（メモ）',
-      guideTopic('追加・編集',guideSteps('部・課・係・業務・詳細を右クリックして［付箋を追加］。',
-        '右パネルで文字・色を編集し、不要になったら［付箋を削除］を使います。',
-        '［付箋の一覧］で対象へ移動できます。プレビューでは［付箋一覧］から一覧を開き、選ぶと編集画面に戻ります。'),
-        guideList('濃い丸点で対象とつなぎ、移管矢印の破線と区別します。詳細非表示時は親業務に付きます。',
-          '隠れた対象は一覧から表示を戻せます。移管先やコピー先には自動複製しません。')),
-      guideTopic('資料に含める',guideList('［出力］→［付箋を出力に含める］をオンにすると画像・印刷に反映します。既定はオフです。'))),
+      guideSteps('対象を右クリック→［付箋を追加］。',
+        '右パネルで文字・色を編集。',
+        '［付箋の一覧］から対象へ移動。'),
+      h('p',null,'資料に載せる場合は［出力］→［付箋を出力に含める］。')),
     guideSec('output','保存・出力',
-      guideTopic('作業を保存・再開',guideList('［ファイル］→［保存］でJSONを保存し、［開く…］で再開します。Ctrl+Sでも保存できます。',
-        '［ブラウザに自動保存］は同じブラウザ内の保存です。共有端末ではオフを推奨します。必要に応じて［ブラウザの保存データを消去］を使います。'),
-        guideNote('画像やPDFは編集データではありません。作業を再開するためにJSONも保存してください。')),
-      guideTopic('画像・CSV',guideList('［出力］→［画像をコピー］、［PNG画像で保存］、［SVGで保存］から資料に使う図を取得します。',
-        '［遷移サマリー（CSV）］で業務・詳細の対応を表に出力します。表示の絞り込みによらず全体を対象とします。')),
-      guideTopic('印刷・PDF',guideSteps('［出力］の［印刷用紙］でA4横／A3横を選びます。',
-        '［印刷 / PDF］を押し、ブラウザの印刷画面で印刷またはPDF保存します。'),
-        guideList('全ページ共通倍率で、大きな帯のみ下位組織の境目で分割します。ページをまたぐ移管は箱内の専用行に同じ参照番号を表示します。'),
-        guideNote('収まらない場合は列幅・文字サイズ・表示する部・業務省略・付箋の設定を調整するか、矢印の形を変更してください。')),
-      guideMore('output-detail','16:9・部別ZIP',
-        guideList('［表示設定］の［16:9の枠を表示（画面のみ）］は目安です。実際の画像と寸法が異なる場合があります。',
-          '［出力］の［画像を16:9で出力（余白追加）］でPNG・SVG・コピー・部別ZIPを切り取らず16:9にします。印刷・CSVには適用しません。',
-          '［部ごとにPNGで保存（ZIP）］で基準側と全部門／表示中の部を選びます。相手側は直接関係する部を含め、全部門では対応のない部も補足します。基準部の件数を表示し、検索の一時表示は含めません。'))),
+      guideList('［ファイル］→［保存］（Ctrl+S）、［開く…］で作業再開。',
+        '［出力］→画像コピー／PNG／SVG／遷移サマリー（CSV）。',
+        '［印刷用紙］を選び、［印刷 / PDF］で出力。'),
+      guideNote('再編集にはJSONが必要。共有端末ではブラウザ自動保存をオフに。'),
+      guideMore('output-detail','画像の便利な出力',guideList('［画像を16:9で出力（余白追加）］：スライド用。','［部ごとにPNGで保存（ZIP）］：部別資料用。'))),
     guideSec('about','このアプリについて',
       h('div',{class:'app-about'},h('img',{src:'data:image/webp;base64,UklGRj4CAABXRUJQVlA4IDICAABQDgCdASpgAGAAPm00l0gkIqIhJlSZYIANiWMA1EPq/AcQHypuAfjPeAeYDoK/5HfHt5cfYRgHaX2BcIEMUG06AQz1Leisp+GwjSHov3cvM9H92ghAzabDcYWh/U8KX/3WoDHOjhSvG2ZNHTcEocTn6I1zASFTKrkWCgAA/vunpK5xw1ACQsSdFbM3qFk26n28lXPWledOFp5JBhRz9dJoE2P3q+a/krLyskiIBbipL8May0Ca5cBFC0Qn7J5zi5Y5pWPbmUiw/e0MQrz7q26WtKpJTkmjkkigpjydSIaU7/vvyqBSDi2gL+RlvtmAEWR4jvdGDhpVaXEwDZaS8TW7CfMpcT1mggQUIWc6af3HOufpN76Pfm0bkZy2cE09i5Rcp6P7vYlINAvEzdRFy7lz6SeP75V8Hqa2cO8LzzHpMFShlqOOB7fBATC3OSR5ORpYN5rKOT131nPLGEC8ZBI7kwObs3H2AOKCLcmbqXABDrT4fEVmMfB/zdglxh6LMVWRez1xPJlrfLF8AzqgGSPLi5e4sA/YsXgdeOZrRcP0jgYzr7Ksz1AUxKr3vL6Dx/kt7wKuw7XZiUv9rX7R1Ow+uFs2rdo4fZ4Wx2AUgFqP3oSPGdZ63Uue7VcUaMZ1BFvrFX8lGOAZjCAINMDDQQZrNg1XetKvlV8IQgq+VF6Q2NvorNtDZZ1EmCu0sWqKOQ/OOR1Uh6Tt+NY0vUnprq9OXey2apOnrV0Jrks8eSAAAAAA',alt:'作者の芽のマーク',width:48,height:48}),h('div',null,h('strong',null,'組織・業務遷移図メーカー'),h('p',{class:'app-version'},'Version '+APP_VERSION),h('p',null,'© 2026 R.Matsu（MIT License）'))),
       h('p',null,'最新版・使い方：github.com/rmatsuoka-jpn/org-transition-maker')),
@@ -3407,6 +3387,12 @@ function dropPlan(I,source,kind,id,after=false){
     if(!source.ids.some(v=>{const a=I.get(v);return isRow(a)&&a.side==='current'&&canMove(a.task);}))return null;
     return {type:'transfer',ids:source.ids,toType:row?rowType(t):'team',id};
   }
+  if(source.kind==='node'&&x.side==='current'&&t.side==='revised'&&x.kind==='node'){
+    if(x.level===2&&x.node.tasks.some(canMove)&&(row||(org&&t.level===2)))
+      return {type:'teamTransfer',ids:[source.id],toType:row?rowType(t):'team',id};
+    if(x.level===1&&org&&kind==='node'&&t.level===1&&x.node.children.some(n=>n.tasks.some(canMove)))
+      return {type:'sectionTransfer',ids:[source.id],toType:'section',id};
+  }
   if(x.list!==t.list||source.ids.includes(id)||!(source.kind==='row'?row:org))return null;
   if(!source.ids.every(v=>I.get(v)?.list===x.list))return null;
   return {type:'reorder',ids:source.ids,id,after};
@@ -3418,6 +3404,14 @@ function applyDrop(plan){
     else{const x=buildIndex().get(plan.ids[0]);if(isRow(x))performLink({type:rowType(x),id:plan.ids[0]},plan.toType,plan.id);}
     return;
   }
+  if(plan.type==='teamTransfer'){
+    const I=buildIndex(),s=I.get(plan.ids[0]),t=I.get(plan.id);
+    if(!s||!t||s.side!=='current'||s.level!==2||t.side!=='revised')return;
+    if(plan.toType==='team'&&t.level===2)return chooseTeamTransfer(s.node,t);
+    if(isRow(t))return performLink({type:'team',id:s.node.id},rowType(t),plan.id);
+    return;
+  }
+  if(plan.type==='sectionTransfer')return performSectionTransfer(plan.ids[0],plan.id);
   const I=buildIndex(),t=I.get(plan.id),items=plan.ids.map(id=>I.get(id));
   if(!t||items.some(x=>!x||x.list!==t.list))return;
   if(reorderItems(t.list,items.map(x=>x.task||x.node),t.task||t.node,plan.after))commit();
@@ -3533,32 +3527,40 @@ function finishPending(){
 }
 
 /* 元の位置に残っているコピー（現行→改正後コピーで作られたもの）を消すか確認 */
-function cleanupLeftovers(srcTaskIds, keepIds, before, finish){
-  const I=buildIndex(),src=new Set(srcTaskIds),keep=new Set(keepIds);
+function cleanupLeftovers(srcTaskIds, keepIds, before, finish, proposed=state){
+  const detached=proposed!==state;
+  if(detached&&JSON.stringify(state)!==before)return;
+  const I=buildIndex(proposed),src=new Set(srcTaskIds),keep=new Set(keepIds);
+  const hasLinks=id=>proposed.links.some(l=>l.fromId===id||l.toId===id);
   // 親業務を移した場合はその詳細のコピーも候補とする。
   for(const id of srcTaskIds){const x=I.get(id);if(x?.kind==='task')detailsOf(x.task).forEach(v=>src.add(v.id));}
   for(const id of keepIds){const x=I.get(id);if(x?.kind==='task')detailsOf(x.task).forEach(v=>keep.add(v.id));}
   const left=[];
   walkAllRows('revised',k=>{
     // 独立した詳細や明示的な移管リンクを持つ既存行を巻き込まない。
-    if(k.originId&&src.has(k.originId)&&!keep.has(k.id)&&!detailsOf(k).length&&!linksOf(k.id).length)left.push(k);
-  });
+    if(k.originId&&src.has(k.originId)&&!keep.has(k.id)&&!detailsOf(k).length&&!hasLinks(k.id))left.push(k);
+  },proposed);
   const top=left.filter(k=>{const x=I.get(k.id);return x.kind!=='detail'||!left.includes(x.parentTask);});
-  if(!top.length)return finish();
-  // 移管計画を一時退避し、選択中は元の図・保存状態・履歴を維持する。
-  const proposed=state,items=top.map(k=>k.text+'（'+pathOf(I.get(k.id))+'）');
-  state=JSON.parse(before);
+  if(!top.length){state=proposed;return finish();}
+  // 課移管は確定前に複製を代入しない。従来の移管も選択中は元の状態に戻す。
+  const items=top.map(k=>k.text+'（'+pathOf(I.get(k.id))+'）');
+  if(!detached)state=JSON.parse(before);
   return requestChoice({title:'改正後側にコピーが残っています',summary:'移管元のコピーが別の場所に残っています。整理する対象：'+top.length+'件',items,
     note:'削除する場合、不要となる空のコピー親業務と削除対象の付箋も削除されます。分割などで必要なコピーは残してください。',
     tone:'warning',safe:'keep',choices:[{id:'delete',label:'残っているコピーを削除する',style:'danger',help:'移管先に残し、一覧のコピーを整理します。'},{id:'keep',label:'コピーを残す',help:'移管を実行し、一覧のコピーも保持します。'}]},id=>{
     if(JSON.stringify(state)!==before)return;
     state=proposed;
     if(id==='delete'){
-      const parents=top.map(k=>I.get(k.id)).filter(x=>x.kind==='detail').map(x=>x.parentTask);
-      removeTasks(top.map(k=>k.id));
-      // 全詳細が移ったコピー元の空の親は残さない。ただし移行先・独自の業務は維持。
-      const empty=parents.filter(k=>k.originId&&k.status==='normal'&&I.get(k.originId)?.task?.text===k.text&&!detailsOf(k).length&&!keep.has(k.id)&&!linksOf(k.id).length);
-      removeTasks(empty.map(k=>k.id));
+      try{
+        const parents=top.map(k=>I.get(k.id)).filter(x=>x.kind==='detail').map(x=>x.parentTask);
+        removeTasks(top.map(k=>k.id));
+        // 全詳細が移ったコピー元の空の親は残さない。ただし移行先・独自の業務は維持。
+        const empty=parents.filter(k=>k.originId&&k.status==='normal'&&I.get(k.originId)?.task?.text===k.text&&!detailsOf(k).length&&!keep.has(k.id)&&!linksOf(k.id).length);
+        removeTasks(empty.map(k=>k.id));
+      }catch(e){
+        state=JSON.parse(before);
+        return notifyAction('移管を中止しました','コピーの整理を完了できませんでした。','図・保存・履歴は変更していません。');
+      }
     }
     return finish();
   });
@@ -3580,6 +3582,15 @@ function detailDestination(s,t){
   if(matches.length>1)return null;
   const k=mkTask(s.parentTask.text);k.autoDetailParent=true;t.node.tasks.push(k);return k;
 }
+function chooseTeamTransfer(team,t){
+  const ids=team.tasks.filter(canMove).map(k=>k.id),I=buildIndex(),src=I.get(team.id),before=JSON.stringify(state);
+  if(!src||!ids.length)return;
+  return requestChoice({title:'係ごとの移管方法を選んでください',summary:'現行：'+pathOf(src)+' → 改正後：'+pathOf(t)+' / '+ids.length+'業務',tone:'info',safe:'cancel',choices:[
+    {id:'team',label:'係ごと移管する',style:'primary',help:'係単位でまとめて移管し、括弧でつなぎます。'},
+    {id:'rows',label:'業務ごとに移管する',help:'業務単位で個別の移管関係を作成します。'},
+    {id:'cancel',label:'移管を中止する',help:'図・保存・履歴は変更しません。'}
+  ]},id=>JSON.stringify(state)!==before?false:id==='team'?performLink({type:'team',id:team.id},'team',t.node.id):id==='rows'?moveRows(ids,'team',t.node.id,true):false);
+}
 function moveRows(ids,toType,toId,individual=false){
   if(pendingAction)return;
   const I=buildIndex(),t=I.get(toId);
@@ -3591,11 +3602,7 @@ function moveRows(ids,toType,toId,individual=false){
   if(!individual&&toType==='team'&&parents.every(x=>x.kind==='task')&&new Set(parents.map(x=>x.team.id)).size===1){
     const team=parents[0].team,all=team.tasks.filter(canMove);
     if(all.length>=2&&all.every(k=>parents.some(x=>x.task.id===k.id))){
-      return requestChoice({title:'係ごとの移管方法を選んでください',summary:'現行：'+pathOf(parents[0])+' → 改正後：'+pathOf(t)+' / '+all.length+'業務',tone:'info',safe:'cancel',choices:[
-        {id:'team',label:'係ごと移管する',style:'primary',help:'係単位でまとめて移管し、括弧でつなぎます。'},
-        {id:'rows',label:'業務ごとに移管する',help:'業務単位で個別の移管関係を作成します。'},
-        {id:'cancel',label:'移管を中止する',help:'図・保存・履歴は変更しません。'}
-      ]},id=>id==='team'?performLink({type:'team',id:team.id},'team',toId):id==='rows'?moveRows(ids,toType,toId,true):false);
+      return chooseTeamTransfer(team,t);
     }
   }
   if(toType==='detailParent'&&t.kind!=='task')return;
@@ -3659,27 +3666,34 @@ function performLink(src,toType,toId){
   }
   if(t.level!==2)return;
   if(state.links.some(l=>l.fromId===src.id&&l.toId===toId)){toast('同じリンクがすでにあります');return;}
-  // 包括リンクはコピー元・明示リンク、次に一意の名称で対応する。計画段階では保存データを変更しない。
+  const plan=planTeamTransfer(s,t,state.links);
+  if(!plan)return ambiguousTeamTransfer();
+  const before=JSON.stringify(state);
+  applyTeamTransfer(state,s,t,plan);
+  return cleanupLeftovers(plan.moved,plan.keep,before,()=>{commit();toast('係ごと移管しました');});
+}
+function ambiguousTeamTransfer(){return toast('同名の業務・詳細の対応が曖昧です。係ごとの移管は行わず、業務・詳細を個別につないでください',5000);}
+// 包括移管の計画と適用を分離。計画時は指定データを変更しない。
+function planTeamTransfer(s,t,links){
   const plan=[],moved=[],keep=[];
-  const ambiguous=()=>toast('同名の業務・詳細の対応が曖昧です。係ごとの移管は行わず、業務・詳細を個別につないでください',5000);
   for(const k of s.node.tasks.filter(canMove)){
     const name=normText(k.text),details=detailsOf(k);
     const available=[...t.node.tasks,...plan.filter(p=>p.insert).map(p=>p.target)];
-    const known=available.filter(v=>v.status==='normal'&&parentEvidence(k,v,state.links));
+    const known=available.filter(v=>v.status==='normal'&&parentEvidence(k,v,links));
     const matches=known.length?known:available.filter(v=>normText(v.text)===name);
-    if(matches.length>1||(!known.length&&s.node.tasks.filter(v=>normText(v.text)===name).length!==1))return ambiguous();
+    if(matches.length>1||(!known.length&&s.node.tasks.filter(v=>normText(v.text)===name).length!==1))return null;
     const existing=matches[0];
-    if(existing&&!known.length&&hasParentEvidence(existing,state.links))return ambiguous();
+    if(existing&&!known.length&&hasParentEvidence(existing,links))return null;
     if(details.length){
-      if(existing&&(!detailsOf(existing).length||existing.status!=='normal'))return ambiguous();
+      if(existing&&(!detailsOf(existing).length||existing.status!=='normal'))return null;
       const live=details.filter(v=>v.status!=='abolished');
       const target=existing||mkTask(k.text),add=[],claimed=new Set();
       if(!existing)target.autoDetailParent=true;
       for(const v of live){
-        const found=detailMatches(v,detailsOf(target),state.links);
-        if(found.length>1||(!found.length&&live.filter(w=>normText(w.text)===normText(v.text)).length>1))return ambiguous();
+        const found=detailMatches(v,detailsOf(target),links);
+        if(found.length>1||(!found.length&&live.filter(w=>normText(w.text)===normText(v.text)).length>1))return null;
         const dst=found[0]||mkDetail(v.text);
-        if(claimed.has(dst.id)&&!detailEvidence(v,dst,state.links))return ambiguous();
+        if(claimed.has(dst.id)&&!detailEvidence(v,dst,links))return null;
         claimed.add(dst.id);
         if(!found.length)add.push(dst);
         moved.push(v.id);keep.push(dst.id);
@@ -3687,22 +3701,73 @@ function performLink(src,toType,toId){
       plan.push({target,insert:!existing,add});
     }else{
       // 単独業務を詳細の親に置き換えない。
-      if(existing&&(detailsOf(existing).length||existing.status!=='normal'))return ambiguous();
+      if(existing&&(detailsOf(existing).length||existing.status!=='normal'))return null;
       const target=existing||cloneTask(k);
       plan.push({target,insert:!existing,add:[]});
       moved.push(k.id);keep.push(target.id);
     }
   }
-  const before=JSON.stringify(state);
-  for(const {target,insert,add} of plan){
+  return {plan,moved,keep};
+}
+function applyTeamTransfer(data,s,t,p,already=false){
+  for(const {target,insert,add} of p.plan){
     if(insert)t.node.tasks.push(target);
     target.details.push(...add);
   }
-  state.links.push({id:uid('link'),fromType:'team',fromId:src.id,toType:'team',toId,color:''});
-  // 同じ係にある継続・新設詳細なども、削除確認の対象から除外する。
-  const destIds=t.node.tasks.flatMap(k=>[k.id,...detailsOf(k).map(v=>v.id)]);
-  return cleanupLeftovers(moved,[...keep,...destIds],before,()=>{commit();toast('係ごと移管しました');});
+  if(!already)data.links.push({id:uid('link'),fromType:'team',fromId:s.node.id,toType:'team',toId:t.node.id,color:''});
+  p.keep.push(...t.node.tasks.flatMap(k=>[k.id,...detailsOf(k).map(v=>v.id)]));
 }
+// 課移管は独立した複製上で全係を計画・適用し、途中失敗では複製を破棄する。
+function planSectionTransfer(data,fromId,toId){
+  const next=JSON.parse(JSON.stringify(data)),I=buildIndex(next),s=I.get(fromId),t=I.get(toId);
+  if(s?.side!=='current'||s.level!==1||t?.side!=='revised'||t.level!==1)return null;
+  const teams=s.node.children.filter(n=>n.tasks.some(canMove)),items=[],moved=[],keep=[],claimed=new Set();
+  if(!teams.length)return null;
+  const matches=resolveOrgMatches(I,next.links).pairs;
+  const targets=t.node.children.slice();
+  const evidence=n=>next.links.filter(l=>l.fromType==='team'&&l.toType==='team'&&l.toId===n.id).map(l=>l.fromId);
+  for(const team of teams){
+    const explicit=targets.filter(n=>n.originId===team.id||evidence(n).includes(team.id));
+    const named=targets.filter(n=>n.skip===team.skip&&(n.skip||n.name.trim()===team.name.trim()||n.prevName?.trim()===team.name.trim()));
+    if(explicit.length>1||(!explicit.length&&named.length>1))return null;
+    let dest=explicit[0]||named[0];
+    if(dest){
+      if(claimed.has(dest.id)||dest.status==='abolished'||(dest.originId&&dest.originId!==team.id)||
+         evidence(dest).some(id=>id!==team.id)||
+         (!explicit.length&&(dest.status==='new'||(matches.has(dest.id)&&matches.get(dest.id)!==team.id)||
+           teams.filter(n=>n.skip===team.skip&&(n.skip||n.name.trim()===team.name.trim())).length!==1)))return null;
+    }
+    const fresh=!dest;
+    if(fresh){
+      dest=mkNode(2,team.name,'new');dest.skip=team.skip;t.node.children.push(dest);
+    }
+    claimed.add(dest.id);
+    const tasks=team.tasks.filter(canMove),detailCount=tasks.reduce((n,k)=>n+detailsOf(k).filter(canMove).length,0);
+    const already=next.links.some(l=>l.fromType==='team'&&l.toType==='team'&&l.fromId===team.id&&l.toId===dest.id);
+    // 既存の包括リンクでも不足した業務・詳細だけ補う。二重リンクは作らない。
+    const source=I.get(team.id),target={node:dest},p=planTeamTransfer(source,target,next.links);
+    if(!p)return null;
+    applyTeamTransfer(next,source,target,p,already);moved.push(...p.moved);keep.push(...p.keep);
+    items.push((team.name||'（名称なし）')+' → '+(dest.name||'（名称なし）')+'（'+(fresh?'新設':already?'対応済み・再利用':'再利用')+'、'+tasks.length+'業務・'+detailCount+'詳細）');
+  }
+  // 移管先課の無関係な係・行は残存コピーの整理対象にしない。
+  keep.push(...t.node.children.flatMap(n=>n.tasks.flatMap(k=>[k.id,...detailsOf(k).map(v=>v.id)])));
+  return {next,items,moved,keep,summary:pathOf(s)+' → '+pathOf(t)+' / '+teams.length+'係'};
+}
+function performSectionTransfer(fromId,toId){
+  if(pendingAction)return;
+  const before=JSON.stringify(state);
+  let p;
+  try{p=planSectionTransfer(state,fromId,toId);}
+  catch(e){return notifyAction('課全体を移管できません','移管計画を作成できませんでした。','図・保存・履歴は変更していません。');}
+  if(!p)return notifyAction('課全体を移管できません','係または業務・詳細の対応が曖昧です。','課全体は変更していません。係・業務・詳細を個別に移管してください。');
+  if(JSON.stringify(p.next)===before)return toast('すでに移管済みです');
+  return confirmAction('課全体の移管を確認',p.summary,'課全体を移管する',()=>{
+    if(JSON.stringify(state)!==before)return;
+    return cleanupLeftovers(p.moved,p.keep,before,()=>{commit();toast('課全体を移管しました');},p.next);
+  },{tone:'info',cancel:'移管を中止する',items:p.items,note:'係ごとのリンクで移管します。廃止業務・移せる業務がない係は対象外です。残存コピーは次の画面で一括確認します。元に戻す1回で復元できます。'});
+}
+
 function performMulti(ids,toType,toId){return moveRows(ids,toType,toId);}
 
 
@@ -3943,9 +4008,9 @@ function markDropTargets(d){
     const plan=dropPlan(d.index,d.source,kind,id);
     if(!plan)continue;
     el.classList.add('drop-ready');
-    if(plan.type==='transfer'&&plan.toType==='team')el.classList.add('drop-team');
+    if(plan.toType==='team'||plan.type==='sectionTransfer')el.classList.add('drop-team');
     // 移管先の行の両端8pxを係の外周へ譲る。移管中だけ、行と係の領域を分離する。
-    if(plan.type==='transfer'&&kind==='task'&&el.classList.contains('hitrow')){
+    if((plan.type==='transfer'||plan.type==='teamTransfer')&&kind==='task'&&el.classList.contains('hitrow')){
       const x=Number(el.getAttribute('x')),width=Number(el.getAttribute('width'));
       if(width>32){
         el.dataset.dropOriginalX=String(x);el.dataset.dropOriginalWidth=String(width);
@@ -3963,12 +4028,19 @@ function highlightDrop(d,e){
   const key=dropMarkKey(plan);
   if(key===d.markKey)return;d.markKey=key;d.plan=plan;
   const hint=$('#dropHint'),target=plan&&d.index.get(plan.id);
-  const operation=plan?.type==='reorder'?'reorder':plan?.toType==='team'?'team':plan?'row':'invalid';
+  const operation=plan?.type==='reorder'?'reorder':plan?.toType==='team'||plan?.type==='sectionTransfer'?'team':plan?'row':'invalid';
   hint.dataset.operation=operation;
   const label=target&&(isRow(target)?target.task.text:target.node.name)||'（未入力）';
   $('#dropHintTitle').textContent=!plan?'ここにはドロップできません':operation==='reorder'?label+(plan.after?' の後へ並べ替え':' の前へ並べ替え'):
     operation==='team'?label+'へ移管':label+'（'+(target.kind==='detail'?'詳細':'業務')+'）に紐づけ';
   $('#dropHintHelp').textContent=operation==='team'?'ここにドロップすると'+lvName(2)+'へ移管します':operation==='row'?'ここにドロップすると'+(target.kind==='detail'?'詳細':'業務')+'に紐づけます':operation==='reorder'?'ここにドロップすると順序を変更します':'有効な移管先・並べ替え先へ移動してください';
+  if(plan?.type==='sectionTransfer'){
+    $('#dropHintTitle').textContent='課全体 → '+label+'へ一括移管';
+    $('#dropHintHelp').textContent='配下の係・業務・詳細の対応を確認してから一括移管します';
+  }else if(plan?.type==='teamTransfer'){
+    $('#dropHintTitle').textContent='係全体 → '+label+(plan.toType==='team'?'へ移管':'に紐づけ');
+    $('#dropHintHelp').textContent=plan.toType==='team'?'係ごと／業務ごと／中止を選びます':'係全体の業務をこの行に紐づけます';
+  }
   hint.hidden=false;
   for(const el of w.querySelectorAll('.drop-ready')){
     const yes=!!plan&&el.dataset.id===plan.id&&!!dropPlan(d.index,d.source,el.dataset.kind,el.dataset.id);

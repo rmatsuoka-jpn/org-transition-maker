@@ -410,6 +410,96 @@ async function main() {
     await page.evaluate(()=>{state.meta.settings.alignLevel=2;renderAll();});
     await assertDiagram();await snap('21-org-match-confirmed');
     pass('#81 同名課・係の取り込み予測・確定・Undo/Redo・保存再開・行揃え');
+
+    // #80 係名・業務箱・課名の実ポインター操作と単一履歴を確認する。
+    const bulk80=await page.evaluate(()=>{
+      const s=defaultState(),a=mkNode(0,'架空左部'),b=mkNode(0,'架空右部'),c=mkNode(1,'移管課'),d=mkNode(1,'受入課');
+      const x=mkNode(2,'甲係'),y=mkNode(2,'乙係'),z=mkNode(2,'甲係'),w=mkNode(2,'独立係');
+      const p=mkTask('文書管理');p.details=[mkDetail('受付'),mkDetail('保存')];x.tasks=[p];y.tasks=[mkTask('集計')];z.originId=x.id;z.tasks=[cloneTask(p,true)];w.tasks=[mkTask('独自業務','new')];
+      c.children=[x,y];d.children=[z,w];a.children=[c];b.children=[d];s.current=[a];s.revised=[b];s.meta.settings.alignLevel=1;
+      setState(s);renderAll();setZoom(.65);return {c:c.id,d:d.id,x:x.id,z:z.id};
+    });
+    await page.evaluate(()=>$('#toast').classList.remove('show'));
+    const before80=await snapshot();
+    const stable80=()=>page.evaluate(()=>JSON.stringify([undoStack,redoStack,lastSnap,localStorage.getItem(STORE_KEY)]));
+    const history80=await stable80();
+    const check80=async()=>{assert.deepEqual(await snapshot(),before80);assert.equal(await stable80(),history80);};
+    await drag(rect('node',bulk80.x),rect('node',bulk80.z),async()=>{await assertDropToast('team','係全体');await check80();});
+    await page.locator('#actionDlg[open]').waitFor();await check80();await snap('23-bulk-team-choice');
+    await page.keyboard.press('Escape');await check80();
+    // 業務行に当たらない箱の左端を使う。
+    const rail80=async id=>{const box=await rect('taskbox',id).boundingBox();assert(box);return {x:box.x+2,y:box.y+box.height/2};};
+    const a80=await rail80(bulk80.x),b80=await rail80(bulk80.z);
+    assert.equal(await page.evaluate(p=>document.elementFromPoint(p.x,p.y)?.closest('[data-kind]')?.dataset.kind,a80),'taskbox','現行の業務箱外周は係全体の当たり領域');
+
+    await page.mouse.move(a80.x,a80.y);await page.mouse.down();await page.mouse.move(b80.x,b80.y,{steps:10});
+    await assertDropToast('team','係全体');await check80();await snap('27-bulk-taskbox-drag');await page.mouse.up();
+    await page.locator('#actionDlg[open]').waitFor();await click('#actionChoices [data-choice="team"]');
+    assert.equal((await snapshot()).links.length,1);await click('#btnUndo');assert.deepEqual(await snapshot(),before80);
+    await drag(rect('node',bulk80.c),rect('node',bulk80.d),async()=>{await assertDropToast('team','課全体');await snap('24-bulk-section-drag');},true);
+    assert.deepEqual(await snapshot(),before80);
+    await drag(rect('node',bulk80.c),rect('node',bulk80.d),async()=>{await assertDropToast('team','課全体');});
+    await page.locator('#actionDlg[open]').waitFor();assert.deepEqual(await snapshot(),before80);
+    assert((await page.locator('#actionItems').innerText()).includes('再利用')&&(await page.locator('#actionItems').innerText()).includes('新設'));
+    await snap('25-bulk-section-choice');await apply();
+    const done80=await snapshot();assert.equal(done80.links.length,2);assert.equal(done80.revised[0].children[0].children.length,3);
+    assert.equal(done80.revised[0].children[0].children[0].tasks[0].details.length,2);
+    assert.equal(done80.revised[0].children[0].children[1].tasks[0].text,'独自業務');
+    await assertDiagram();await snap('26-bulk-section-confirmed');
+    await click('#btnUndo');assert.deepEqual(await snapshot(),before80);await click('#btnRedo');assert.deepEqual(await snapshot(),done80);
+    const save80=await download('mFile','#btnSave','bulk-transfer.json');assert.deepEqual(JSON.parse(save80),done80);
+    await page.locator('#fileInput').setInputFiles(path.join(out,'bulk-transfer.json'));await page.waitForFunction(()=>state.links.length===2);
+    assert.deepEqual(await snapshot(),done80);
+    // 別の課に残存コピーを置き、詳細非表示・別倍率でも課全体の移管と整理を確認する。
+    const residual80=await page.evaluate(s=>{
+      const dest=s.revised[0].children[0],source=s.current[0].children[0],other=mkNode(1,'元の課'),team=mkNode(2,'元の係');
+      team.tasks=[cloneTask(source.children[1].tasks[0],true)];other.children=[team];s.revised[0].children.push(other);
+      s.meta.settings.showDetails=false;setState(s);renderAll();setZoom(.60);$('#toast').classList.remove('show');
+      return {from:source.id,to:dest.id,other:team.id};
+    },before80);
+    const saved80=await snapshot(),hist80=await stable80();
+    await drag(rect('node',residual80.from),rect('node',residual80.to),async()=>{await assertDropToast('team','課全体');});
+    await page.locator('#actionDlg[open]').waitFor();await apply();
+    await page.locator('#actionTitle').filter({hasText:'コピーが残っています'}).waitFor();
+    assert.deepEqual(await snapshot(),saved80);assert.equal(await stable80(),hist80);
+    await snap('28-bulk-leftover-choice');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(id=>buildIndex().get(id).node.tasks.length,residual80.other),1);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),saved80);
+    await drag(rect('node',residual80.from),rect('node',residual80.to),async()=>{await assertDropToast('team','課全体');});
+    await page.locator('#actionDlg[open]').waitFor();await apply();
+    await page.locator('#actionTitle').filter({hasText:'コピーが残っています'}).waitFor();
+    await click('#actionChoices [data-choice="delete"]');
+    assert.equal(await page.evaluate(id=>buildIndex().get(id).node.tasks.length,residual80.other),0);
+    assert.equal(await page.evaluate(()=>undoStack.length),1);await click('#btnUndo');assert.deepEqual(await snapshot(),saved80);
+    pass('#80 課移管の残存コピー一括確認・Esc保持・削除・Undo、詳細非表示と別倍率');
+    pass('#80 係名・業務箱・課名の実ドラッグ・選択中止・一括確定・Undo/Redo・保存再開');
+
+    // #80 管理者承認のガイド簡略化。幅・文字サイズ・開閉・状態不変を確認。
+    const beforeGuide=await snapshot();
+    const exportGuide=await page.evaluate(()=>buildSvg('export').svg);
+    await page.evaluate(()=>{ui.selected=null;ui.multi=[];setPanelOpen(true);setUiSize('medium',false);setPanelWidth(340,false);renderPanel();});
+    const groupsGuide=page.locator('.guide-group');
+    assert.equal(await groupsGuide.count(),8);
+    await groupsGuide.evaluateAll(els=>els.forEach(e=>{e.open=e.dataset.guideKey==='flow';}));
+    await page.locator('[data-guide-key="flow"] summary').scrollIntoViewIfNeeded();
+    await snap('31-guide-flow');
+    await groupsGuide.evaluateAll(els=>els.forEach(e=>{e.open=e.dataset.guideKey==='transfer';}));
+    const guideTransfer=page.locator('[data-guide-key="transfer"]');
+    await guideTransfer.locator('summary').first().scrollIntoViewIfNeeded();
+    assert.equal(await guideTransfer.locator('.guide-move').count(),3);
+    assert(await guideTransfer.locator('.guide-move').last().isVisible());
+    await guideTransfer.locator('.guide-move').last().scrollIntoViewIfNeeded();
+    await snap('29-guide-transfer');
+    await page.setViewportSize({width:1024,height:768});
+    await page.evaluate(()=>{setPanelWidth(280,false);setUiSize('large',false);});
+    await guideTransfer.locator('.guide-move').first().scrollIntoViewIfNeeded();
+    assert(await page.evaluate(()=>[...document.querySelectorAll('.guide-move,.guide-move-text,.guide-move-visual')].every(el=>el.scrollWidth<=el.clientWidth+1)));
+    await snap('30-guide-narrow');
+    assert.deepEqual(await snapshot(),beforeGuide);
+    assert.equal(await page.evaluate(()=>buildSvg('export').svg),exportGuide);
+    await page.evaluate(()=>{setUiSize('medium',false);setPanelWidth(340,false);});
+    pass('#80 簡潔な8分類ガイド・3種の図解・狭幅×文字大・保存と出力不変');
     await snap('06-narrow');
     pass('狭幅・ページ全体の横溢れなし');
     report.csp = await page.evaluate(() => window.__ciCsp || []);
