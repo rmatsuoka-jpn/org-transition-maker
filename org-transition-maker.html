@@ -3891,32 +3891,61 @@ function planSectionDepartmentTransfer(data,fromId,toId){
   if(!canTransferSectionToDepartment(s,t))return null;
   const teams=sectionTransferTeams(s.node),teamIds=new Set(teams.map(n=>n.id));
   const sections=[...I.values()].filter(x=>x.side==='revised'&&x.kind==='node'&&x.level===1);
+  const orgMatches=resolveOrgMatches(I,next.links).pairs,linkIndex=rowLinkIndex(next);
   const explicit=sections.filter(x=>x.node.originId===s.node.id);
+  const inferred=sections.filter(x=>orgMatches.get(x.node.id)===s.node.id);
   const sameName=(a,b)=>a.skip===b.skip&&(a.skip||a.name.trim()===b.name.trim()||a.name.trim()===b.prevName?.trim());
-  if(explicit.length>1)return null;
-  const existing=explicit[0];
+  if(explicit.length>1||inferred.length>1)return null;
+  const existing=explicit[0]||inferred[0];
   if(existing&&(existing.node.skip||existing.node.status==='abolished'||existing.node.status==='new'))return null;
-  // 名称だけで課を統合しない。出所のない同名課や部分コピーは利用者の判断が必要。
-  if(!existing&&sections.some(x=>!x.node.originId&&(sameName(s.node,x.node)||x.node.children.some(n=>teamIds.has(n.originId)))))return null;
+  // #81の所属・一意性判定を共有する。未確定の同名課や部分コピーは自動統合しない。
+  if(!existing&&sections.some(x=>!x.node.originId&&((!orgMatches.has(x.node.id)&&sameName(s.node,x.node))||x.node.children.some(n=>teamIds.has(n.originId)))))return null;
   const dest=existing?.node||Object.assign(mkNode(1,s.node.name),{originId:s.node.id});
   const oldPath=existing?pathOf(existing):'';
+  if(!dest.originId)dest.originId=s.node.id;
   const items=[],moved=[],keep=[];
+  let taskCount=0,detailCount=0,teamCount=0,retainedCount=0;
   for(const team of teams){
     const evidence=n=>next.links.filter(l=>l.fromType==='team'&&l.toType==='team'&&l.toId===n.id).map(l=>l.fromId);
-    const candidates=dest.children.filter(n=>n.originId===team.id||evidence(n).includes(team.id));
+    const candidates=dest.children.filter(n=>n.originId===team.id||evidence(n).includes(team.id)||orgMatches.get(n.id)===team.id);
     if(candidates.length>1)return null;
     let target=candidates[0];
     if(target&&(target.status==='abolished'||target.status==='new'||(target.originId&&target.originId!==team.id)||evidence(target).some(id=>id!==team.id)))return null;
-    // コピー元IDで対応する係が別の課にも残る場合、移す係を自動で決めない。
-    if(sections.some(x=>x.node!==dest&&x.node.children.some(n=>n.originId===team.id)))return null;
-    if(!target&&dest.children.some(n=>!n.originId&&!evidence(n).length&&sameName(team,n)))return null;
-    const tasks=team.tasks.filter(canMove),detailCount=tasks.reduce((n,k)=>n+detailsOf(k).filter(canMove).length,0);
+    // すでに別の課へ明示移管された行は、移管先を維持する。移管先にコピーがある行はそのまま保持。
+    const localRows=target?.tasks.flatMap(k=>leavesOf(k))||[];
+    const externalFor=v=>rowLinks(I.get(v.id),I,linkIndex).filter(l=>I.get(l.toId)?.section?.id!==dest.id);
+    let retained=0;
+    const tasks=team.tasks.filter(canMove).flatMap(k=>{
+      const live=leavesOf(k).filter(canMove);
+      const remaining=live.filter(v=>{
+        const outside=externalFor(v);
+        const local=localRows.some(w=>detailEvidence(v,w,next.links));
+        if(!outside.length||local)return true;
+        for(const l of outside){
+          const x=I.get(l.toId);
+          if(x?.level===2)keep.push(...x.node.tasks.flatMap(k=>[k.id,...detailsOf(k).map(d=>d.id)]));
+          else if(isRow(x))keep.push(x.task.id);
+        }
+        retained++;return false;
+      });
+      if(!remaining.length)return [];
+      return [detailsOf(k).length?{...k,details:remaining}:k];
+    });
+    retainedCount+=retained;
+    if(retained)items.push((team.name||'（名称なし）')+'：既存の別課への移管を維持（'+retained+'行）');
+    // 既存の明示移管が全部をカバーしていれば、新しい係を増やさない。
+    if(!tasks.length)continue;
+    // コピー元ID・組織対応が別の課にも残る場合、対応先を無断で選ばない。
+    if(sections.some(x=>x.node!==dest&&x.node.children.some(n=>n.originId===team.id||orgMatches.get(n.id)===team.id)))return null;
+    if(!target&&dest.children.some(n=>!n.originId&&!evidence(n).length&&!orgMatches.has(n.id)&&sameName(team,n)))return null;
+    const count=tasks.reduce((n,k)=>n+detailsOf(k).filter(canMove).length,0);
+    taskCount+=tasks.length;detailCount+=count;teamCount++;
     const fresh=!target;
     if(fresh){
       target=Object.assign(mkNode(2,team.name),{skip:team.skip,originId:team.id,tasks:tasks.map(k=>cloneTask(k,true))});
       dest.children.push(target);
-    }
-    const source=I.get(team.id),destination={node:target};
+    }else if(!target.originId&&!target.skip)target.originId=team.id;
+    const source={...I.get(team.id),node:{...team,tasks}},destination={node:target};
     const already=next.links.some(l=>l.fromType==='team'&&l.toType==='team'&&l.fromId===team.id&&l.toId===target.id);
     const p=fresh?{plan:[],moved:tasks.flatMap(k=>leavesOf(k).filter(canMove).map(v=>v.id)),keep:[]}:planTeamTransfer(source,destination,next.links,true);
     if(!p)return null;
@@ -3929,18 +3958,25 @@ function planSectionDepartmentTransfer(data,fromId,toId){
       // 新設・廃止等の指定がある対応行も、複製して指定を迂回しない。
       if(p.plan.some(v=>v.add.some(d=>detailsOf(v.target).some(k=>detailEvidence(I.get(d.originId).task,k,next.links)||(!k.originId&&normText(k.text)===normText(d.text))))))return null;
     }
-    applyTeamTransfer(next,source,destination,p,already);
+    if(retained&&!already){
+      // 一部が別課に移管済みの場合は、包括リンクでその行まで移管したように見せない。
+      const rowTargets=fresh?target.tasks.flatMap(k=>leavesOf(k)):p.keep.map(id=>({id}));
+      const pairs=p.moved.map((id,i)=>[id,rowTargets[i].id]);
+      applyTeamTransfer(next,source,destination,p,true);
+      for(const [from,to] of pairs){
+        const f=I.get(from),toType=rowType(f);
+        if(!next.links.some(l=>l.fromId===from&&l.toId===to))next.links.push({id:uid('link'),fromType:toType,fromId:from,toType,toId:to,color:''});
+      }
+    }else applyTeamTransfer(next,source,destination,p,already);
     moved.push(...p.moved);keep.push(...p.keep);
-    items.push((team.name||'（名称なし）')+' → '+(target.name||'（名称なし）')+'（'+(fresh?'新設':'再利用')+'、'+tasks.length+'業務・'+detailCount+'詳細）');
+    items.push((team.name||'（名称なし）')+' → '+(target.name||'（名称なし）')+'（'+(fresh?'新設':'再利用')+'、'+tasks.length+'業務・'+count+'詳細）');
   }
   // 既存課は箱ごと移す。下位のID、編集内容、独自の係・業務、付箋とリンクは維持する。
   if(existing&&existing.parent!==t.node)existing.list.splice(existing.list.indexOf(dest),1);
   if(!existing||existing.parent!==t.node)t.node.children.push(dest);
   keep.push(...dest.children.flatMap(n=>n.tasks.flatMap(k=>[k.id,...detailsOf(k).map(v=>v.id)])));
-  const taskCount=teams.reduce((n,tm)=>n+tm.tasks.filter(canMove).length,0);
-  const detailCount=teams.reduce((n,tm)=>n+tm.tasks.filter(canMove).reduce((m,k)=>m+detailsOf(k).filter(canMove).length,0),0);
   const method=existing?'既存対応課を再利用（'+oldPath+'）':'課を新規作成（'+dest.name+'）';
-  return {next,items:[method,...items],moved,keep,summary:'現行：'+pathOf(s)+' → 改正後：'+pathOf(t)+' / '+teams.length+'係・'+taskCount+'業務・'+detailCount+'詳細'};
+  return {next,items:[method,...items],moved,keep,summary:'現行：'+pathOf(s)+' → 改正後：'+pathOf(t)+' / '+teamCount+'係・'+taskCount+'業務・'+detailCount+'詳細'+(retainedCount?'（別課への既存移管を'+retainedCount+'行維持）':'')};
 }
 function performSectionDepartmentTransfer(fromId,toId){
   if(pendingAction)return;
@@ -3953,7 +3989,7 @@ function performSectionDepartmentTransfer(fromId,toId){
   return confirmAction('課の所属変更を確認',p.summary,'課ごと移管する',()=>{
     if(JSON.stringify(state)!==before)return;
     return cleanupLeftovers(p.moved,p.keep,before,()=>{commit();toast('課ごと移管しました');},p.next);
-  },{tone:'info',cancel:'移管を中止する',items:p.items,note:'現行側はそのまま残します。既存課は編集内容・並び順を維持し、不足分を追加します。廃止指定・移せる業務のない係は新規移管の対象外です。残存コピーは次の画面で確認し、確定後は元に戻す1回で復元できます。'});
+  },{tone:'info',cancel:'移管を中止する',items:p.items,note:'現行側はそのまま残します。既存課は編集内容・並び順を維持し、不足分を追加します。別課へ明示移管済みの行は移管先を維持します。廃止指定・移せる業務のない係は新規移管の対象外です。残存コピーは次の画面で確認し、確定後は元に戻す1回で復元できます。'});
 }
 
 function performMulti(ids,toType,toId){return moveRows(ids,toType,toId);}

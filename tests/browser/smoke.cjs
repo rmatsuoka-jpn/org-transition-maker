@@ -541,6 +541,23 @@ async function main() {
     await assertDiagram();await snap('38-section-department-reused');
     await click('#btnUndo');assert.deepEqual(await snapshot(),edited90);await click('#btnRedo');assert.deepEqual(await snapshot(),reparent90);
     pass('#90 課→部の実ドラッグ・Esc中止・新規作成・既存対応課再利用・編集保持・Undo/Redo・保存再開・SVG');
+    // #90 管理者が再現した内蔵見本そのものをドラッグする。
+    const sample90=await page.evaluate(()=>{
+      setState(normalize(sampleState()));renderAll();setZoom(.55);$('#toast').classList.remove('show');
+      return {from:state.current[1].children[0].id,to:state.revised[1].id,copy:state.revised[1].children[0].id,dx:state.revised[2].children[0].children[0].id};
+    });
+    const sampleBefore90=await snapshot(),sampleHist90=await stable80();
+    await drag(rect('node',sample90.from),rect('node',sample90.to),async()=>{await assertDropToast('team','所属変更');});
+    await page.locator('#actionDlg[open]').waitFor();assert.equal(await page.locator('#actionTitle').innerText(),'課の所属変更を確認');
+    assert((await page.locator('#actionItems').innerText()).includes('既存対応課を再利用'));assert((await page.locator('#actionItems').innerText()).includes('既存の別課への移管を維持'));
+    assert.deepEqual(await snapshot(),sampleBefore90);assert.equal(await stable80(),sampleHist90);
+    await snap('39-section-department-sample-choice');await apply();
+    const sampleDone90=await snapshot();
+    assert.deepEqual(sampleDone90.current,sampleBefore90.current);assert.equal(sampleDone90.revised[1].children.length,1);assert.equal(sampleDone90.revised[1].children[0].id,sample90.copy);assert.equal(sampleDone90.revised[1].children[0].children.length,1);assert.deepEqual(sampleDone90.revised[2],sampleBefore90.revised[2]);
+    assert(sampleBefore90.links.every(l=>sampleDone90.links.some(k=>k.id===l.id&&JSON.stringify(k)===JSON.stringify(l))));
+    await assertDiagram();await snap('40-section-department-sample-confirmed');
+    await click('#btnUndo');assert.deepEqual(await snapshot(),sampleBefore90);await click('#btnRedo');assert.deepEqual(await snapshot(),sampleDone90);
+    pass('#90 管理者再現の内蔵見本：企画政策課→企画部・既存課再利用・情報政策係の移管維持・Undo/Redo');
     // #80 管理者承認のガイド簡略化。幅・文字サイズ・開閉・状態不変を確認。
     const beforeGuide=await snapshot();
     const exportGuide=await page.evaluate(()=>buildSvg('export').svg);
