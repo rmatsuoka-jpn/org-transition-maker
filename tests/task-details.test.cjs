@@ -432,6 +432,44 @@ assert(actual.length===1&&actual[0][4]==='受付'&&actual[0][10]==='受付'&&act
   assert(!dt.originId&&lp.links.length===1&&lp.links[0].fromId===from.id,'#81 明示係移管を名称対応で上書きしない');
 }
 
+
+ // #80 一括ドラッグ：係選択・課計画の原子性、再利用・新設・既存行保持。
+ {
+   const m=make(),c=m.add('current','架空左部','架空移管課','甲係'),d=m.add('current','架空左部','架空移管課','乙係');
+   const a=m.add('revised','架空右部','架空受入課','改称甲係'),unrelated=m.add('revised','架空右部','架空受入課','独立係');
+   const other=m.add('revised','架空左部','元の課','元の係');
+   const p=mkTask('詳細付き業務');p.details=[mkDetail('受付'),mkDetail('保存')];c.tasks=[p];d.tasks=[mkTask('集計')];
+   a.originId=c.id;a.tasks=[cloneTask(p,true),mkTask('独自業務','new')];unrelated.tasks=[mkTask('無関係','new')];other.tasks=[cloneTask(d.tasks[0],true)];
+   const from=m.d.current[0].children[0].id,to=m.d.revised[0].children[0].id;
+   const saved=JSON.stringify(m.d),reset=()=>setState(JSON.parse(saved));
+   reset();let I=buildIndex();
+   for(const kind of ['node','taskbox'])for(const dest of ['node','taskbox']){
+     assert(dropPlan(I,dragSource(I,kind,c.id,[]),dest,a.id)?.type==='teamTransfer','#80 係の両箱から両箱へ '+kind+dest);
+   }
+   assert(dropPlan(I,dragSource(I,'task',p.id,[]),'node',a.id)?.type==='transfer','#80 業務行は従来の移管');
+   assert(!dropPlan(I,dragSource(I,'node',from,[]),'node',a.id)&&!dropPlan(I,dragSource(I,'node',to,[]),'node',from)&&!dropPlan(I,dragSource(I,'node',m.d.current[0].id,[]),'node',m.d.revised[0].id),'#80 異階層・逆方向・部移管を拒否');
+   const choice=requestChoice;let pending=null;requestChoice=(spec,done)=>{pending={spec,done};};
+   applyDrop(dropPlan(I,dragSource(I,'taskbox',c.id,[]),'node',a.id));
+   assert(pending.spec.choices.map(v=>v.id).join()==='team,rows,cancel'&&JSON.stringify(state)===saved&&!undoStack.length,'#80 1業務の係も3択・選択前不変');
+   pending.done('cancel');assert(JSON.stringify(state)===saved&&!undoStack.length,'#80 係移管中止');
+   const p80=planSectionTransfer(state,from,to);
+   assert(p80&&p80.items.length===2&&p80.items[0].includes('再利用')&&p80.items[1].includes('新設')&&JSON.stringify(state)===saved,'#80 課の計画と確認一覧・状態不変');
+   applyDrop(dropPlan(I,dragSource(I,'node',from,[]),'node',to));
+   assert(pending.spec.title.includes('課全体')&&JSON.stringify(state)===saved&&!undoStack.length,'#80 課の確認前不変');
+   pending.done('cancel');assert(JSON.stringify(state)===saved&&!undoStack.length,'#80 課中止');
+   performSectionTransfer(from,to);pending.done('apply');
+   assert(pending.spec.safe==='keep'&&JSON.stringify(state)===saved&&!undoStack.length,'#80 残存コピー確認前不変');
+   pending.done('delete');
+   I=buildIndex();const result=JSON.stringify(state);
+   assert(state.links.length===2&&state.links.every(l=>l.fromType==='team'&&l.toType==='team')&&I.get(to).node.children.length===3&&I.get(a.id).node.tasks.length===2&&I.get(a.id).node.tasks[0].details.length===2&&I.get(unrelated.id).node.tasks.length===1&&I.get(other.id).node.tasks.length===0&&undoStack.length===1,'#80 全体の単一確定・既存詳細保持・残存削除');
+   undo();assert(JSON.stringify(state)===saved,'#80 課全体Undo');redo();assert(JSON.stringify(state)===result,'#80 課全体Redo');
+   reset();performSectionTransfer(from,to);pending.done('apply');pending.done('keep');
+   assert(buildIndex().get(other.id).node.tasks.length===1&&undoStack.length===1,'#80 残存コピー保持');
+   reset();I=buildIndex();I.get(to).node.children.push(mkNode(2,'乙係'),mkNode(2,'乙係'));const ambiguous=JSON.stringify(state);
+   assert(!planSectionTransfer(state,from,to)&&JSON.stringify(state)===ambiguous&&!undoStack.length,'#80 2係目が曖昧なら全体中止');
+   requestChoice=choice;
+ }
+
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
 
