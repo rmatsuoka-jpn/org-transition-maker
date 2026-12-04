@@ -399,6 +399,39 @@ assert(actual.length===1&&actual[0][4]==='受付'&&actual[0][10]==='受付'&&act
   assert(!resolveOrgMatches(buildIndex(plan.next)).pairs.has(c.id),'#81 描画で曖昧候補を確定しない');
 }
 
+
+// #81 既存対応・明示移管・廃止・階層省略・追加取り込みの重点回帰。
+{
+  const parse=lines=>parseImport('部,課,係,業務,詳細,状態\n'+lines).rows;
+  const cur=parse('架空A部,共通課,共通係,業務A,,\n架空B部,共通課,共通係,業務B,,\n架空A部,移動課,移動係,業務C,,\n架空A部,,直轄係,業務D,,');
+  const src=importPlan(cur,'current','replace',defaultState()).next;
+  const a=src.current[0],b=src.current[1],ac=a.children[0],bc=b.children[0];
+  const rev=mkNode(0,'改称A部','renamed');rev.originId=a.id;src.revised.push(rev);
+  const p=importPlan(parse('改称A部,共通課,共通係,業務A,,\n架空B部,移動課,移動係,業務C,,\n改称A部,,直轄係,業務D,,'),'revised','append',src);
+  const ra=p.next.revised[0],rb=p.next.revised[1];
+  assert(ra.originId===a.id&&ra.children[0].originId===ac.id&&ra.children[0].children[0].originId===ac.children[0].id,'#81 確定済み親の改称と所属対応');
+  assert(rb.children[0].originId===a.children[1].id&&rb.children[0].children[0].originId===a.children[1].children[0].id,'#81 所属を越える一意の課・係');
+  assert(ra.children[1].skip&&ra.children[1].children[0].originId===a.children[2].children[0].id,'#81 課省略の所属対応');
+  const original=JSON.stringify(p.next);setState(p.next);
+  const more=importPlan(parse('架空B部,共通課,共通係,追加業務,,'),'revised','append',state);
+  assert(JSON.stringify(state)===original,'#81 追加予測は保存状態を変更しない');
+  state=more.next;commit();const committed=JSON.stringify(state);
+  assert(state.revised[1].children[1].originId===bc.id,'#81 追加取り込みの既存対応維持');
+  undo();assert(JSON.stringify(state)===original,'#81 追加取り込みUndo');
+  redo();assert(JSON.stringify(state)===committed,'#81 追加取り込みRedo');
+  assert(JSON.stringify(normalize(JSON.parse(committed)))===JSON.stringify(normalize(state)),'#81 保存再開');
+  const retired=importPlan(cur,'current','replace',defaultState()).next;
+  retired.current[0].children[0].status='abolished';
+  const rp=importPlan(parse('架空B部,共通課,共通係,業務B,,'),'revised','replace',retired);
+  assert(rp.next.revised[0].children[0].originId===retired.current[1].children[0].id,'#81 廃止組織を候補外にする');
+  const lp=importPlan(cur,'current','replace',defaultState()).next;
+  const dest=mkNode(0,'架空B部'),ds=mkNode(1,'共通課'),dt=mkNode(2,'共通係');dest.children.push(ds);ds.children.push(dt);lp.revised.push(dest);
+  const from=lp.current[0].children[0].children[0];
+  lp.links.push({id:uid('link'),fromType:'team',fromId:from.id,toType:'team',toId:dt.id,color:''});
+  autoMatchRevised(lp);
+  assert(!dt.originId&&lp.links.length===1&&lp.links[0].fromId===from.id,'#81 明示係移管を名称対応で上書きしない');
+}
+
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
 
