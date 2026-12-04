@@ -508,6 +508,56 @@ async function main() {
     pass('#80 課移管の残存コピー一括確認・Esc保持・削除・Undo、詳細非表示と別倍率');
     pass('#80 係名・業務箱・課名の実ドラッグ・選択中止・一括確定・Undo/Redo・保存再開');
 
+    // #90 現行課→改正後部の実ドラッグ、確認・取消、既存コピーの再利用、保存再開。
+    const dept90=await page.evaluate(()=>{
+      const s=defaultState(),a=mkNode(0,'架空現行部'),b=mkNode(0,'架空移管先部'),c=mkNode(0,'架空別部'),sec=mkNode(1,'架空移管課'),tm=mkNode(2,'甲係'),k=mkTask('文書管理');
+      k.details=[mkDetail('受付'),mkDetail('保存')];tm.tasks=[k,mkTask('集計')];sec.children=[tm];a.children=[sec];
+      for(const dept of [b,c]){const sc=mkNode(1,'独立課','new'),team=mkNode(2,'独立係','new');team.tasks=[mkTask('独自業務','new')];sc.children=[team];dept.children=[sc];}
+      s.current=[a];s.revised=[b,c];setState(s);renderAll();setZoom(.60);$('#toast').classList.remove('show');
+      return {from:sec.id,b:b.id,c:c.id};
+    });
+    const before90=await snapshot(),hist90=await stable80();
+    const check90=async()=>{assert.deepEqual(await snapshot(),before90);assert.equal(await stable80(),hist90);};
+    await drag(rect('node',dept90.from),rect('node',dept90.b),async()=>{await assertDropToast('team','所属変更');assert(await rect('node',dept90.b).evaluate(el=>el.classList.contains('drop-target')));await check90();await snap('36-section-department-drag');},true);
+    await check90();
+    await drag(rect('node',dept90.from),rect('node',dept90.b),async()=>{await assertDropToast('team','所属変更');});
+    await page.locator('#actionDlg[open]').waitFor();await check90();
+    assert((await page.locator('#actionTitle').innerText()).includes('所属変更'));assert((await page.locator('#actionItems').innerText()).includes('課を新規作成'));await page.keyboard.press('Escape');await check90();
+    await drag(rect('node',dept90.from),rect('node',dept90.b),async()=>{await assertDropToast('team','所属変更');});
+    await page.locator('#actionDlg[open]').waitFor();await apply();
+    const done90=await snapshot(),copy90=done90.revised[0].children[1];
+    assert.deepEqual(done90.current,before90.current);assert.equal(copy90.originId,dept90.from);assert.equal(copy90.children[0].tasks[0].details.length,2);assert.equal(done90.links.length,1);
+    await assertDiagram();await snap('37-section-department-confirmed');
+    await click('#btnUndo');assert.deepEqual(await snapshot(),before90);await click('#btnRedo');assert.deepEqual(await snapshot(),done90);
+    const save90=await download('mFile','#btnSave','section-department.json');assert.deepEqual(JSON.parse(save90),done90);
+    await loadJson(path.join(out,'section-department.json'));await page.waitForFunction(()=>state.links.length===1);assert.deepEqual(await snapshot(),done90);
+    await page.evaluate(id=>{const n=buildIndex().get(id).node;n.name='編集済み課';n.prevName='架空移管課';n.status='renamed';n.children[0].tasks[0].text='編集済み業務';commit();setZoom(.60);},copy90.id);
+    const edited90=await snapshot();
+    await drag(rect('node',dept90.from),rect('node',dept90.c),async()=>{await assertDropToast('team','所属変更');});
+    await page.locator('#actionDlg[open]').waitFor();assert((await page.locator('#actionItems').innerText()).includes('既存対応課を再利用'));await apply();
+    const reparent90=await snapshot();
+    assert.equal(reparent90.revised[0].children.length,1);assert.deepEqual(reparent90.revised[1].children[1],edited90.revised[0].children[1]);assert.deepEqual(reparent90.links,edited90.links);
+    assert(await page.evaluate(id=>{const I=buildIndex(),x=I.get(id),svg=buildSvg('export').svg;return x.dept.id===state.revised[1].id&&svg.includes('編集済み課')&&svg.includes('編集済み業務')&&!svg.includes('drop-target');},copy90.id));
+    await assertDiagram();await snap('38-section-department-reused');
+    await click('#btnUndo');assert.deepEqual(await snapshot(),edited90);await click('#btnRedo');assert.deepEqual(await snapshot(),reparent90);
+    pass('#90 課→部の実ドラッグ・Esc中止・新規作成・既存対応課再利用・編集保持・Undo/Redo・保存再開・SVG');
+    // #90 管理者が再現した内蔵見本そのものをドラッグする。
+    const sample90=await page.evaluate(()=>{
+      setState(normalize(sampleState()));renderAll();setZoom(.55);$('#toast').classList.remove('show');
+      return {from:state.current[1].children[0].id,to:state.revised[1].id,copy:state.revised[1].children[0].id,dx:state.revised[2].children[0].children[0].id};
+    });
+    const sampleBefore90=await snapshot(),sampleHist90=await stable80();
+    await drag(rect('node',sample90.from),rect('node',sample90.to),async()=>{await assertDropToast('team','所属変更');});
+    await page.locator('#actionDlg[open]').waitFor();assert.equal(await page.locator('#actionTitle').innerText(),'課の所属変更を確認');
+    assert((await page.locator('#actionItems').innerText()).includes('既存対応課を再利用'));assert((await page.locator('#actionItems').innerText()).includes('既存の別課への移管を維持'));
+    assert.deepEqual(await snapshot(),sampleBefore90);assert.equal(await stable80(),sampleHist90);
+    await snap('39-section-department-sample-choice');await apply();
+    const sampleDone90=await snapshot();
+    assert.deepEqual(sampleDone90.current,sampleBefore90.current);assert.equal(sampleDone90.revised[1].children.length,1);assert.equal(sampleDone90.revised[1].children[0].id,sample90.copy);assert.equal(sampleDone90.revised[1].children[0].children.length,1);assert.deepEqual(sampleDone90.revised[2],sampleBefore90.revised[2]);
+    assert(sampleBefore90.links.every(l=>sampleDone90.links.some(k=>k.id===l.id&&JSON.stringify(k)===JSON.stringify(l))));
+    await assertDiagram();await snap('40-section-department-sample-confirmed');
+    await click('#btnUndo');assert.deepEqual(await snapshot(),sampleBefore90);await click('#btnRedo');assert.deepEqual(await snapshot(),sampleDone90);
+    pass('#90 管理者再現の内蔵見本：企画政策課→企画部・既存課再利用・情報政策係の移管維持・Undo/Redo');
     // #80 管理者承認のガイド簡略化。幅・文字サイズ・開閉・状態不変を確認。
     const beforeGuide=await snapshot();
     const exportGuide=await page.evaluate(()=>buildSvg('export').svg);
