@@ -638,6 +638,41 @@ async function main() {
     }
     pass('#64 詳細・付箋・折れ線サンプルの実ブラウザとSVG/詳細CSV');
 
+    // #64 ページ間参照：既存関数テストの架空8係×9業務を実PDFでも確認。
+    const fixture64=await page.evaluate(()=>{
+      const d=defaultState(),c=mkNode(0,'架空部'),r=mkNode(0,'架空部'),cs=mkNode(1,'課'),rs=mkNode(1,'課');
+      r.originId=c.id;rs.originId=cs.id;c.children=[cs];r.children=[rs];d.current=[c];d.revised=[r];
+      const source=mkTask('共通移管');source.details=[mkDetail('移管元')];
+      for(let i=0;i<8;i++){
+        const a=mkNode(2,'係'+i),b=mkNode(2,'係'+i);b.originId=a.id;cs.children.push(a);rs.children.push(b);
+        for(let j=0;j<9;j++){const k=mkTask('定例'+i+'-'+j);a.tasks.push(k);b.tasks.push(cloneTask(k,true));}
+        if(i===0)a.tasks.push(source);
+        const t=mkTask('移管先'+i);t.details=[mkDetail('移管先')];b.tasks.push(t);
+        d.links.push({id:'across'+i,fromType:'detail',fromId:source.details[0].id,toType:'detail',toId:t.details[0].id,color:''});
+      }
+      d.meta.title='架空・ページ間参照検証';d.meta.settings.alignLevel=2;d.meta.settings.arrowStyle='elbow';d.meta.settings.showDetails=true;
+      setState(d);renderAll();return state;
+    });
+    await fs.writeFile(path.join(out,'64-print-ref.json'),JSON.stringify(fixture64,null,2));
+    report.crossPage64=[];
+    for(const paper of ['A4','A3']){
+      await click('[data-menu="mExport"]');
+      await page.locator('input[name=printPaper][value='+paper+']').check();await page.keyboard.press('Escape');
+      const expected=await page.evaluate(()=>{
+        const pages=makePrintPages(),pageOf=id=>pages.findIndex(p=>p.anchors.task[id]);
+        return displayLinks(buildIndex()).map(l=>({number:l.number,from:pageOf(l.fromId),to:pageOf(l.toId)})).filter(l=>l.from!==l.to);
+      });
+      assert(expected.length>0);
+      await menu('mExport','#btnPrint');
+      const svgs=await page.locator('#printArea .printPage').evaluateAll(els=>els.map(el=>el.innerHTML));
+      for(const l of expected){assert(l.from>=0&&l.to>=0&&svgs[l.from].includes('#'+l.number)&&svgs[l.to].includes('#'+l.number));}
+      report.crossPage64.push({paper,pages:svgs.length,expected});
+      for(let i=0;i<svgs.length;i++)await fs.writeFile(path.join(out,'64-refs-'+paper+'-page-'+(i+1)+'.svg'),svgs[i]);
+      await page.pdf({path:path.join(out,'64-refs-'+paper+'.pdf'),preferCSSPageSize:true,printBackground:true});
+      await page.evaluate(()=>document.querySelector('#printArea').innerHTML='');
+    }
+    pass('#64 ページ間参照・同一番号の両端・A4/A3実PDF');
+
     report.csp = await page.evaluate(() => window.__ciCsp || []);
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
