@@ -141,10 +141,9 @@ async function main() {
     await click('#btnUndo');assert.deepEqual(await snapshot(),detailBefore);
     await click('#btnRedo');assert.equal(await page.evaluate(id=>buildIndex().has(id),detailCase.parent),false);
     await click('#btnUndo');
-    await page.evaluate(({sourceTeam,team,detail})=>{
-      renameValue(detail,'CI受付（改正後）');
-      performLink({type:'team',id:sourceTeam},'team',team);
-    },detailCase);
+    await page.evaluate(({detail})=>renameValue(detail,'CI受付（改正後）'),detailCase);
+    await click('#renameSource');
+    await page.evaluate(({sourceTeam,team})=>performLink({type:'team',id:sourceTeam},'team',team),detailCase);
     const detailResult=await page.evaluate(({parent,detail,team})=>{
       const I=buildIndex(),q=I.get(parent).task;
       return {parents:I.get(team).node.tasks.length,ids:q.details.map(v=>v.id),kept:q.details[0].id===detail,checks:runChecks()};
@@ -160,6 +159,135 @@ async function main() {
     const detailPng=await download('mExport','#btnPng','detail.png');
     assert.equal(detailPng.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
     pass('詳細移管・自動生成親削除・保存再読込・Undo/Redo・係単位再利用・SVG/PNG');
+    // #70・#72: 密集した架空の係で実ポインターと編集UIを確認。
+    const ids=await page.evaluate(()=>{
+      const s=defaultState();
+      const add=(side,name)=>{
+        const d=mkNode(0,name+'部'),sec=mkNode(1,name+'課'),team=mkNode(2,name+'係');
+        sec.children.push(team);d.children.push(sec);s[side].push(d);return team;
+      };
+      const c=add('current','左架空'),r=add('revised','右架空');
+      const a=mkTask('CI移管'),b=mkTask('CI同名'),p=mkTask('CI親'),q=mkTask('CI親');
+      p.details=[mkDetail('CI詳細')];q.details=[mkDetail('CI詳細')];
+      const dst=mkTask('CI同名');dst.originId=b.id;q.details[0].originId=p.details[0].id;
+      c.tasks.push(a,b,p);r.tasks.push(dst,q,...Array.from({length:8},(_,i)=>mkTask('CI業務'+i)));
+      s.meta.title='【架空】編集操作CI';setState(s);renderAll();setZoom(.65);
+      return {a:a.id,b:b.id,dst:dst.id,p:p.id,q:q.id,d:p.details[0].id,e:q.details[0].id,team:r.id};
+    });
+    const rect=(kind,id)=>page.locator('#diagram rect[data-kind="'+kind+'"][data-id="'+id+'"]:not(.hitpad)');
+    const point=async l=>{const b=await l.boundingBox();assert(b);return {x:b.x+b.width/2,y:b.y+b.height/2};};
+    const drag=async (source,dest,check,cancel=false)=>{
+      const a=await point(source),b=typeof dest==='function'?await dest():await point(dest);
+      await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(b.x,b.y,{steps:10});
+      await check();if(cancel)await page.keyboard.press('Escape');await page.mouse.up();
+      assert(await page.locator('#dropHint').isHidden());
+    };
+    const dragBefore=await snapshot();
+    const assertDropToast=async(operation,words)=>{
+      const hint=page.locator('#dropHint');
+      assert(await hint.isVisible());
+      assert.equal(await hint.getAttribute('data-operation'),operation);
+      assert((await page.locator('#dropHintTitle').innerText()).includes(words));
+      assert((await page.locator('#dropHintHelp').innerText()).length>0);
+      const css=await hint.evaluate(el=>{
+        const title=el.querySelector('#dropHintTitle'),icon=el.querySelector('.drop-icon-'+el.dataset.operation);
+        const r=el.getBoundingClientRect(),stage=el.parentElement.getBoundingClientRect();
+        return {font:parseFloat(getComputedStyle(title).fontSize),border:parseFloat(getComputedStyle(el).borderTopWidth),
+          pointer:getComputedStyle(el).pointerEvents,shadow:getComputedStyle(el).boxShadow,
+          icon:getComputedStyle(icon).display,inside:r.left>=stage.left&&r.right<=stage.right};
+      });
+      assert(css.font>=20&&css.border>=3&&css.pointer==='none'&&css.shadow!=='none'&&css.icon!=='none'&&css.inside);
+    };
+    await drag(rect('task',ids.a),rect('task',ids.dst),async()=>{
+      await assertDropToast('row','紐づけ');
+      assert(await rect('task',ids.dst).evaluate(el=>el.classList.contains('drop-target')));
+      await snap('08-drop-row');
+    });
+    assert(await page.evaluate(({a,dst})=>state.links.some(l=>l.fromId===a&&l.toId===dst),ids));
+    await click('#btnUndo');assert.deepEqual(await snapshot(),dragBefore);
+    await drag(rect('task',ids.a),rect('task',ids.e),async()=>{
+      await assertDropToast('row','詳細');
+      await snap('09-drop-detail');
+    });
+    assert(await page.evaluate(({a,e})=>state.links.some(l=>l.fromId===a&&l.toId===e),ids));
+    await click('#btnUndo');assert.deepEqual(await snapshot(),dragBefore);
+    // 同じ行の中央ではなく、箱の内側の外周に狙いを移しても係になる。
+    const rail=async()=>{
+      const box=await rect('taskbox',ids.team).boundingBox(),row=await rect('task',ids.dst).boundingBox();
+      assert(box&&row);return {x:box.x+4,y:row.y+row.height/2};
+    };
+    await drag(rect('task',ids.a),rail,async()=>{
+      await assertDropToast('team','へ移管');
+      assert(await rect('taskbox',ids.team).evaluate(el=>el.classList.contains('drop-target')));
+      assert(!(await rect('task',ids.dst).evaluate(el=>el.classList.contains('drop-target'))));
+      await snap('12-drop-rail');
+    },true);
+    assert.deepEqual(await snapshot(),dragBefore);
+    await drag(rect('task',ids.a),rect('node',ids.team),async()=>{
+      await assertDropToast('team','へ移管');
+      assert(await rect('node',ids.team).evaluate(el=>el.classList.contains('drop-target')));
+      assert(await rect('taskbox',ids.team).evaluate(el=>el.classList.contains('drop-target')));
+      assert(!/drop-target|dropHint|drop-team/.test(await page.evaluate(()=>buildSvg('export').svg)));
+      await snap('10-drop-team');
+    });
+    assert(await page.evaluate(({a,team})=>state.links.some(l=>l.fromId===a&&buildIndex().get(l.toId)?.team.id===team),ids));
+    await click('#btnUndo');assert.deepEqual(await snapshot(),dragBefore);
+    // 何もない位置に移動した時も案内を切り替え、ドロップしてもデータを変えない。
+    const empty=async()=>{
+      const b=await page.locator('#canvasWrap').boundingBox();assert(b);
+      return {x:b.x+6,y:b.y+6};
+    };
+    await drag(rect('task',ids.a),empty,async()=>{
+      await assertDropToast('invalid','ここにはドロップできません');
+      await snap('13-drop-invalid');
+    });
+    assert.deepEqual(await snapshot(),dragBefore);
+    pass('#70 係・業務・詳細・無効領域のトースト、ドラッグ判定、確定、キャンセル、Undo、出力分離');
+    const names=()=>page.evaluate(({b,dst,d,e})=>[b,dst,d,e].map(id=>buildIndex().get(id).task.text),ids);
+    await rect('task',ids.b).dblclick();
+    await page.locator('#inlineName').fill('CI双方変更');
+    assert(await page.locator('#renameDlg').isHidden());
+    // 実IMEの代用としてcompositionイベントと変換中Enterの抑止を確認。
+    await page.locator('#inlineName').dispatchEvent('compositionstart');
+    await page.locator('#inlineName').press('Enter');
+    assert(await page.locator('#renameDlg').isHidden());
+    assert(await page.locator('#inlineName').isVisible());
+    assert.deepEqual(await snapshot(),dragBefore);
+    await page.locator('#inlineName').dispatchEvent('compositionend');
+    await page.locator('#inlineName').press('Enter');
+    await page.locator('#renameDlg[open]').waitFor();
+    assert.deepEqual(await snapshot(),dragBefore);
+    await snap('11-rename-choice');
+    await click('#renameBoth');assert.deepEqual((await names()).slice(0,2),['CI双方変更','CI双方変更']);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),dragBefore);
+    await click('#btnRedo');assert.deepEqual((await names()).slice(0,2),['CI双方変更','CI双方変更']);
+    await click('#btnUndo');
+    await rect('task',ids.e).click();
+    const field=page.locator('#panel textarea[data-field=text]');
+    await field.fill('CI変更元のみ');await field.press('Tab');
+    await page.locator('#renameDlg[open]').waitFor();await click('#renameCancel');
+    assert.deepEqual(await snapshot(),dragBefore);
+    await field.fill('CI変更元のみ');await field.press('Tab');await click('#renameSource');
+    assert.deepEqual((await names()).slice(2),['CI詳細','CI変更元のみ']);
+    const renamed=await snapshot();
+    const saved=await download('mFile','#btnSave','interaction-saved.json');
+    assert.deepEqual(JSON.parse(saved),renamed);
+    await page.locator('#fileInput').setInputFiles(path.join(out,'interaction-saved.json'));
+    await page.waitForFunction(({e})=>buildIndex().get(e)?.task.text==='CI変更元のみ',ids);
+    assert.deepEqual(await snapshot(),renamed);
+    // 異名は確認せず変更元のみ。一覧編集のEnterは双方変更と次行追加を単一履歴にする。
+    await rect('task',ids.e).dblclick();
+    await page.locator('#inlineName').fill('CI異名の再変更');await page.locator('#inlineName').press('Enter');
+    assert(await page.locator('#renameDlg').isHidden());
+    assert.deepEqual((await names()).slice(2),['CI詳細','CI異名の再変更']);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),renamed);
+    await rect('node',ids.team).click();
+    const listInput=page.locator('[data-task-input="'+ids.dst+'"]');
+    await listInput.fill('CI一覧で双方');await listInput.press('Enter');
+    await page.locator('#renameDlg[open]').waitFor();await click('#renameBoth');
+    assert.deepEqual((await names()).slice(0,2),['CI一覧で双方','CI一覧で双方']);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),renamed);
+    pass('#72 直接編集・パネル・一覧Enter・双方／変更元のみ／キャンセル・異名・模擬IME・Undo/Redo・JSON');
     await page.setViewportSize({ width: 1024, height: 768 });
     await assertDiagram();
     await snap('06-narrow');
