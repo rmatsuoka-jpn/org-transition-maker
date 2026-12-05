@@ -996,7 +996,7 @@ function scenarios(){
     const unrelated=Object.assign(mkNode(3,'共通課'),{originId:other.id});b.children=[unrelated];
     setState(d);const before=JSON.stringify(state),I=buildIndex(),ds=dragSource(I,'node',src.id,[]);
     const drop=dropPlan(I,ds,'node',b.id);
-    assert(drop?.type==='sectionDepartmentTransfer'&&dropPlan(I,ds,'node',unrelated.id)?.type==='sectionTransfer'&&!dropPlan(I,dragSource(I,'node',x.id,[]),'node',b.id)&&!dropPlan(I,dragSource(I,'node',a.id,[]),'node',b.id),'#90 課→部と課→課、対象外の区別');
+    assert(drop?.type==='sectionDepartmentTransfer'&&dropPlan(I,ds,'node',unrelated.id)?.type==='sectionTransfer'&&dropPlan(I,dragSource(I,'node',x.id,[]),'node',b.id)?.type==='organizationTransfer'&&!dropPlan(I,dragSource(I,'node',a.id,[]),'node',b.id),'#90/#94-B 課→部、課→課、新規の係→部、対象外の部→部を区別');
     const p=planSectionDepartmentTransfer(state,src.id,b.id),created=p.next.revised[0].children[1];
     assert(JSON.stringify(state)===before&&same(p.next.current,d.current)&&created.originId===src.id&&created.name===src.name&&same(created.children.map(n=>n.originId),[x.id,y.id])&&same(created.children[0].children.map(k=>k.text),['文書','集計'])&&same(created.children[0].children[0].details.map(v=>v.text),['受付','保存'])&&p.next.links.length===2,'#90 新規課の階層・順序・廃止除外、同名別課、計画の非破壊');
     const oldConfirm=confirm;
@@ -1119,6 +1119,119 @@ function scenarios(){
     assert(!planSectionDepartmentTransfer(all90,sc90.id,b90.id),'#90 全行が別課へ移管済みなら空の新規課を作らない');
     setState(reloadFixture(fixtures.sticky));
   }
+  // #94-B 部分木の計画、保護、取消を同じ混在fixtureで確認する。
+  {
+    const d=defaultState(),c=mkNode(1,'旧局'),t=mkNode(1,'移管先局'),other=mkNode(1,'別局');
+    const dept=mkNode(2,'移管部'),section=mkNode(3,'直轄課'),short=mkNode(4,'部直属係'),empty=mkNode(4,'空の係');
+    const task=mkTask('=直轄業務'),details=mkTask('文書'),detail=mkDetail('受付'),former=mkTask('廃止業務','abolished');
+    details.details=[detail];section.children=[details,empty];short.children=[former];dept.children=[task,section,short];c.children=[dept];
+    const outsider=mkNode(3,'局直轄課'),copy=cloneTask(task,true),edited=cloneTask(task,true);
+    edited.text='独自編集';outsider.children=[copy,edited];other.children=[outsider];
+    const note={id:'note_94b_copy',targetId:copy.id,text:'整理対象の付箋',color:'yellow'};
+    d.current=[c];d.revised=[other,t];d.notes=[note];setState(d);
+    const initial=JSON.stringify(state),snap=()=>JSON.stringify([state,undoStack,redoStack,lastSnap,localStorage.getItem(STORE_KEY)]);
+    const saved=snap(),I=buildIndex(),from=dragSource(I,'node',dept.id,[]),plan=planOrganizationTransfer(state,dept.id,t.id);
+    const P=buildIndex(plan.next),target=plan.next.revised[1].children[0],targetSection=target.children[1];
+    assert(dropPlan(I,from,'node',t.id)?.type==='organizationTransfer'&&
+      !dropPlan(I,dragSource(I,'node',c.id,[]),'node',t.id)&&!dropPlan(I,dragSource(I,'node',t.id,[]),'node',c.id),
+      '#94-B 部→局を許可し、局全体と逆方向は拒否');
+    assert(plan&&JSON.stringify(state)===initial&&target.originId===dept.id&&
+      same(target.children.map(n=>n.originId),[task.id,section.id])&&targetSection.children[0].details[0].originId===detail.id&&
+      targetSection.children[1].originId===empty.id&&P.get(copy.id).parentId===outsider.id,
+      '#94-B 混在部分木、直轄業務・詳細・空組織、保存順と廃止除外');
+    const fault=reloadFixture(d),bad=mkNode(2,'移管部','new');fault.revised[1].children.push(bad);
+    assert(!planOrganizationTransfer(fault,dept.id,t.id),'#94-B 競合する新設指定を複製で迂回しない');
+    const interrupted=reloadFixture(d),existing=Object.assign(mkNode(2,'部の既存コピー'),{originId:dept.id});
+    existing.children=['甲','乙'].map(label=>Object.assign(mkNode(4,label),{originId:empty.id}));
+    interrupted.revised[1].children=[existing];const untouched=JSON.stringify(interrupted);
+    assert(!planOrganizationTransfer(interrupted,dept.id,t.id)&&JSON.stringify(interrupted)===untouched,
+      '#94-B 直轄業務の計画後に下位組織の対応が競合しても元の図に反映しない');
+    const first=planOrganizationTransfer(d,section.id,t.id),second=planOrganizationTransfer(d,empty.id,dept.id);
+    assert(first?.next.revised[1].children[0].originId===section.id&&!second,'#94-B 課→局を許可し、現行側を移管先にしない');
+    const third=planOrganizationTransfer(plan.next,empty.id,target.id),emptyCopy=targetSection.children[1];
+    assert(third&&buildIndex(third.next).get(emptyCopy.id).parentId===target.id&&buildIndex(third.next).get(emptyCopy.id).layer===4,
+      '#94-B 係→部で既存の係を実ID・レイヤーを保って移動');
+    const local=planOrganizationMove(d,section.id,c.id,3);
+    assert(local&&buildIndex(local.next).get(section.id).parentId===c.id&&buildIndex(local.next).get(detail.id).parentId===details.id,
+      '#94-B 同じ側で組織の実IDと配下を保って所属変更');
+    assert(!planOrganizationMove(d,section.id,empty.id,4)&&!planOrganizationMove(d,dept.id,c.id,3)&&
+      organizationLayers(I.get(c.id),dept).join()==='2','#94-B 子孫循環と直接子との同レイヤーを拒否');
+    const oldChoice=requestChoice;
+    try{
+      let step=0;
+      requestChoice=(spec,done)=>{
+        step++;assert(snap()===saved,'#94-B 確認中は図・履歴・自動保存が不変');
+        if(step===1)return done('apply');
+        assert(spec.safe==='cancel'&&spec.items.some(v=>v.includes(note.text))&&spec.items.every(v=>!v.includes(edited.text)),
+          '#94-B 整理対象の付箋を明示し、編集済みコピーを除外');
+        return done(spec.safe);
+      };
+      performOrganizationPlacement(dept.id,t.id);
+      assert(step===2&&snap()===saved,'#94-B 二段目の取消は無変更');
+      requestChoice=(spec,done)=>{const different=reloadFixture(d);different.meta.title='先行変更';setState(different);const newer=snap();
+        done('apply');assert(snap()===newer,'#94-B 古い計画の確定を拒否');};
+      performOrganizationPlacement(dept.id,t.id);
+      setState(reloadFixture(d));
+      requestChoice=(spec,done)=>done(spec.safe==='cancel'&&spec.choices.some(c=>c.id==='delete')?'delete':'apply');
+      performOrganizationPlacement(dept.id,t.id);
+      assert(undoStack.length===1&&!buildIndex().has(copy.id)&&buildIndex().has(edited.id)&&!state.notes.length,
+        '#94-B 整理と所属移管を一度で確定');
+      const done=JSON.stringify(state);undo();assert(JSON.stringify(state)===initial,'#94-B 一括処理をUndo');
+      redo();assert(JSON.stringify(state)===done&&same(parseSavedJson(done),state),'#94-B 一括処理をRedoしschema7保存を再開');
+    }finally{requestChoice=oldChoice;}
+    const shifted=reloadFixture(d),newParent=mkNode(1,'受入局'),b=mkNode(1,'改名済み対応部','renamed');
+    b.originId=dept.id;b.prevName=dept.name;shifted.revised.push(newParent,b);
+    const required=planOrganizationTransfer(shifted,dept.id,newParent.id);
+    assert(same(required.layers,[2])&&required.preferred===1&&!planOrganizationTransfer(shifted,dept.id,newParent.id,3),
+      '#94-B 別レイヤーの既存コピーは有効な変更候補の選択が必要');
+    const movedPlan=planOrganizationTransfer(shifted,dept.id,newParent.id,2),next=buildIndex(movedPlan.next);
+    assert(next.get(b.id).parentId===newParent.id&&next.get(b.id).node.name===b.name&&next.get(b.id).layer===2,
+      '#94-B 明示選択後も改名済みの既存コピーIDを維持');
+  }
+
+  // #94-B 独立レビューP1。先に空組織をつなぎ、後から両側に業務を登録する。
+  {
+    const d=defaultState(),c=mkNode(1,'現行局'),old=mkNode(1,'旧所属局'),to=mkNode(1,'受入局');
+    const dept=mkNode(2,'現行部'),copy=mkNode(2,'対応部'),a=mkNode(3,'現行課A'),b=mkNode(3,'独自名の課B','renamed');
+    copy.originId=dept.id;b.prevName='改正後の旧名称';b.note='改正後の注釈';
+    dept.children=[a];copy.children=[b];c.children=[dept];old.children=[copy];d.current=[c];d.revised=[old,to];
+    assert(addTransition(d,a.id,b.id,'organization'),'#94-B P1 空の課を明示対応');
+    const aw=mkTask('同名の業務'),bw=mkTask('同名の業務');a.children=[aw];b.children=[bw];
+    const note={id:newObjectId(d),targetId:b.id,text:'既存の付箋',color:'yellow'};d.notes=[note];
+    setState(d);
+    const initial=JSON.stringify(state),snap=()=>JSON.stringify([state,undoStack,redoStack,lastSnap,localStorage.getItem(STORE_KEY)]);
+    const before=snap(),whole=planOrganizationTransfer(state,dept.id,to.id),direct=planOrganizationTransfer(state,a.id,to.id);
+    const wholeCopy=whole?.next.revised[1].children.find(n=>n.id===copy.id),directChildren=direct?.next.revised[1].children;
+    assert(wholeCopy?.children.length===1&&same(wholeCopy.children[0],b)&&directChildren?.length===1&&same(directChildren[0],b)&&
+      !buildIndex(direct.next).get(copy.id).node.children.length,
+      '#94-B P1 部→局と課→局で課Bを再利用（部配下: '+wholeCopy?.children.map(n=>n.name).join('、')+' / 課単独: '+directChildren?.map(n=>n.name).join('、')+'）');
+    for(const {next,moved} of [whole,direct]){
+      const analysis=schema7Analyze(next),rows=schema7SummaryRows(next,analysis);
+      const organization=analysis.rows.filter(r=>r.unit==='organization'&&r.fromId===a.id&&r.toId===b.id);
+      assert(!moved.length&&same(next.links,d.links)&&same(next.notes,d.notes)&&analysis.leaks.includes(aw.id)&&analysis.orphans.includes(bw.id)&&
+        organization.length===1&&rows.every(r=>r.length===14)&&rows.filter(r=>r[2]===a.name&&r[9]===b.name&&r[13]==='組織').length===1,
+        '#94-B P1 改名・付箋・関係を保持し、同名業務の警告と組織1行を維持');
+    }
+    const oldChoice=requestChoice;
+    try{
+      requestChoice=(spec,done)=>{assert(spec.safe==='cancel'&&snap()===before,'#94-B P1 確認中は図・履歴・保存が不変');return done('cancel');};
+      performOrganizationPlacement(dept.id,to.id);
+      assert(snap()===before&&JSON.stringify(state)===initial,'#94-B P1 取消は無変更');
+    }finally{requestChoice=oldChoice;}
+    for(const conflict of ['split','merge','origin']){
+      const variant=reloadFixture(d),I=buildIndex(variant),extra=mkNode(3,'別の課');
+      if(conflict==='merge')I.get(dept.id).node.children.push(extra);
+      else I.get(copy.id).node.children.push(extra);
+      if(conflict==='origin')extra.originId=a.id;
+      else variant.links.push({id:newObjectId(variant),relation:'organization',color:'',
+        fromId:conflict==='split'?a.id:extra.id,toId:conflict==='split'?extra.id:b.id});
+      schema7Validate(variant);
+      const saved=JSON.stringify(variant);
+      assert(!planOrganizationTransfer(variant,dept.id,to.id)&&!planOrganizationTransfer(variant,a.id,to.id)&&JSON.stringify(variant)===saved,
+        '#94-B P1 複数の対応を持つ組織は複製せず中止 '+conflict);
+    }
+  }
+
   // #65 編集パネルが生成するHTML属性を確認する。実際のクリック・アクセシビリティツリーは実ブラウザで確認する。
   {
     const originalCreate=document.createElement,originalText=document.createTextNode;
