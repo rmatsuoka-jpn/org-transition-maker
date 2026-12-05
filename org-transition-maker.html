@@ -1352,6 +1352,170 @@ function normalize(obj){
   return s;
 }
 
+
+/* ---------- #94-A schema7 基盤（段階実装中・現行UIへ未接続） ---------- */
+function schema7Record(o,label,allowed){
+  if(!o||typeof o!=='object'||Array.isArray(o))throw Error(label+'の形式が正しくありません');
+  if(allowed&&Object.keys(o).some(k=>!allowed.includes(k)))throw Error(label+'に未対応の項目があります');
+}
+
+function schema7List(v,label){
+  if(!Array.isArray(v)||v.length>INPUT_LIMITS.items)throw Error(label+'の形式または件数が正しくありません');
+}
+
+function schema7Id(v){
+  if(typeof v!=='string'||v.length>INPUT_LIMITS.id||! /^[A-Za-z0-9_-]+$/.test(v)||Object.hasOwn(Object.prototype,v))throw Error('識別子の形式が正しくありません');
+}
+
+function schema7Index(s){
+  const index=new Map();
+  function walk(list,side,parent,path){
+    schema7List(list,'組織・業務');
+    for(let position=0;position<list.length;position++){
+      const node=list[position];
+      schema7Record(node,'要素');schema7Id(node.id);
+      const layer=node.layer;
+      if(!Number.isInteger(layer)||layer<1||layer>6||
+        (!parent?layer>4:parent.layer<=4?layer<=parent.layer||layer>5:parent.layer!==5||layer!==6))
+        throw Error('所属階層が正しくありません');
+      if(index.has(node.id)||index.size>=INPUT_LIMITS.items)throw Error('識別子の重複または件数超過');
+      const ancestry=[...path,node];
+      const entry={node,layer,side,parent,parentId:parent?.id??null,path:ancestry,list,position,
+        kind:layer<=4?'organization':layer===5?'task':'detail'};
+      index.set(node.id,entry);
+      if(layer<=4)walk(node.children,side,node,ancestry);
+      else if(layer===5)walk(node.details,side,node,ancestry);
+    }
+  }
+  for(const side of ['current','revised'])walk(s[side],side,null,[]);
+  return index;
+}
+
+function schema7Validate(s){
+  schema7Record(s,'保存データ',['schemaVersion','diagramId','meta','current','revised','links','notes']);
+  if(s.schemaVersion!==7)throw Error('対応していない保存形式です。旧版のJSONは独立変換ツールで変換してください。');
+  schema7Id(s.diagramId);
+  const index=schema7Index(s), ids=new Set(index.keys());
+  const claim=id=>{schema7Id(id);if(ids.has(id)||ids.size>=INPUT_LIMITS.items)throw Error('識別子の重複または件数超過');ids.add(id);};
+  claim(s.diagramId);
+  const field=(o,k)=>validateInputText(o[k],k);
+  const choice=(v,values,label)=>{if(!values.includes(v))throw Error(label+'の値が正しくありません');};
+  const bool=(v,label)=>{if(typeof v!=='boolean')throw Error(label+'の型が正しくありません');};
+  for(const {node:n,layer,side} of index.values()){
+    const common=['id','layer','status','originId'];
+    const own=layer<=4?['name','prevName','note','children']:layer===5?['text','details','autoDetailParent']:['text'];
+    schema7Record(n,'要素',[...common,...own]);
+    choice(n.status,layer<=4?['normal','new','abolished','renamed']:['normal','new','abolished'],'状態');
+    if(layer<=4){field(n,'name');field(n,'prevName');field(n,'note');}
+    else {field(n,'text');if(Object.hasOwn(n,'autoDetailParent'))bool(n.autoDetailParent,'autoDetailParent');}
+    if(Object.hasOwn(n,'originId')){
+      schema7Id(n.originId);
+      const source=index.get(n.originId);
+      if(side!=='revised'||source?.side!=='current'||(layer<=4?source.layer>4:source.layer!==layer))
+        throw Error('コピー元の参照が正しくありません');
+    }
+  }
+  schema7Record(s.meta,'基本情報',['title','headers','settings']);field(s.meta,'title');
+  const h=s.meta.headers;schema7List(h,'見出し');
+  if(h.length!==6)throw Error('見出しは6件必要です');
+  h.forEach(v=>validateInputText(v,'見出し'));
+  const st=s.meta.settings, flags=['autoTaskWidth','showLegend','showCounts','onlyChanged','collapseUnchanged','omitUnchangedTasks','includeNotes'];
+  schema7Record(st,'表示設定',[...flags,'diagramSize','diagramWidths','centerGap','arrowStyle','hidden','alignLevel','visibleLayers','printPaper']);
+  flags.forEach(k=>bool(st[k],k));
+  choice(st.diagramSize,['small','medium','large'],'文字サイズ');
+  choice(st.arrowStyle,['curve','elbow','straight'],'矢印');
+  choice(st.alignLevel,[1,2,3,4],'行揃え');
+  choice(st.printPaper,['A4','A3'],'用紙');
+  if(!Number.isFinite(st.centerGap)||st.centerGap<80||st.centerGap>420)throw Error('中央幅が正しくありません');
+  if(!Array.isArray(st.diagramWidths)||st.diagramWidths.length!==5||!st.diagramWidths.every(v=>Number.isFinite(v)&&v>=1&&v<=480))throw Error('列幅が正しくありません');
+  if(!Array.isArray(st.visibleLayers)||st.visibleLayers.length!==6||!st.visibleLayers.every(v=>typeof v==='boolean'))throw Error('表示レイヤーが正しくありません');
+  schema7List(st.hidden,'非表示設定');const hidden=new Set();
+  for(const id of st.hidden){schema7Id(id);const entry=index.get(id);if(!entry||entry.layer>4||hidden.has(id))throw Error('非表示組織の参照が正しくありません');hidden.add(id);}
+  schema7List(s.links,'リンク');const relations=new Set();
+  for(const l of s.links){
+    schema7Record(l,'リンク',['id','fromId','toId','relation','color']);claim(l.id);
+    schema7Id(l.fromId);schema7Id(l.toId);
+    const a=index.get(l.fromId),b=index.get(l.toId);
+    if(a?.side!=='current'||b?.side!=='revised')throw Error('リンクの参照が正しくありません');
+    const valid=l.relation==='organization'?a.layer<=4&&b.layer<=4:
+      l.relation==='coverage'?a.layer<=4&&b.layer<=5:
+      l.relation==='individual'?a.layer>=5&&b.layer>=5:false;
+    if(!valid)throw Error('リンクの関係種別が正しくありません');
+    const key=JSON.stringify([l.fromId,l.toId,l.relation]);if(relations.has(key))throw Error('リンクが重複しています');relations.add(key);
+    if(typeof l.color!=='string'||! /^(?:#[0-9a-fA-F]{6})?$/.test(l.color))throw Error('リンクの色が正しくありません');
+  }
+  schema7List(s.notes,'付箋');
+  for(const n of s.notes){
+    schema7Record(n,'付箋',['id','targetId','text','color']);claim(n.id);
+    schema7Id(n.targetId);if(!index.has(n.targetId))throw Error('付箋の参照が正しくありません');
+    field(n,'text');choice(n.color,['yellow','blue','pink'],'付箋の色');
+  }
+  return index;
+}
+
+function schema7Parse(raw){
+  if(typeof raw!=='string'||raw.length>INPUT_LIMITS.jsonBytes||utf8InputBytes(raw)>INPUT_LIMITS.jsonBytes)throw Error('JSONの容量が上限（32 MiB）を超えています');
+  let s;try{s=JSON.parse(raw.replace(/^\uFEFF/,''));}catch(e){throw Error('JSONの形式が正しくありません');}
+  schema7Validate(s);return s;
+}
+
+function schema7NewId(used,random=globalThis.crypto){
+  let id;
+  do{
+    const bytes=random.getRandomValues(new Uint8Array(16));
+    id=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  }while(used.has(id));
+  used.add(id);return id;
+}
+
+function schema7Blank(used=new Set(),random=globalThis.crypto){
+  return {schemaVersion:7,diagramId:schema7NewId(used,random),meta:{title:'令和○年度 組織改正に伴う業務遷移図',
+    headers:['局','部','課','係','業務','詳細'],
+    settings:{diagramSize:'medium',diagramWidths:[112,112,130,130,236],autoTaskWidth:false,centerGap:170,arrowStyle:'curve',
+      showLegend:true,showCounts:true,onlyChanged:false,hidden:[],alignLevel:3,collapseUnchanged:false,omitUnchangedTasks:false,
+      visibleLayers:[true,true,true,true,true,true],printPaper:'A4',includeNotes:false}},current:[],revised:[],links:[],notes:[]};
+}
+
+function schema7Scope(entry){
+  return entry.path.find(n=>n.layer===2)||entry.path[0];
+}
+
+function schema7HasOmittedL2(index){
+  for(const entry of index.values())if(entry.layer<=4&&!entry.node.children.length||entry.layer===5){
+    if(!entry.path.some(n=>n.layer===2))return true;
+  }
+  return false;
+}
+
+function schema7ScopeLabels(index){
+  return schema7HasOmittedL2(index)?{inner:'組織内異動',outer:'組織間移管'}:{inner:'部内異動',outer:'他部移管'};
+}
+
+function schema7PathFields(entry){
+  const fields=['','','','','',''];
+  if(entry)for(const n of entry.path)fields[n.layer-1]=n.layer<=4?n.name:n.text;
+  return fields;
+}
+
+function schema7ContentIdentity(s,side){
+  if(!['current','revised'].includes(side))throw Error('対象側が正しくありません');
+  // 日時ではなく対象側の内容を照合する。ハッシュ化と出力形式は #88-A で確定する。
+  const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?
+    Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+  return JSON.stringify([s.diagramId,side,canonical(s[side])]);
+}
+
+function schema7StorageKeys(pathname){
+  return {data:'otm:v2:schema7:'+pathname,autosave:'otm:autosave:v2:schema7:'+pathname};
+}
+
+function schema7AutosavePreference(storage,pathname){
+  const value=storage.getItem(schema7StorageKeys(pathname).autosave);
+  // 新版に設定がない場合だけ旧版OFFを尊重する。旧データ・設定を書き換えない。
+  return value===null?storage.getItem('otm:autosave:'+pathname)!=='0':value==='1';
+}
+/* ---------- #94-A schema7 基盤ここまで ---------- */
+
 /* =========================================================
    レイアウト＆SVG描画
    ========================================================= */
