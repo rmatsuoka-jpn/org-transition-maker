@@ -4341,7 +4341,7 @@ function planSectionTransfer(data,fromId,toId){
   const teams=sectionTransferTeams(s.node),items=[],moved=[],keep=[],claimed=new Set();
   if(!teams.length&&!directWork(s.node).some(canMove))return null;
   const matches=resolveOrgMatches(I,next.links).pairs;
-  const targets=t.node.children.filter(n=>n.layer===4);
+  const targets=sectionTeams(t.node);
   const evidence=n=>next.links.filter(l=>l.relation==='coverage'&&l.toId===n.id).map(l=>l.fromId);
   for(const team of teams){
     const explicit=targets.filter(n=>n.originId===team.id||evidence(n).includes(team.id));
@@ -4391,11 +4391,12 @@ function performSectionTransfer(fromId,toId){
 }
 
 // #90: 課→部は所属変更。課→課の統合とは別の計画で、既存のID・係移管処理を利用する。
-const sectionTransferTeams=n=>n.children.filter(t=>t.status!=='abolished'&&t.layer===4&&directWork(t).some(canMove));
+const sectionTeams=n=>n.children.filter(child=>child.layer===4);
+const sectionTransferTeams=n=>sectionTeams(n).filter(team=>team.status!=='abolished'&&directWork(team).some(canMove));
 function canTransferSectionToDepartment(s,t){
   return s?.side==='current'&&s.kind==='node'&&s.layer===3&&
-    s.scope.status!=='abolished'&&s.node.status!=='abolished'&&
-    t?.side==='revised'&&t.kind==='node'&&t.layer===2&&t.node.status!=='abolished'&&
+    schema7Active(s)&&
+    t?.side==='revised'&&t.kind==='node'&&t.layer===2&&schema7Active(t)&&
     (sectionTransferTeams(s.node).length>0||directWork(s.node).some(canMove));
 }
 function planSectionDepartmentTransfer(data,fromId,toId){
@@ -4411,7 +4412,7 @@ function planSectionDepartmentTransfer(data,fromId,toId){
   const existing=explicit[0]||inferred[0];
   if(existing&&(existing.node.status==='abolished'||existing.node.status==='new'))return null;
   // #81の所属・一意性判定を共有する。未確定の同名課や部分コピーは自動統合しない。
-  if(!existing&&sections.some(x=>!x.node.originId&&((!orgMatches.has(x.node.id)&&sameName(s.node,x.node))||x.node.children.some(n=>teamIds.has(n.originId)))))return null;
+  if(!existing&&sections.some(x=>!x.node.originId&&((!orgMatches.has(x.node.id)&&sameName(s.node,x.node))||sectionTeams(x.node).some(n=>teamIds.has(n.originId)))))return null;
   const dest=existing?.node||Object.assign(schema7Node(3,s.node.name,schema7UsedIds(next)),{originId:s.node.id});
   const oldPath=existing?pathOf(existing):'';
   if(!dest.originId)dest.originId=s.node.id;
@@ -4421,7 +4422,8 @@ function planSectionDepartmentTransfer(data,fromId,toId){
   let taskCount=0,detailCount=0,teamCount=0,retainedCount=0;
   for(const team of teams){
     const evidence=n=>next.links.filter(l=>l.relation==='coverage'&&l.toId===n.id).map(l=>l.fromId);
-    const candidates=dest.children.filter(n=>n.originId===team.id||evidence(n).includes(team.id)||orgMatches.get(n.id)===team.id);
+    const targetTeams=sectionTeams(dest);
+    const candidates=targetTeams.filter(n=>n.originId===team.id||evidence(n).includes(team.id)||orgMatches.get(n.id)===team.id);
     if(candidates.length>1)return null;
     let target=candidates[0];
     if(target&&(target.status==='abolished'||target.status==='new'||(target.originId&&target.originId!==team.id)||evidence(target).some(id=>id!==team.id)))return null;
@@ -4451,8 +4453,8 @@ function planSectionDepartmentTransfer(data,fromId,toId){
     // 既存の明示移管が全部をカバーしていれば、新しい係を増やさない。
     if(!tasks.length)continue;
     // コピー元ID・組織対応が別の課にも残る場合、対応先を無断で選ばない。
-    if(sections.some(x=>x.node!==dest&&x.node.children.some(n=>n.originId===team.id||orgMatches.get(n.id)===team.id)))return null;
-    if(!target&&dest.children.some(n=>!n.originId&&!evidence(n).length&&!orgMatches.has(n.id)&&sameName(team,n)))return null;
+    if(sections.some(x=>x.node!==dest&&sectionTeams(x.node).some(n=>n.originId===team.id||orgMatches.get(n.id)===team.id)))return null;
+    if(!target&&targetTeams.some(n=>!n.originId&&!evidence(n).length&&!orgMatches.has(n.id)&&sameName(team,n)))return null;
     const count=tasks.reduce((n,k)=>n+detailsOf(k).filter(canMove).length,0);
     taskCount+=tasks.length;detailCount+=count;teamCount++;
     const fresh=!target;

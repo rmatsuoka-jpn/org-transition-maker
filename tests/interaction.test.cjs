@@ -1045,6 +1045,48 @@ function scenarios(){
     const movedSvg=buildSvg('export').svg;
     assert(movedSvg.includes('既存編集名')&&movedSvg.includes('架空B部')&&cleanSvg(movedSvg),'#90 所属変更後の出力に編集用表示がない');
     undo();assert(JSON.stringify(state)===copiedBefore,'#90 既存課移管と残存コピー整理をまとめてUndo');
+    // #106: 対応課に独自の直轄業務があっても、不足する係を追加できる。
+    {
+      const mixed=defaultState();
+      const currentDept=mkNode(2,'架空現行部'),oldDept=mkNode(2,'架空旧所属部'),newDept=mkNode(2,'架空移管先部');
+      const source=mkNode(3,'架空移管課'),existing=mkNode(3,'改称済みの移管課','renamed');
+      const sourceTeam=mkNode(4,'既存係'),missingTeam=mkNode(4,'追加する係'),existingTeam=mkNode(4,'改称済みの既存係');
+      const original=mkTask('係の引き継ぎ業務'),missing=mkTask('不足する係の業務');
+      const existingWork=cloneTask(original,true);existingWork.text='既存係の編集済み業務';
+      const directSource=mkTask('部の直轄業務'),direct=mkTask('課の独自の直轄業務');
+      sourceTeam.children=[original];missingTeam.children=[missing];source.children=[sourceTeam,missingTeam];
+      existingTeam.originId=sourceTeam.id;existingTeam.children=[existingWork];
+      existing.originId=source.id;existing.prevName=source.name;existing.children=[existingTeam,direct];
+      currentDept.children=[source,directSource];oldDept.children=[existing];
+      mixed.current=[currentDept];mixed.revised=[oldDept,newDept];
+      mixed.notes=[{id:newObjectId(),targetId:direct.id,text:'独自業務の付箋',color:'yellow'}];
+      mixed.links=[
+        {id:newObjectId(),relation:'individual',fromId:directSource.id,toId:direct.id,color:'#335577'},
+        {id:newObjectId(),relation:'coverage',fromId:sourceTeam.id,toId:existingTeam.id,color:''}
+      ];
+      setState(mixed);
+      const inactive=reloadFixture(mixed),closedBureau=mkNode(1,'廃止局','abolished');
+      closedBureau.children=[inactive.revised[1]];inactive.revised[1]=closedBureau;
+      const inactiveIndex=buildIndex(inactive),origin=dragSource(inactiveIndex,'node',source.id,[]);
+      assert(!dropPlan(inactiveIndex,origin,'node',newDept.id)&&!planSectionDepartmentTransfer(inactive,source.id,newDept.id),
+        '#106 廃止された上位組織の配下は所属変更先にしない');
+      const before=JSON.stringify(state),plan=planSectionDepartmentTransfer(state,source.id,newDept.id);
+      assert(plan&&JSON.stringify(state)===before&&!undoStack.length,'#106 混在する対応課の移管計画は非破壊');
+      const planned=buildIndex(plan.next),movedSection=planned.get(existing.id);
+      const newTeam=movedSection.node.children.find(n=>n.layer===4&&n.originId===missingTeam.id);
+      assert(movedSection.parentId===newDept.id&&movedSection.node.name===existing.name&&newTeam&&
+        same(movedSection.node.children.map(n=>n.id),[existingTeam.id,direct.id,newTeam.id])&&
+        same(planned.get(existingTeam.id).node,existingTeam)&&same(planned.get(direct.id).node,direct)&&
+        newTeam.children.length===1&&newTeam.children[0].originId===missing.id,'#106 課・既存係・直轄業務のIDと内容・順序を保ち、不足する係を追加');
+      assert(same(plan.next.notes,mixed.notes)&&mixed.links.every(l=>plan.next.links.some(p=>same(l,p)))&&
+        plan.next.links.some(l=>l.relation==='coverage'&&l.fromId===missingTeam.id&&l.toId===newTeam.id),'#106 付箋と既存リンクを保持し、追加係の包括リンクを作る');
+      performSectionDepartmentTransfer(source.id,newDept.id);
+      const after=JSON.stringify(state);
+      assert(buildIndex().get(existing.id).parentId===newDept.id&&undoStack.length===1&&
+        same(state.notes,mixed.notes)&&mixed.links.every(l=>state.links.some(p=>same(l,p))),'#106 確定後も付箋・既存リンクを保持し、履歴は1回');
+      undo();assert(JSON.stringify(state)===before,'#106 Undoで混在する課と参照を完全復元');
+      redo();assert(JSON.stringify(state)===after,'#106 Redoで確定結果を完全復元');
+    }
     // 管理者の内蔵見本での再現。コピー元IDなしでも#81の一意な所属対応を使う。
     for(const destination of [1,2]){
       setState(reloadFixture(sampleState()));

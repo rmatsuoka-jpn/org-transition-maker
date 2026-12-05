@@ -546,16 +546,34 @@ async function main() {
     await click('#btnUndo');assert.deepEqual(await snapshot(),before90);await click('#btnRedo');assert.deepEqual(await snapshot(),done90);
     const save90=await download('mFile','#btnSave','section-department.json');assert.deepEqual(JSON.parse(save90),done90);
     await loadJson(path.join(out,'section-department.json'));await page.waitForFunction(()=>state.links.length===1);assert.deepEqual(await snapshot(),done90);
-    await page.evaluate(id=>{const n=buildIndex().get(id).node;n.name='編集済み課';n.prevName='架空移管課';n.status='renamed';n.children[0].children[0].text='編集済み業務';commit();setZoom(.60);},copy90.id);
+    const mixed90=await page.evaluate(({copy,from})=>{
+      const I=buildIndex(),n=I.get(copy).node,source=I.get(from);
+      n.name='編集済み課';n.prevName='架空移管課';n.status='renamed';n.children[0].children[0].text='編集済み業務';
+      const direct=mkTask('独自の直轄業務'),directNote={id:newObjectId(),targetId:direct.id,text:'直轄業務の付箋',color:'yellow'};
+      n.children.push(direct);state.notes.push(directNote);
+      const linkSource=mkTask('部から移す業務');source.parent.children.push(linkSource);
+      state.links.push({id:newObjectId(),relation:'individual',fromId:linkSource.id,toId:direct.id,color:'#335577'});
+      const team=mkNode(4,'不足する係');team.children=[mkTask('追加の係業務')];source.node.children.push(team);
+      commit();setZoom(.60);
+      return {direct:direct.id,team:team.id};
+    },{copy:copy90.id,from:dept90.from});
     const edited90=await snapshot();
     await drag(rect('node',dept90.from),rect('node',dept90.c),async()=>{await assertDropToast('team','所属変更');});
     await page.locator('#actionDlg[open]').waitFor();assert((await page.locator('#actionItems').innerText()).includes('既存対応課を再利用'));await apply();
     const reparent90=await snapshot();
-    assert.equal(reparent90.revised[0].children.length,1);assert.deepEqual(reparent90.revised[1].children[1],edited90.revised[0].children[1]);assert.deepEqual(reparent90.links,edited90.links);
+    assert.equal(reparent90.revised[0].children.length,1);
+    const moved90=reparent90.revised[1].children[1],existing90=edited90.revised[0].children[1],added90=moved90.children.at(-1);
+    assert.deepEqual({...moved90,children:moved90.children.slice(0,-1)},existing90);
+    assert(moved90.children.some(n=>n.layer===5&&n.id===mixed90.direct));
+    assert.equal(added90.layer,4);assert.equal(added90.originId,mixed90.team);
+    assert.deepEqual(reparent90.notes,edited90.notes);
+    assert.deepEqual(reparent90.links.slice(0,-1),edited90.links);
+    assert(reparent90.links.some(l=>l.relation==='coverage'&&l.fromId===mixed90.team&&l.toId===added90.id));
+    assert.equal(await page.evaluate(()=>undoStack.length),2);
     assert(await page.evaluate(id=>{const I=buildIndex(),x=I.get(id),svg=buildSvg('export').svg;return x.scope.id===state.revised[1].id&&svg.includes('編集済み課')&&svg.includes('編集済み業務')&&!svg.includes('drop-target');},copy90.id));
     await assertDiagram();await snap('38-section-department-reused');
     await click('#btnUndo');assert.deepEqual(await snapshot(),edited90);await click('#btnRedo');assert.deepEqual(await snapshot(),reparent90);
-    pass('#90 課→部の実ドラッグ・Esc中止・新規作成・既存対応課再利用・編集保持・Undo/Redo・保存再開・SVG');
+    pass('#90/#106 課→部の実ドラッグ・既存対応課再利用・直轄業務と付箋の保持・不足する係の追加・Undo/Redo・保存再開・SVG');
     // #90 管理者が再現した内蔵見本そのものをドラッグする。
     const sample90=await page.evaluate(()=>{
       setState(sampleState());renderAll();setZoom(.55);$('#toast').classList.remove('show');
