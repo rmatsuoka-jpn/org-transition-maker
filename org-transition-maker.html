@@ -1403,7 +1403,8 @@ function schema7Validate(s){
   const field=(o,k)=>validateInputText(o[k],k);
   const choice=(v,values,label)=>{if(!values.includes(v))throw Error(label+'の値が正しくありません');};
   const bool=(v,label)=>{if(typeof v!=='boolean')throw Error(label+'の型が正しくありません');};
-  for(const {node:n,layer,side} of index.values()){
+  for(const entry of index.values()){
+    const {node:n,layer,side}=entry;
     const common=['id','layer','status','originId'];
     const own=layer<=4?['name','prevName','note','children']:layer===5?['text','details','autoDetailParent']:['text'];
     schema7Record(n,'要素',[...common,...own]);
@@ -1415,6 +1416,8 @@ function schema7Validate(s){
       const source=index.get(n.originId);
       if(side!=='revised'||source?.side!=='current'||(layer<=4?source.layer>4:source.layer!==layer))
         throw Error('コピー元の参照が正しくありません');
+      if(!schema7Active(source)||!schema7Active(entry)||n.status==='new')
+        throw Error('状態とコピー元の参照が矛盾しています');
     }
   }
   schema7Record(s.meta,'基本情報',['title','headers','settings']);field(s.meta,'title');
@@ -1439,10 +1442,7 @@ function schema7Validate(s){
     schema7Id(l.fromId);schema7Id(l.toId);
     const a=index.get(l.fromId),b=index.get(l.toId);
     if(a?.side!=='current'||b?.side!=='revised')throw Error('リンクの参照が正しくありません');
-    const valid=l.relation==='organization'?a.layer<=4&&b.layer<=4:
-      l.relation==='coverage'?a.layer<=4&&b.layer<=5:
-      l.relation==='individual'?a.layer>=5&&b.layer>=5:false;
-    if(!valid)throw Error('リンクの関係種別が正しくありません');
+    if(!schema7LinkAllowed(l,a,b))throw Error('リンクの関係種別または端点の状態が正しくありません');
     const key=JSON.stringify([l.fromId,l.toId,l.relation]);if(relations.has(key))throw Error('リンクが重複しています');relations.add(key);
     if(typeof l.color!=='string'||! /^(?:#[0-9a-fA-F]{6})?$/.test(l.color))throw Error('リンクの色が正しくありません');
   }
@@ -1601,7 +1601,16 @@ function schema7LinkMeaning(link,index){
 }
 
 function schema7Active(entry){
-  return entry&&entry.path.every(n=>n.status!=='abolished');
+  return !!entry&&entry.path.every(n=>n.status!=='abolished')&&
+    (entry.layer!==5||!entry.node.details.length||entry.node.details.some(n=>n.status!=='abolished'));
+}
+
+function schema7LinkAllowed(link,a,b,creating=false){
+  if(a?.side!=='current'||b?.side!=='revised'||!schema7Active(a)||!schema7Active(b))return false;
+  if(link.relation==='individual')return a.layer>=5&&b.layer>=5&&b.node.status!=='new';
+  if(link.relation==='coverage')return a.layer<=4&&(b.layer<=4||b.layer===5&&b.node.status!=='new');
+  // 組織自体の既存リンクは業務が増えても有効。新規操作は #94-B。
+  return link.relation==='organization'&&!creating&&a.layer<=4&&b.layer<=4&&b.node.status!=='new';
 }
 
 function schema7ResolveOrganizations(I,links=[]){
@@ -1658,30 +1667,39 @@ function schema7ResolveOrganizations(I,links=[]){
   return {pairs,pending,fresh};
 }
 
-function schema7PlanAutoMatch(s,random=globalThis.crypto){
+function schema7PlanAutoMatch(s,random=globalThis.crypto,targetIds=null){
   const next=JSON.parse(JSON.stringify(s)),I=schema7Validate(next),used=schema7UsedIds(next,I);
   const org=schema7ResolveOrganizations(I,next.links);
-  for(const [id,source] of org.pairs)if(!I.get(id).node.originId)I.get(id).node.originId=source;
-  for(const id of org.fresh)I.get(id).node.status='new';
+  const eligible=id=>!targetIds||targetIds.has(id);
+  for(const [id,source] of org.pairs)if(eligible(id)&&!I.get(id).node.originId)I.get(id).node.originId=source;
+  for(const id of org.fresh)if(eligible(id))I.get(id).node.status='new';
   const left=[...I.values()].filter(e=>e.side==='current'&&e.layer>=5&&schema7Active(e));
   const right=[...I.values()].filter(e=>e.side==='revised'&&e.layer>=5&&schema7Active(e));
   const reserved=new Set(),linked=new Set(),rowPending=new Set();
   for(const e of right)if(e.node.originId)reserved.add(e.node.originId);
   const blockedLeft=new Set(),blockedRight=new Set();
+  const parentSources=new Map();
   for(const l of next.links){
     if(l.relation==='organization')continue;
     blockedLeft.add(l.fromId);blockedRight.add(l.toId);
+    if(l.relation==='individual'&&I.get(l.fromId).layer===5&&I.get(l.toId).layer===5){
+      if(!parentSources.has(l.toId))parentSources.set(l.toId,new Set());
+      parentSources.get(l.toId).add(l.fromId);
+    }
   }
   const isBlocked=(e,set)=>e.path.some(n=>set.has(n.id));
-  const samePlace=(a,b)=>{
-    const ap=a.path.slice(0,-1),bp=b.path.slice(0,-1);
-    return ap.length===bp.length&&ap.every((n,i)=>bp[i].originId===n.id);
+  const parentSource=b=>{
+    if(b.layer!==6||blockedRight.has(b.node.id))return null;
+    const known=new Set(parentSources.get(b.parentId));
+    if(b.parent.originId)known.add(b.parent.originId);
+    return known.size===1?[...known][0]:null;
   };
   const key=e=>JSON.stringify([e.layer,normText(e.node.text)]);
   let cont=0,moved=0;
   for(const parentOnly of [true,false]){
     const sources=left.filter(e=>parentOnly?e.layer===5&&e.node.details.length:e.layer===6||!e.node.details.length);
-    const targets=right.filter(e=>(parentOnly?e.layer===5&&e.node.details.length:e.layer===6||!e.node.details.length)&&!e.node.originId&&e.node.status==='normal'&&!isBlocked(e,blockedRight));
+    const targets=right.filter(e=>(parentOnly?e.layer===5&&e.node.details.length:e.layer===6||!e.node.details.length)&&
+      !e.node.originId&&e.node.status==='normal'&&(!isBlocked(e,blockedRight)||parentSource(e)));
     const names=new Map();
     for(const a of sources){
       if(!normText(a.node.text))continue;
@@ -1689,7 +1707,9 @@ function schema7PlanAutoMatch(s,random=globalThis.crypto){
     }
     const choices=new Map();
     for(const b of targets){
-      const all=names.get(key(b))||[],same=all.filter(a=>samePlace(a,b));
+      const parent=parentSource(b),named=names.get(key(b))||[];
+      const all=parent?named.filter(a=>a.parentId===parent):named;
+      const same=parent?all:all.filter(a=>schema7Continuity(a,b));
       choices.set(b.node.id,{all,same});
     }
     for(const local of parentOnly?[true]:[true,false]){
@@ -1704,8 +1724,9 @@ function schema7PlanAutoMatch(s,random=globalThis.crypto){
       }
       for(const [id,bs] of proposals){
         const a=I.get(id);
-        if(bs.length!==1||reserved.has(id)||isBlocked(a,blockedLeft))continue;
+        if(bs.length!==1||!eligible(bs[0].node.id)||reserved.has(id)||blockedLeft.has(id))continue;
         const b=bs[0];reserved.add(id);
+        if(isBlocked(a,blockedLeft)&&parentSource(b)!==a.parentId){reserved.delete(id);continue;}
         if(local){
           b.node.originId=id;
           if(!parentOnly)cont++;
@@ -1715,10 +1736,10 @@ function schema7PlanAutoMatch(s,random=globalThis.crypto){
         }
       }
     }
-    for(const b of targets)if(!b.node.originId&&!linked.has(b.node.id)&&choices.get(b.node.id).all.length)rowPending.add(b.node.id);
+    for(const b of targets)if(eligible(b.node.id)&&!b.node.originId&&!linked.has(b.node.id)&&choices.get(b.node.id).all.length)rowPending.add(b.node.id);
   }
   schema7Validate(next);
-  return {next,cont,moved,orgPending:[...org.pending],rowPending:[...rowPending]};
+  return {next,cont,moved,orgPending:[...org.pending].filter(eligible),rowPending:[...rowPending]};
 }
 
 function schema7ParseImport(text){
@@ -1733,7 +1754,7 @@ function schema7ParseImport(text){
   const cols=splitLine(header.line,delimiter);
   if(!cols||cols.length!==7||!expected.every((v,i)=>cols[i]===v))return fail('見出しは L1,L2,L3,L4,L5,L6,状態 の7列にしてください。旧形式は直接取り込めません。');
   if(data.length>INPUT_LIMITS.rows)return fail('行数が上限（約2万行）を超えています。');
-  const rows=[],warns=[],seen=new Map(),conflicts=new Set();
+  const rows=[],warns=[],seen=new Map(),conflicts=[];
   const states=new Map([['通常','normal'],['normal','normal'],['廃止','abolished'],['廃止予定','abolished'],['abolished','abolished'],['新設','new'],['新規','new'],['new','new']]);
   for(const {line,number} of data){
     const warn=msg=>warns.push(number+'行目：'+msg);
@@ -1746,14 +1767,16 @@ function schema7ParseImport(text){
     if(c[6]&&!states.has(c[6])){warn('状態の値が正しくありません');continue;}
     const status=c[6]?states.get(c[6]):null,key=JSON.stringify(fields),prior=seen.get(key);
     if(prior){
-      if(prior.status&&status&&prior.status!==status){conflicts.add(key);warn('同じ要素の状態が'+prior.number+'行目と矛盾しています。両方の状態指定を保留します');}
+      if(prior.status&&status&&prior.status!==status){
+        conflicts.push(number+'行目と'+prior.number+'行目：'+fields.filter(Boolean).join(' / ')+' の状態が矛盾しています。');
+      }
       else if(!prior.status&&status){prior.status=status;prior.number=number;}
       continue;
     }
     const row={fields,status,number};seen.set(key,row);rows.push(row);
   }
-  // 状態矛盾行は全て保留し、所属・名称を含め当該行は反映しない。
-  return {rows:rows.filter(row=>!conflicts.has(JSON.stringify(row.fields))),warns};
+  if(conflicts.length)return {rows:[],warns:[...conflicts,...warns],error:'状態の矛盾があるため取り込めません。該当行を修正してください。'};
+  return {rows,warns};
 }
 
 function schema7PlanImport(parsed,side,mode,source,random=globalThis.crypto){
@@ -1794,7 +1817,7 @@ function schema7PlanImport(parsed,side,mode,source,random=globalThis.crypto){
     }
   }
   schema7Validate(next);
-  const match=side==='revised'?schema7PlanAutoMatch(next,random):{next,cont:0,moved:0,orgPending:[],rowPending:[]};
+  const match=side==='revised'?schema7PlanAutoMatch(next,random,created):{next,cont:0,moved:0,orgPending:[],rowPending:[]};
   return {...match,touched,created,warns:warnings,side,count:[...schema7Index(match.next).values()].filter(e=>e.layer===5&&touched.has(e.node.id)).length};
 }
 
@@ -1803,14 +1826,16 @@ function schema7Leaf(entry){
 }
 
 function schema7Continuity(a,b){
-  const ap=a.path.slice(0,-1),bp=b.path.slice(0,-1);
+  // 範囲より上の改組は、範囲内で同じ所属を持つ業務の異動に数えない。
+  const ap=a.path.slice(a.path.indexOf(schema7Scope(a)),-1);
+  const bp=b.path.slice(b.path.indexOf(schema7Scope(b)),-1);
   return ap.length===bp.length&&ap.every((n,i)=>bp[i].originId===n.id);
 }
 
 function schema7Analyze(s){
   const I=schema7Validate(s),labels=schema7ScopeLabels(I),facts=new Map(),currentCovered=new Set(),revisedCovered=new Set();
   const leaves={current:[],revised:[]},descendants=new Map(),origins=new Map(),explicit=new Map(),explicitOut=new Map();
-  const isLive=e=>schema7Active(e)&&(e.side==='current'||e.node.status!=='new');
+  const isLive=e=>schema7Active(e)&&(e.side==='current'||e.layer<=4||e.node.status!=='new');
   const push=(map,key,value)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(value);};
   for(const e of I.values()){
     if(!schema7Leaf(e))continue;
@@ -1837,13 +1862,25 @@ function schema7Analyze(s){
     for(const b of origins.get(a.node.id)||[])if(a.layer===b.layer)
       add(a,b,schema7Continuity(a,b)?'継続':moved(a,b));
   }
-  const nameKey=e=>JSON.stringify([e.layer,normText(e.node.text),e.layer===6?normText(e.parent.text):'']);
-  const indexNames=entries=>{
+  const indexNames=(entries,keyFor)=>{
     const m=new Map();
-    for(const e of entries)if(normText(e.node.text))push(m,nameKey(e),e);
+    for(const e of entries)if(normText(e.node.text))push(m,keyFor(e),e);
     return m;
   };
-  for(const l of s.links){
+  const pairedParents=new Map(),parentTargets=new Map();
+  const recordParent=(fromId,toId)=>{
+    if(I.get(fromId)?.layer!==5||I.get(toId)?.layer!==5)return;
+    if(!pairedParents.get(toId)?.includes(fromId))push(pairedParents,toId,fromId);
+    if(!parentTargets.get(fromId)?.includes(toId))push(parentTargets,fromId,toId);
+  };
+  const inherited=[];
+  for(const b of I.values())if(b.side==='revised'&&b.layer===5&&b.node.originId){
+    recordParent(b.node.originId,b.node.id);
+    if(b.node.details.length&&I.get(b.node.originId).node.details.length)
+      inherited.push({fromId:b.node.originId,toId:b.node.id,relation:'individual',inherited:true});
+  }
+  for(const l of s.links)if(l.relation==='individual')recordParent(l.fromId,l.toId);
+  for(const l of [...s.links,...inherited]){
     const meaning=schema7LinkMeaning(l,I);
     if(!meaning||meaning.organizationOnly)continue; // 組織自体の関係は業務移管の根拠にしない。
     const {from:a,to:b}=meaning;
@@ -1852,24 +1889,35 @@ function schema7Analyze(s){
     if(!A.length||!B.length)continue;
     const kind=labels[meaning.scope],coverage=meaning.coversWork;
     if(schema7Leaf(a)&&schema7Leaf(b)){add(a,b,kind,'',3);continue;}
-    const namesA=indexNames(A),namesB=indexNames(B),matchedA=new Set(),matchedB=new Set();
+    const sourceName=e=>JSON.stringify([e.layer,normText(e.node.text),e.layer===6?normText(e.parent.text):'']);
+    const namesA=indexNames(A,sourceName),namesB=indexNames(B,sourceName),matchedA=new Set(),matchedB=new Set();
+    const detailKey=e=>JSON.stringify([e.parentId,normText(e.node.text)]);
+    const detailsA=indexNames(A.filter(e=>e.layer===6),detailKey),detailsB=indexNames(B.filter(e=>e.layer===6),detailKey);
     const idsA=new Set(A.map(e=>e.node.id));
     const pair=(x,y,note='')=>{
-      add(x,y,moved(x,y),note,coverage?1:2);matchedA.add(x.node.id);matchedB.add(y.node.id);
+      const type=l.inherited&&schema7Continuity(x,y)?'継続':moved(x,y);
+      add(x,y,type,note,l.inherited?0:coverage?1:2);matchedA.add(x.node.id);matchedB.add(y.node.id);
     };
     // 明示された個別関係・コピー元を優先し、名前で他の対応へ上書きしない。
     for(const y of B){
       const known=new Set([...(explicit.get(y.node.id)||[]),...(y.node.originId?[y.node.originId]:[])]);
       for(const id of known)if(idsA.has(id))pair(I.get(id),y,coverage?'包括移管':'');
       if(known.size)continue;
-      const key=nameKey(y),xs=namesA.get(key)||[],ys=namesB.get(key)||[];
+      const parents=y.layer===6?pairedParents.get(y.parentId):null;
+      if(parents?.length>1)continue;
+      const key=sourceName(y);
+      const xs=parents?.length?detailsA.get(JSON.stringify([parents[0],normText(y.node.text)]))||[]:namesA.get(key)||[];
+      const ys=parents?.length?detailsB.get(detailKey(y))||[]:namesB.get(key)||[];
       if(xs.length===1&&ys.length===1){
         const x=xs[0],knownTargets=[...(explicitOut.get(x.node.id)||[]),...(origins.get(x.node.id)||[]).map(e=>e.node.id)];
+        if(y.layer===6&&parentTargets.has(x.parentId)&&
+          (parentTargets.get(x.parentId).length!==1||parentTargets.get(x.parentId)[0]!==y.parentId))continue;
         if(!knownTargets.length||knownTargets.includes(y.node.id))pair(x,y,coverage?'包括移管':'');
       }
     }
     // 包括指定は業務単位では有効だが、詳細の対応を根拠なく補完しない。
     // 対応先が特定できない場合は実在端点と注記を残し、架空の業務・詳細を出力しない。
+    if(l.inherited)continue;
     for(const x of A)if(!matchedA.has(x.node.id)&&(x===a||x.layer===5&&!explicitOut.has(x.node.id)&&!origins.has(x.node.id)))
       add(x,b,kind,coverage?'包括移管（個別対応未指定）':'業務単位（詳細対応未指定）',1);
     for(const y of B)if(!matchedB.has(y.node.id)&&(y===b||y.layer===5&&!explicit.has(y.node.id)&&!y.node.originId))

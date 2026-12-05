@@ -44,6 +44,7 @@ function schema7FoundationScenarios(){
     v=>v.current[0].skip=true,v=>v.current[0].legacySkip=true,v=>v.current[0].tasks=[],
     v=>v.current[0].name={},v=>v.current[0].children=null,
     v=>v.revised[0].originId='missing',v=>v.revised[0].originId=task.id,
+    v=>v.current[0].status='abolished',v=>v.revised[0].children[0].status='new',
     v=>v.current[0].originId=v.revised[0].id,
     v=>v.links[0].toId='missing',v=>v.links[0].toId=detail.id,
     v=>v.links[0].relation='organization',v=>v.links[0].fromType='detail',
@@ -121,7 +122,13 @@ function schema7ImportScenarios(){
   assert(!tsv.error&&tsv.rows[0].fields[4]==='業務,名','#94-A TSV・BOM・引用符');
   for(const text of ['部,課,係,業務,状態\n部,課,係,業務,','部,課,係,業務,詳細,状態','局,部,課,係,業務,詳細,通常'])assert(!!schema7ParseImport(text).error,'#94-A 旧形式・見出しなしを拒否');
   const bad=schema7ParseImport([header,'局,部,課,係,業務,詳細,通常','局,部,課,係,業務,詳細,廃止',',,,,業務,,','局,,,,,詳細,','局,,,,,,通常,余分','局,,,,"閉じ忘れ,,','局,,,,,,不明','局,部,課,係,別業務,,'].join('\n'));
-  assert(bad.warns.length===6&&bad.rows.length===1&&bad.rows[0].fields[4]==='別業務','#94-A 状態矛盾・前行補完禁止・列数・引用符・親欠落');
+  assert(bad.error&&bad.warns.length===6&&!bad.rows.length&&bad.warns[0].includes('3行目と2行目')&&bad.warns[0].includes('業務 / 詳細'),'#94-A 状態矛盾・前行補完禁止・列数・引用符・親欠落');
+  const before=JSON.stringify(plan.next);
+  for(const mode of ['append','replace']){
+    let rejected=false;
+    try{schema7PlanImport(bad,'current',mode,plan.next,random);}catch(e){rejected=true;}
+    assert(rejected&&JSON.stringify(plan.next)===before,'#94-A 状態矛盾で取り込み全体を中止');
+  }
   const added=schema7PlanImport(schema7ParseImport(header+'\n局,部,課,,追加,,'),'current','append',plan.next,random);
   assert(added.next.current[0].id===plan.next.current[0].id&&added.count===1,'#94-A 追加取り込みで既存組織ID維持');
   const left=schema7PlanImport(schema7ParseImport([header,',A部,同名課,,同名業務,,',',B部,同名課,,同名業務,,',',B部,別課,,一意業務,,'].join('\n')),'current','replace',s,random).next;
@@ -132,6 +139,10 @@ function schema7ImportScenarios(){
   const ambiguous=schema7PlanImport(schema7ParseImport(header+'\n,C部,同名課,,同名業務,,'),'revised','replace',left,random);
   assert(ambiguous.orgPending.length===1&&ambiguous.rowPending.length===1&&!ambiguous.next.links.length,'#94-A 曖昧な候補を自動確定しない');
   assert(schema7Validate(right.next).size>0,'#94-A 取り込み後の参照検証');
+  const used=schema7UsedIds(right.next),unrelated=schema7Node(2,'独自の既存組織',used,'normal',random);
+  const custom=schema7Node(5,'独自編集の業務',used,'normal',random);unrelated.children=[custom];right.next.revised.push(unrelated);
+  const appended=schema7PlanImport(schema7ParseImport(header+'\n,A部,同名課,,追加,,'),'revised','append',right.next,random);
+  assert(JSON.stringify(appended.next.revised.find(n=>n.id===unrelated.id))===JSON.stringify(unrelated),'#94-A 改正後へのCSV追加で入力外の既存状態・対応を保持');
   const replacement=schema7PlanImport(schema7ParseImport(header+'\n新局,,,,新業務,,'),'current','replace',right.next,random);
   assert(!replacement.next.links.length&&[...schema7Validate(replacement.next).values()].every(e=>e.side!=='revised'||!e.node.originId),'#94-A 現行置換時の旧参照を整理');
   return report;
@@ -158,11 +169,19 @@ function schema7SummaryScenarios(){
   assert(rows.every(row=>row.length===14)&&rows[0][6]==='区分'&&rows[0][13]==='備考','#94-A 遷移サマリー14列');
   assert(rows.some(row=>row[4]==='移管'&&row[11]==='移管'&&row[6]==='他部移管'),'#94-A サマリーに実際の移管元・移管先');
   assert(schema7SummaryRows(s,analysis,b.id).every((row,i)=>i===0||row[1]==='B部'||row[8]==='B部'),'#94-A 部別サマリーはL2を基準');
-  const oldParent=node(5,'文書'),newParent=node(5,'文書'),detail=node(6,'受付'),rDetail=node(6,'受付'),unrelated=node(6,'別詳細'),rUnrelated=node(6,'不明詳細');
+  const bureauA=node(1,'旧局'),bureauB=node(1,'新局');bureauA.children=[a];bureauB.children=[c];
+  s.current=[bureauA,b];s.revised=[bureauB,d];
+  const reparented=schema7Analyze(s);
+  assert(reparented.rows.some(r=>r.toId===rStay.id&&r.kind==='継続')&&reparented.rows.some(r=>r.toId===rMove.id&&r.kind==='他部移管'),'#94-A 部の所属変更と業務の所属変更を区別');
+  const oldParent=node(5,'文書'),newParent=node(5,'文書受付事務'),detail=node(6,'受付'),rDetail=node(6,'受付'),unrelated=node(6,'別詳細'),rUnrelated=node(6,'不明詳細');
+  newParent.originId=oldParent.id;
   oldParent.details=[detail,unrelated];newParent.details=[rDetail,rUnrelated];x.children.push(oldParent);y.children.push(newParent);
   s.links.push(link('coverage',x,y));const coverage=schema7Analyze(s);
   assert(!coverage.leaks.includes(detail.id)&&!coverage.orphans.includes(rDetail.id),'#94-A 包括リンクで一意な詳細の対応を確認');
   assert(coverage.leaks.includes(unrelated.id)&&coverage.orphans.includes(rUnrelated.id),'#94-A 包括リンクだけで曖昧な詳細を対応済みにしない');
+  s.links.push(link('individual',detail,rUnrelated));
+  const split=schema7Analyze(s);
+  assert(split.rows.some(r=>r.fromId===detail.id&&r.toId===rUnrelated.id)&&!split.rows.some(r=>r.fromId===detail.id&&r.toId===rDetail.id),'#94-A 改名済み親の詳細でも明示移管先を名称推測で上書きしない');
   const root=node(1,'局');s.current.push(root);
   assert(schema7Analyze(s).labels.outer==='組織間移管','#94-A L2省略経路のある図で区分名を切替');
   s.meta.headers=['','部','部','係','業務','詳細'];
