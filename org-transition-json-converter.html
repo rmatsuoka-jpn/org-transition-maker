@@ -263,7 +263,7 @@ function planConversion(raw,random=globalThis.crypto){
     const out=[];
     for(const n of nodes){
       const children=layer<4?convert(n.children,layer+1):layer===4?convert(n.tasks,5):layer===5?convert(n.details,6):null;
-      if(dropping.has(n.id)){out.push(...children);continue;}
+      if(dropping.has(n.id)){for(const child of children)out.push(child);continue;}
       const base={id:n.id,layer,status:n.status};
       if(has(n,'originId'))base.originId=n.originId;
       if(layer<=4)Object.assign(base,{name:n.name,prevName:n.prevName,note:n.note,children});
