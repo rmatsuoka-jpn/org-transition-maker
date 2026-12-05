@@ -1007,6 +1007,7 @@ async function main() {
     assert.deepEqual(linked94.links.map(({relation,fromId,toId})=>[relation,fromId,toId]),[['organization',b94.left,b94.right]]);
     await rect('node',b94.right).click();
     await click('#btnPanel');
+    assert(await page.locator('#panel .linklist').getByText('組織自体',{exact:false}).isVisible());
     const layer94=page.getByRole('combobox',{name:'レイヤー',exact:true});
     await layer94.selectOption('4');await apply();
     const changed94=await snapshot();assert.equal(changed94.revised[0].children.find(n=>n.id===b94.right).layer,4);
@@ -1042,7 +1043,7 @@ async function main() {
     assert(csv94.includes("'=部の直轄業務")&&csv94.includes('組織'));
     assert.equal(csv94.trimEnd().split(/\r?\n/).length,output94.rows+1);
     const svg94=(await download('mExport','#btnSvg','94-b-elbow.svg')).toString('utf8');
-    assert(svg94.includes('接続先の空の課')&&svg94.includes('組織間移管')&&!svg94.includes('drop-target'));
+    assert(svg94.includes('接続先の空の課')&&svg94.includes('組織自体・組織間移管')&&!svg94.includes('drop-target'));
     await snap('94-b-organization-transfer');
     await loadJson(path.join(out,'94-b-transfer.json'));
     assert.deepEqual(await snapshot(),changed94);
