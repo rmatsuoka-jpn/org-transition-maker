@@ -966,6 +966,7 @@ function scenarios(){
       confirm=()=>false;assert(!createNewProject('blank')&&JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===save,'#56 上書き取消でデータ・保存・履歴不変');
       startTutorial();
       assert(tutorial.step===0&&TUTORIAL_STEPS.length===7,'#56 7ステップを開始');
+      {const targets=[tutorial.task,tutorial.drag,tutorial.team,tutorial.arrow];state.current.reverse();state.revised.reverse();state.links.reverse();startTutorial();assert(same([tutorial.task,tutorial.drag,tutorial.team,tutorial.arrow],targets),'#94-A チュートリアル対象は配列順に依存しない');state.current.reverse();state.revised.reverse();state.links.reverse();}
       tutorialMove(1);tutorialMove(-1);assert(tutorial.step===0,'#56 手動で次へ・戻る');
       for(let i=0;i<7;i++)tutorialMove(1);
       assert(tutorial.step===7&&JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===save&&buildSvg('export').svg===svg,'#56 完了・強調・進行は図と保存・履歴に混入しない');

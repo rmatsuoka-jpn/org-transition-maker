@@ -1762,25 +1762,33 @@ function schema7PlanImport(parsed,side,mode,source,random=globalThis.crypto){
   const original=schema7Validate(source),used=schema7UsedIds(source,original);
   const next=mode==='replace'&&source[side].length?schema7PlanDelete(source,source[side].map(n=>n.id)).next:JSON.parse(JSON.stringify(source));
   const touched=new Set(),created=new Set();
-  const warnings=[...parsed.warns];
+  const warnings=[...parsed.warns],nameIndexes=new WeakMap(),affected=new Set();
+  const mark=id=>{for(const n of original.get(id)?.path||[])affected.add(n.id);};
+  for(const l of source.links){mark(l.fromId);mark(l.toId);}
+  for(const e of original.values())if(e.node.originId){mark(e.node.id);mark(e.node.originId);}
+  const lookup=list=>{
+    if(!nameIndexes.has(list)){
+      const m=new Map();for(const n of list){const key=JSON.stringify([n.layer,n.layer<=4?n.name:n.text]);if(!m.has(key))m.set(key,[]);m.get(key).push(n);}
+      nameIndexes.set(list,m);
+    }
+    return nameIndexes.get(list);
+  };
   for(const row of parsed.rows){
     const fields=row.fields;
     if(!Array.isArray(fields)||fields.length!==6||!fields.slice(0,4).some(Boolean)||fields[5]&&!fields[4])throw Error('取り込み行の所属が正しくありません');
     let list=next[side],last=null;
     for(let i=0;i<6;i++){
       if(!fields[i])continue;
-      const layer=i+1,name=fields[i],matches=list.filter(n=>n.layer===layer&&(layer<=4?n.name:n.text)===name);
+      const layer=i+1,name=fields[i],key=JSON.stringify([layer,name]),names=lookup(list),matches=names.get(key)||[];
       if(matches.length>1)throw Error(row.number+'行目：同名要素を識別できません。既存図の同名要素を個別に編集してください。');
       last=matches[0];
-      if(!last){last=schema7Node(layer,name,used,'normal',random);list.push(last);created.add(last.id);}
+      if(!last){last=schema7Node(layer,name,used,'normal',random);list.push(last);names.set(key,[last]);created.add(last.id);}
       touched.add(last.id);
       list=layer<=4?last.children:layer===5?last.details:[];
     }
     if(row.status){
       // 標準CSVでは状態は最下位記載要素のみに適用。既存の反対側との参照は黙って削除しない。
-      if(!created.has(last.id)&&last.status!==row.status&&
-        (next.links.some(l=>l.fromId===last.id||l.toId===last.id)||last.originId||
-        [...original.values()].some(e=>e.node.originId===last.id)))
+      if(!created.has(last.id)&&last.status!==row.status&&affected.has(last.id))
         throw Error(row.number+'行目：対応関係のある既存要素の状態変更は個別編集してください。');
       last.status=row.status;
     }
@@ -1788,6 +1796,127 @@ function schema7PlanImport(parsed,side,mode,source,random=globalThis.crypto){
   schema7Validate(next);
   const match=side==='revised'?schema7PlanAutoMatch(next,random):{next,cont:0,moved:0,orgPending:[],rowPending:[]};
   return {...match,touched,created,warns:warnings,side,count:[...schema7Index(match.next).values()].filter(e=>e.layer===5&&touched.has(e.node.id)).length};
+}
+
+function schema7Leaf(entry){
+  return entry.layer===6||entry.layer===5&&!entry.node.details.length;
+}
+
+function schema7Continuity(a,b){
+  const ap=a.path.slice(0,-1),bp=b.path.slice(0,-1);
+  return ap.length===bp.length&&ap.every((n,i)=>bp[i].originId===n.id);
+}
+
+function schema7Analyze(s){
+  const I=schema7Validate(s),labels=schema7ScopeLabels(I),facts=new Map(),currentCovered=new Set(),revisedCovered=new Set();
+  const leaves={current:[],revised:[]},descendants=new Map(),origins=new Map(),explicit=new Map();
+  const isLive=e=>schema7Active(e)&&(e.side==='current'||e.node.status!=='new');
+  const push=(map,key,value)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(value);};
+  for(const e of I.values()){
+    if(!schema7Leaf(e))continue;
+    leaves[e.side].push(e);
+    if(!isLive(e))continue;
+    for(const n of e.path)push(descendants,n.id,e);
+    if(e.node.originId)push(origins,e.node.originId,e);
+  }
+  for(const l of s.links){
+    if(l.relation!=='individual')continue;
+    const a=I.get(l.fromId),b=I.get(l.toId);
+    if(isLive(a)&&isLive(b)){push(explicit,b.node.id,a.node.id);}
+  }
+  const moved=(a,b)=>labels[schema7LinkScope({fromId:a.node.id,toId:b.node.id},I)];
+  const add=(a,b,kind,note='',priority=0)=>{
+    const fromId=a?.node.id??null,toId=b?.node.id??null,key=JSON.stringify([fromId,toId]);
+    const existing=facts.get(key);
+    if(!existing||existing.priority<priority)facts.set(key,{fromId,toId,kind,note,priority});
+    if(a&&schema7Leaf(a))currentCovered.add(fromId);
+    if(b&&schema7Leaf(b))revisedCovered.add(toId);
+  };
+  for(const a of leaves.current){
+    if(!isLive(a))continue;
+    for(const b of origins.get(a.node.id)||[])if(a.layer===b.layer)
+      add(a,b,schema7Continuity(a,b)?'継続':moved(a,b));
+  }
+  const nameKey=e=>JSON.stringify([e.layer,normText(e.node.text),e.layer===6?normText(e.parent.text):'']);
+  const indexNames=entries=>{
+    const m=new Map();
+    for(const e of entries)if(normText(e.node.text))push(m,nameKey(e),e);
+    return m;
+  };
+  for(const l of s.links){
+    const meaning=schema7LinkMeaning(l,I);
+    if(!meaning||meaning.organizationOnly)continue; // 組織自体の関係は業務移管の根拠にしない。
+    const {from:a,to:b}=meaning;
+    if(!isLive(a)||!isLive(b))continue;
+    const A=descendants.get(a.node.id)||[],B=descendants.get(b.node.id)||[];
+    if(!A.length||!B.length)continue;
+    const kind=labels[meaning.scope],coverage=meaning.coversWork;
+    if(schema7Leaf(a)&&schema7Leaf(b)){add(a,b,kind,'',3);continue;}
+    const namesA=indexNames(A),namesB=indexNames(B),matchedA=new Set(),matchedB=new Set();
+    const idsA=new Set(A.map(e=>e.node.id));
+    const pair=(x,y,note='')=>{
+      add(x,y,kind,note,coverage?1:2);matchedA.add(x.node.id);matchedB.add(y.node.id);
+    };
+    // 明示された個別関係・コピー元を優先し、名前で他の対応へ上書きしない。
+    for(const y of B){
+      const known=new Set([...(explicit.get(y.node.id)||[]),...(y.node.originId?[y.node.originId]:[])]);
+      for(const id of known)if(idsA.has(id))pair(I.get(id),y,coverage?'包括移管':'');
+      if(known.size)continue;
+      const key=nameKey(y),xs=namesA.get(key)||[],ys=namesB.get(key)||[];
+      if(xs.length===1&&ys.length===1)pair(xs[0],y,coverage?'包括移管':'');
+    }
+    // 包括指定は業務単位では有効だが、詳細の対応を根拠なく補完しない。
+    // 対応先が特定できない場合は実在端点と注記を残し、架空の業務・詳細を出力しない。
+    for(const x of A)if(!matchedA.has(x.node.id)&&(x.layer===5||x===a))
+      add(x,b,kind,coverage?'包括移管（個別対応未指定）':'業務単位（詳細対応未指定）',1);
+    for(const y of B)if(!matchedB.has(y.node.id)&&(y.layer===5||y===b))
+      add(a,y,kind,coverage?'包括移管（個別対応未指定）':'業務単位（詳細対応未指定）',1);
+  }
+  const leaks=[],orphans=[];
+  for(const a of leaves.current){
+    if(!isLive(a))add(a,null,'廃止');
+    else if(!currentCovered.has(a.node.id)){leaks.push(a.node.id);add(a,null,'未配置（引き継ぎ漏れ）','要確認');}
+  }
+  for(const b of leaves.revised){
+    if(!schema7Active(b))continue;
+    if(b.node.status==='new')add(null,b,'新設');
+    else if(!revisedCovered.has(b.node.id)){orphans.push(b.node.id);add(null,b,'出所不明','要確認');}
+  }
+  const incoming=new Map();
+  for(const row of facts.values()){
+    const a=I.get(row.fromId),b=I.get(row.toId);
+    if(a&&b&&schema7Leaf(a)&&schema7Leaf(b))push(incoming,b.node.id,row);
+  }
+  for(const rows of incoming.values())if(rows.length>1)for(const row of rows)row.kind='統合';
+  return {index:I,labels,leaks,orphans,rows:[...facts.values()]};
+}
+
+function schema7SummaryRows(s,analysis=schema7Analyze(s),focusId=null){
+  const names=s.meta.headers.map((v,i)=>v.trim()||'L'+(i+1));
+  const seen=new Set(),headers=names.map((v,i)=>{
+    let label=names.filter(n=>n===v).length>1?v+'（L'+(i+1)+'）':v;
+    while(seen.has(label))label+='（L'+(i+1)+'）';
+    seen.add(label);return label;
+  });
+  const {index:I}=analysis;
+  const out=[['現行','改正後'].flatMap(side=>headers.map(v=>side+'_'+v))];
+  out[0].splice(6,0,'区分');out[0].push('備考');
+  for(const row of analysis.rows){
+    const a=I.get(row.fromId),b=I.get(row.toId);
+    if(focusId&&![a,b].some(e=>e&&schema7Scope(e).id===focusId))continue;
+    out.push([...schema7PathFields(a),row.kind,...schema7PathFields(b),row.note]);
+  }
+  return out;
+}
+
+function schema7SummaryCounts(analysis,focusId=null){
+  const {index:I,labels}=analysis;
+  const counts={'継続':0,[labels.inner]:0,[labels.outer]:0,'統合':0,'新設':0,'廃止':0};
+  for(const row of analysis.rows){
+    if(focusId&&![I.get(row.fromId),I.get(row.toId)].some(e=>e&&schema7Scope(e).id===focusId))continue;
+    if(Object.hasOwn(counts,row.kind))counts[row.kind]++;
+  }
+  return counts;
 }
 
 /* ---------- #94-A schema7 基盤ここまで ---------- */
