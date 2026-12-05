@@ -1107,7 +1107,7 @@ async function main() {
         const oldPath=path.join(converterDir,tag+'.html');
         await fs.writeFile(oldPath,git('show',sha+':org-transition-maker.html'));
         await collectCsp();await page.goto(pathToFileURL(oldPath).href);
-        await page.locator('#newProjectDlg[open]').waitFor();await click('#projectBlank');
+        if(await page.locator('#newProjectDlg[open]').isVisible())await click('#projectBlank');
         const ids=await page.evaluate(()=>{
           const s=defaultState();
           const add=(side,name)=>{
