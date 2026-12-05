@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $path = Join-Path $PSScriptRoot '../scripts/release.ps1'
 $tokens = $null; $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors)
-if ($errors.Count) { throw 'Release script parse error.' }
+if ($errors.Count) { throw ($errors | Out-String) }
 $fn = $ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Assert-ReleaseAssets'},$true)
 if (!$fn) { throw 'Missing asset verification function.' }
 . ([scriptblock]::Create($fn.Extent.Text))
