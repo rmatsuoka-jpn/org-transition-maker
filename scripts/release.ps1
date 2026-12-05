@@ -79,18 +79,21 @@ function Assert-Zip([string]$Path,[hashtable]$Expected) {
         }
     } finally { $archive.Dispose() }
 }
-function Assert-ReleaseAssets($Release,[hashtable]$Expected,[string]$ZipName,[string]$ZipHash,[string]$ApprovedCommit) {
+function Assert-ReleaseAssets($Release,[hashtable]$Expected,[string]$ZipName,[string]$ZipHash,[string]$ApprovedCommit,[switch]$LegacyNotes) {
     $names = @($Expected.Keys) + @($ZipName)
     $assets = @($Release.assets)
     if ($assets.Count -ne $names.Count) { throw 'Unexpected Release asset count.' }
-    if ($Release.body -notmatch ('(?m)^Commit: ' + [regex]::Escape($ApprovedCommit) + '\s*$')) { throw 'Missing approved commit in notes.' }
+    if (!$LegacyNotes -and $Release.body -notmatch ('(?m)^Commit: ' + [regex]::Escape($ApprovedCommit) + '\s*$')) { throw 'Missing approved commit in notes.' }
     $remoteHashes = @{}
     foreach ($asset in $assets) {
         if ($names -cnotcontains $asset.name -or $remoteHashes.ContainsKey($asset.name) -or $asset.state -ne 'uploaded') { throw "Unexpected asset: $($asset.name)" }
         if ($asset.digest -cnotmatch '^sha256:([0-9a-f]{64})$') { throw "Missing digest: $($asset.name)" }
         $digest = $Matches[1]
         $line = '(?m)^- ' + [regex]::Escape($asset.name) + '[ \t]+' + [regex]::Escape($digest) + '[ \t]*\r?$'
-        if ($Release.body -cnotmatch $line) { throw "Missing file-specific digest in notes: $($asset.name)" }
+        if ($LegacyNotes) {
+            # 旧3添付の本文はv1.0.0/1.0.1で表記が異なる。従来の照合条件を維持。
+            if ($Release.body -notmatch [regex]::Escape($digest)) { throw "Missing digest in notes: $($asset.name)" }
+        } elseif ($Release.body -cnotmatch $line) { throw "Missing file-specific digest in notes: $($asset.name)" }
         $remoteHashes[$asset.name] = $digest
     }
     foreach ($name in $Expected.Keys) {
@@ -100,6 +103,14 @@ function Assert-ReleaseAssets($Release,[hashtable]$Expected,[string]$ZipName,[st
     return $remoteHashes
 }
 
+function Assert-DownloadedAssets([string]$Directory,[hashtable]$Hashes) {
+    $entries = @(Get-ChildItem -LiteralPath $Directory -Force)
+    if ($entries.Count -ne $Hashes.Count) { throw 'Unexpected downloaded asset count.' }
+    foreach ($entry in $entries) {
+        if ($entry.PSIsContainer -or @($Hashes.Keys) -cnotcontains $entry.Name) { throw "Unexpected downloaded asset: $($entry.Name)" }
+        if ((Hash $entry.FullName) -ne $Hashes[$entry.Name]) { throw "Downloaded SHA-256 mismatch: $($entry.Name)" }
+    }
+}
 Get-Command git,gh -ErrorAction Stop | Out-Null
 Assert-Run $VerifyRunId '.github/workflows/verify.yml'
 Assert-Run $PagesRunId '.github/workflows/pages.yml'
@@ -199,13 +210,11 @@ if ($Mode -eq 'VerifyPublished') {
     if ($release.immutable -ne $true -and !$AllowMutablePublishedRelease) { throw 'Published Release not immutable; review policy.' }
 }
 $names = @($releaseExpected.Keys) + @($zipName)
-$remoteHashes = Assert-ReleaseAssets $release $releaseExpected $zipName $ExpectedZipSha256 $Commit
+$remoteHashes = Assert-ReleaseAssets $release $releaseExpected $zipName $ExpectedZipSha256 $Commit -LegacyNotes:($SchemaVersion -lt 7 -and !$IncludeJsonConverter)
 $download = Join-Path $root 'download'
 [void](New-Item -ItemType Directory -Path $download)
 Run 'gh' @('release','download',$tag,'--repo',$repo,'--dir',$download) | Out-Host
-foreach ($name in $names) {
-    if ((Hash (Join-Path $download $name)) -ne $remoteHashes[$name]) { throw "Downloaded SHA-256 mismatch: $name" }
-}
+Assert-DownloadedAssets $download $remoteHashes
 Assert-Zip (Join-Path $download $zipName) $expected
 $remoteHashes.GetEnumerator() | Sort-Object Name | Format-Table -AutoSize
 Write-Host "Verified: $($release.html_url) / target: $Commit / draft: $($release.draft) / immutable: $($release.immutable)"
