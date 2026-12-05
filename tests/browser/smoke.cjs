@@ -968,6 +968,127 @@ async function main() {
     for(const key of ['deleted','restored','redeleted'])assert.deepEqual(review106[key],['c_bureau']);
     assert(review106.visibleAfterEdit&&review106.referencesRemoved);
     pass('#106 局行揃えと部別出力・省略経路と直轄の絞り込み・移管リンクの意味・折りたたみと履歴');
+    // #94-B 代表の混在階層で実ドラッグ、二段目Esc、組織リンク、編集パネル、成果物を確認。
+    const b94=await page.evaluate(()=>{
+      const d=defaultState(),c=mkNode(1,'現行局'),target=mkNode(1,'改正後受入局'),outside=mkNode(1,'対象外の局');
+      const dept=mkNode(2,'移管する部'),section=mkNode(3,'移管する課'),team=mkNode(4,'移管する空の係');
+      const work=mkTask('=部の直轄業務'),parent=mkTask('課の直轄業務'),detail=mkDetail('受理');
+      parent.details=[detail];section.children=[parent,team];dept.children=[work,section];c.children=[dept];
+      const left=mkNode(1,'空の局'),right=mkNode(3,'接続先の空の課'),unrelated=mkNode(3,'対象外の課');
+      const copy=cloneTask(work,true),independent=mkNode(2,'関連のない部');
+      unrelated.children=[copy];outside.children=[unrelated,independent];target.children=[right];
+      d.current=[c,left];d.revised=[target,outside];
+      d.notes=[{id:newObjectId(d),targetId:copy.id,text:'確認用の付箋',color:'yellow'}];
+      Object.assign(d.meta.settings,{arrowStyle:'elbow',showCounts:true,alignLevel:4});
+      setState(d);setPanelOpen(false);renderAll();setZoom(.55);
+      const ids={};for(const [k,v] of Object.entries({dept,target,outside,left,right,work,detail,copy,team,independent}))ids[k]=v.id;
+      return ids;
+    });
+    const initial94=await snapshot(),history94=await stable80();
+    const drag94=()=>drag(rect('node',b94.dept),rect('node',b94.target),()=>assertDropToast('team','所属変更'));
+    await drag94();await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
+    assert.deepEqual(await snapshot(),initial94);assert.equal(await stable80(),history94);
+    await drag94();await apply();
+    assert((await page.locator('#actionItems').innerText()).includes('確認用の付箋'));
+    await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),initial94);assert.equal(await stable80(),history94);
+    await drag94();await apply();await click('#actionChoices [data-choice="keep"]');
+    const moved94=await snapshot(),branch94=moved94.revised[0].children.find(n=>n.originId===b94.dept);
+    assert(branch94&&branch94.layer===2&&branch94.children[0].originId===b94.work&&
+      branch94.children[1].children[0].details[0].originId===b94.detail&&branch94.children[1].children[1].originId===b94.team);
+    assert.deepEqual(moved94.notes,initial94.notes);
+    assert.equal(await page.evaluate(()=>undoStack.length),1);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),initial94);await click('#btnRedo');assert.deepEqual(await snapshot(),moved94);
+
+    await rect('node',b94.left).click({button:'right'});
+    await page.locator('#ctx').getByRole('button',{name:'組織自体をつなぐ…',exact:true}).click();
+    await rect('node',b94.right).click();
+    await page.getByRole('button',{name:'組織をつなぐ',exact:true}).click();
+    const linked94=await snapshot();
+    assert.deepEqual(linked94.links.map(({relation,fromId,toId})=>[relation,fromId,toId]),[['organization',b94.left,b94.right]]);
+    await rect('node',b94.right).click();
+    await click('#btnPanel');
+    assert(await page.locator('#panel .linklist').getByText('組織自体',{exact:false}).isVisible());
+    const layer94=page.getByRole('combobox',{name:'レイヤー',exact:true});
+    await layer94.selectOption('4');await apply();
+    const changed94=await snapshot();assert.equal(changed94.revised[0].children.find(n=>n.id===b94.right).layer,4);
+    assert.deepEqual(changed94.links,linked94.links);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),linked94);
+    await click('#btnRedo');assert.deepEqual(await snapshot(),changed94);
+
+    const output94=await page.evaluate(ids=>{
+      const I=buildIndex(),analysis=schema7Analyze(state);
+      const opts=departmentExportPlan('current','all').find(e=>e.focusId===ids.dept);
+      const scope=imageLayout({deptScope:opts},false);
+      const filtered=JSON.parse(JSON.stringify(state));
+      filtered.meta.settings.hidden=[ids.left,ids.outside,ids.target];
+      const saved=state;let projected;
+      try{state=filtered;projected=buildSvg('export');}finally{state=saved;}
+      const arrow=displayLinks(I).find(l=>l.relation==='organization');
+      return {
+        link:[arrow.fromId,arrow.toId,arrow.fromKind,arrow.toKind],counts:schema7SummaryCounts(analysis,ids.dept,'organization'),
+        work:analysis.rows.filter(row=>row.fromId===ids.work&&row.kind==='継続').map(row=>row.unit),
+        rows:schema7SummaryRows(state,analysis).length-1,columns:schema7SummaryRows(state,analysis)[0].length,
+        scoped:Object.hasOwn(scope.anchors.org,ids.dept)&&!Object.hasOwn(scope.anchors.org,ids.independent)&&!scope.svg.includes('関連のない部'),
+        aligned:makeBands(4,I,{current:scopeOrganizations('current',I),revised:scopeOrganizations('revised',I)})
+          .some(b=>b.current.some(u=>u.n.id===ids.left)&&b.revised.some(u=>u.n.id===ids.right)),
+        filtered:!projected.svg.includes('接続先の空の課')&&!projected.svg.includes('対象外の課')
+      };
+    },b94);
+    assert.deepEqual(output94.link,[b94.left,b94.right,'organization','organization']);
+    assert.equal(output94.columns,14);assert.deepEqual(output94.work,['work']);
+    assert.equal(output94.counts['組織間移管'],1);assert(output94.scoped&&output94.aligned&&output94.filtered);
+    const saved94=await download('mFile','#btnSave','94-b-transfer.json');
+    assert.deepEqual(JSON.parse(saved94),changed94);
+    const csv94=(await download('mExport','#btnCsv','94-b-summary.csv')).toString('utf8');
+    assert(csv94.includes("'=部の直轄業務")&&csv94.includes('組織'));
+    assert.equal(csv94.trimEnd().split(/\r?\n/).length,output94.rows+1);
+    const svg94=(await download('mExport','#btnSvg','94-b-elbow.svg')).toString('utf8');
+    assert(svg94.includes('接続先の空の課')&&svg94.includes('組織自体・組織間移管')&&!svg94.includes('drop-target'));
+    await snap('94-b-organization-transfer');
+    await loadJson(path.join(out,'94-b-transfer.json'));
+    assert.deepEqual(await snapshot(),changed94);
+    report.organization94B=output94;
+    pass('#94-B 部→局の実ドラッグ・二段目Esc・組織リンクの右クリック・レイヤー変更・履歴・保存再開・CSV/SVG');
+
+    // #94-B 独立レビューP1。以前に作成した組織対応と、後から追加した同名業務を保持する。
+    const p1=await page.evaluate(()=>{
+      const d=defaultState(),c=mkNode(1,'現行局'),old=mkNode(1,'改正後の旧所属局'),to=mkNode(1,'改正後の受入局');
+      const dept=mkNode(2,'現行部'),copy=mkNode(2,'対応部'),a=mkNode(3,'現行課A'),b=mkNode(3,'独自名の課B','renamed');
+      b.prevName='改正後の旧名称';copy.originId=dept.id;
+      dept.children=[a];copy.children=[b];c.children=[dept];old.children=[copy];d.current=[c];d.revised=[old,to];
+      addTransition(d,a.id,b.id,'organization');
+      const aw=mkTask('後から登録した同名業務'),bw=mkTask(aw.text);a.children=[aw];b.children=[bw];
+      const note={id:newObjectId(d),targetId:b.id,text:'課Bの既存付箋',color:'yellow'};d.notes=[note];
+      setState(d);setPanelOpen(false);renderAll();setZoom(.55);
+      return {dept:dept.id,copy:copy.id,to:to.id,a:a.id,b:b.id,aw:aw.id,bw:bw.id,note:note.id};
+    });
+    const originalP1=await snapshot(),historyP1=await stable80();
+    const dragP1=()=>drag(rect('node',p1.dept),rect('node',p1.to),()=>assertDropToast('team','所属変更'));
+    await dragP1();await page.locator('#actionDlg[open]').waitFor();
+    assert((await page.locator('#actionItems').innerText()).includes('組織対応を再利用'));
+    await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),originalP1);assert.equal(await stable80(),historyP1);
+    await dragP1();await apply();
+    const movedP1=await snapshot();
+    assert.deepEqual(movedP1.revised[0].children,[]);
+    assert.deepEqual(movedP1.revised[1].children,originalP1.revised[0].children);
+    assert.deepEqual(movedP1.links,originalP1.links);assert.deepEqual(movedP1.notes,originalP1.notes);
+    const outputP1=await page.evaluate(ids=>{
+      const analysis=schema7Analyze(state);
+      const work=id=>isRow(analysis.index.get(id));
+      return {ids,leaks:analysis.leaks.filter(work),orphans:analysis.orphans.filter(work),
+        links:analysis.rows.filter(r=>r.unit==='organization'&&r.fromId===ids.a&&r.toId===ids.b).length,
+        rows:schema7SummaryRows(state,analysis).length,history:undoStack.length};
+    },p1);
+    assert.deepEqual(outputP1.leaks,[p1.aw]);assert.deepEqual(outputP1.orphans,[p1.bw]);
+    assert.equal(outputP1.links,1);assert.equal(outputP1.history,1);
+    assert.deepEqual(JSON.parse(await download('mFile','#btnSave','94-b-p1-transfer.json')),movedP1);
+    const csvP1=(await download('mExport','#btnCsv','94-b-p1-summary.csv')).toString('utf8').trimEnd().split(/\r?\n/);
+    assert.equal(csvP1.length,outputP1.rows);
+    assert(csvP1.every(row=>row.split(',').length===14));
+    assert.equal(csvP1.filter(row=>row.includes('現行課A')&&row.includes('独自名の課B')&&row.endsWith(',組織')).length,1);
+    report.organization94BReviewP1=outputP1;
+    pass('#94-B P1 既存組織対応つきの部→局・取消・課B再利用・業務警告・14列CSV');
+
     report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));

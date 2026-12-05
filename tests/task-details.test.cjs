@@ -216,10 +216,50 @@ report.push(...schema7LayoutScenarios(quality7));
   const q=schema7Parse(quality7),before=JSON.stringify(q),analysis=schema7Analyze(q),counts=schema7SummaryCounts(analysis);
   assert(!analysis.leaks.length&&!analysis.orphans.length,'#94-A 品質確認用JSON：業務・詳細の漏れ・出所不明なし');
   assert(counts['継続']===4&&counts['組織間移管']===1&&counts['新設']===1&&counts['廃止']===1,'#94-A 品質確認用JSON：分類と重複なし');
-  assert(schema7SummaryRows(q,analysis).length===8&&schema7SummaryRows(q,analysis).every(row=>row.length===14),'#94-A 品質確認用JSON：14列サマリーと件数整合');
+  const summary=schema7SummaryRows(q,analysis),orgCounts=schema7SummaryCounts(analysis,null,'organization');
+  assert(summary.length===9&&summary.every(row=>row.length===14)&&orgCounts['継続']===1&&
+    analysis.rows.some(r=>r.unit==='organization'&&r.fromId==='c_empty'&&r.toId==='r_empty'&&r.kind==='継続'),'#94-A/B 品質確認用JSON：実端点と組織・業務を区別した14列サマリー');
   assert(JSON.stringify(q)===before&&schema7Parse(JSON.stringify(q)).diagramId===q.diagramId,'#94-A 品質確認用JSON：非破壊・保存往復');
 }
-const clean=()=>{const c=runChecks();return c.leaks.length===0&&c.orphans.length===0;};
+{
+  const d=defaultState(),c=mkNode(1,'旧局'),r=mkNode(1,'新局');
+  const dept=mkNode(2,'部'),copy=mkNode(2,'部'),a=mkNode(3,'空の課A'),b=mkNode(3,'空の課B');
+  const x=mkNode(3,'空の課X'),y=mkNode(4,'空の係Y'),leak=mkNode(4,'未対応の係'),orphan=mkNode(3,'未対応の課');
+  const abolished=mkNode(3,'業務が全廃止の課'),dead=mkTask('全廃止の業務','abolished');abolished.children=[dead];
+  const old=mkNode(4,'廃止祖先の空の係'),closed=mkNode(3,'廃止課','abolished');closed.children=[old];
+  const newborn=mkNode(4,'新設係','new'),l1=mkNode(1,'空の現行局'),r1=mkNode(1,'空の改正後局');
+  const work=mkTask('直轄業務'),rWork=cloneTask(work,true);copy.originId=dept.id;x.originId=a.id;
+  dept.children=[a,b,leak,abolished,closed,work];copy.children=[x,y,orphan,newborn,rWork];
+  c.children=[dept];r.children=[copy];d.current=[c,l1];d.revised=[r,r1];
+  assert(addTransition(d,a.id,x.id,'organization')&&addTransition(d,a.id,y.id,'organization')&&
+    addTransition(d,b.id,y.id,'organization')&&addTransition(d,l1.id,r1.id,'organization'),
+    '#94-B 空のL1と階層をまたぐ組織対応、分割統合を作成');
+  assert(!addTransition(d,a.id,x.id,'organization')&&!addTransition(d,a.id,newborn.id,'organization')&&
+    !addTransition(d,abolished.id,orphan.id,'organization')&&!addTransition(d,old.id,y.id,'organization')&&
+    !addTransition(d,c.id,r.id,'organization'),'#94-B 重複、新設先、全業務廃止、廃止祖先、非末端を拒否');
+  const first=schema7Analyze(d),org=first.rows.filter(row=>row.unit==='organization');
+  assert(first.leaks.join()===leak.id&&first.orphans.join()===orphan.id&&
+    org.filter(row=>row.fromId===a.id&&row.toId===x.id).length===1&&
+    org.some(row=>row.fromId===a.id&&row.toId===y.id&&row.kind==='統合'&&row.note==='分割')&&
+    org.some(row=>row.fromId===old.id&&row.kind==='廃止')&&!org.some(row=>row.fromId===abolished.id),
+    '#94-B 空組織の品質、端点重複排除、分割と統合の同時成立、廃止祖先');
+  assert(org.some(row=>row.fromId===dept.id&&row.toId===copy.id&&row.kind==='組織間移管')&&
+    first.rows.some(row=>row.unit==='work'&&row.fromId===work.id&&row.toId===rWork.id&&row.kind==='継続')&&
+    schema7SummaryCounts(first,null,'organization')['統合']===2&&
+    schema7SummaryRows(d,first,dept.id).every((row,i)=>!i||row.length===14&&(row[1]==='部'||row[8]==='部')),
+    '#94-B 部自体の所属局変更と直轄業務の継続、組織集計と部別14列CSVを照合');
+  const added=mkTask('後から登録した業務'),rAdded=mkTask('後から登録した業務');a.children=[added];x.children=[rAdded];
+  const second=schema7Analyze(d),saved=schema7Parse(JSON.stringify(d));
+  assert(second.leaks.includes(added.id)&&second.orphans.includes(rAdded.id)&&saved.links.length===4&&
+    !rowLinkIndex(d,second.index).raw.length&&second.rows.some(row=>row.fromId===a.id&&row.toId===x.id&&row.unit==='organization'),
+    '#94-B 業務追加後も組織対応を維持し、業務の警告を隠さない');
+  d.links=[d.links[0]];assert(addTransition(d,a.id,x.id,'coverage'),'#94-B 同一実端点に業務包括を追加');
+  setState(d);state.meta.settings.arrowStyle='elbow';
+  const svg=buildSvg('export');
+  assert(svg.legendUsed.has('organization-inner')&&svg.legendUsed.has('team-inner')&&
+    !svg.legendUsed.has('split')&&!svg.legendUsed.has('merge'),'#94-B 組織対応と業務包括を別の矢印と凡例で表示');
+}
+const clean=()=>{const c=runChecks(),I=buildIndex();return ![...c.leaks,...c.orphans].some(id=>isRow(I.get(id)));};
 // #97 外部入力の境界。正式形式の往復と保存モデルを変更しないCSV処理。
 {
   const formal=reloadFixture(JSON.parse(city)),raw=JSON.stringify(formal);
@@ -545,7 +585,7 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
   const before=JSON.stringify(state);performLink({type:'team',id:c.id},'team',r.id);
   assert(JSON.stringify(state)===before,'#73 再移管で増殖なし');
   const svg=buildSvg('export');assert(q.details.every(v=>svg.anchors.task[v.id]),'#73 保存IDと出力端点が一致');
-  assert(transitionRows().slice(1).length===2,'#73 CSVで同一対応を重複しない');
+  assert(transitionRows().slice(1).filter(row=>row[5]).length===2,'#73 CSVで同一詳細対応を重複しない');
   undo();assert(state.links.length===1,'#73 係移管Undo');redo();assert(state.links.length===2&&clean(),'#73 係移管Redo');
 }
 {
@@ -555,7 +595,7 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
   const q=buildIndex().get(r.id).node.children[0],id=q.details[0].id;q.text='改正後の文書管理';q.details[0].text='改正後の受付';commit();
   performLink({type:'team',id:c.id},'team',r.id);
   assert(buildIndex().get(r.id).node.children.length===1&&buildIndex().get(q.id).node.details.length===2&&buildIndex().get(q.id).node.details[0].id===id&&clean(),'#73 名称変更済み個別移管の親・詳細を再利用');
-  assert(transitionRows().slice(1).length===2,'#73 名称変更済み個別・包括対応のCSV整合');
+  assert(transitionRows().slice(1).filter(row=>row[5]).length===2,'#73 名称変更済み個別・包括対応のCSV整合');
 }
 
 
