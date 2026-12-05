@@ -170,6 +170,13 @@ function schema7SummaryScenarios(){
   return report;
 }
 report.push(...schema7SummaryScenarios());
+{
+  const q=schema7Parse(quality7),before=JSON.stringify(q),analysis=schema7Analyze(q),counts=schema7SummaryCounts(analysis);
+  assert(!analysis.leaks.length&&!analysis.orphans.length,'#94-A 品質確認用JSON：業務・詳細の漏れ・出所不明なし');
+  assert(counts['継続']===4&&counts['組織間移管']===1&&counts['新設']===1&&counts['廃止']===1,'#94-A 品質確認用JSON：分類と重複なし');
+  assert(schema7SummaryRows(q,analysis).length===8&&schema7SummaryRows(q,analysis).every(row=>row.length===14),'#94-A 品質確認用JSON：14列サマリーと件数整合');
+  assert(JSON.stringify(q)===before&&schema7Parse(JSON.stringify(q)).diagramId===q.diagramId,'#94-A 品質確認用JSON：非破壊・保存往復');
+}
 const clean=()=>{const c=runChecks();return c.leaks.length===0&&c.orphans.length===0;};
 // #97 外部入力の境界。正式形式の往復と保存モデルを変更しないCSV処理。
 {
@@ -673,16 +680,16 @@ assert(actual.length===1&&actual[0][4]==='受付'&&actual[0][10]==='受付'&&act
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
 
-function execute(html,city,currentCsv,revisedCsv,fixture){
+function execute(html,city,currentCsv,revisedCsv,fixture,quality7){
   const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(t){const fs=Number(this.font.match(/[\d.]+(?=px)/)?.[0]||12.5);return {width:[...String(t)].reduce((w,c)=>w+fs*(c.charCodeAt(0)>255?1:0.6),0)};}};}};
   const doc={querySelector(){return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(){},body:stub};
   const storage={getItem(){return null;},setItem(){},removeItem(){}};
   const script=html.split('<script>')[1].split('</script>')[0];
   new Function(script); // HTML中の全JavaScriptの構文検査
   const code=script.split('/* ---------- 起動 ---------- */')[0];
-  const run=new Function('document','location','localStorage','window','confirm','city','currentCsv','revisedCsv','fixture',code+testSource);
-  return run(doc,{pathname:'/test'},storage,{addEventListener(){}},()=>true,city,currentCsv,revisedCsv,fixture);
+  const run=new Function('document','location','localStorage','window','confirm','city','currentCsv','revisedCsv','fixture','quality7',code+testSource);
+  return run(doc,{pathname:'/test'},storage,{addEventListener(){}},()=>true,city,currentCsv,revisedCsv,fixture,quality7);
 }
-const results=execute(read('org-transition-maker.html'),read('samples/sample-city-reorg.json'),read('samples/sample-city-current.csv'),read('samples/sample-city-revised.csv'),JSON.parse(read('samples/sample-task-details.json')));
+const results=execute(read('org-transition-maker.html'),read('samples/sample-city-reorg.json'),read('samples/sample-city-current.csv'),read('samples/sample-city-revised.csv'),JSON.parse(read('samples/sample-task-details.json')),read('samples/sample-schema7-quality.json'));
 for(const result of results)console.log('OK '+result);
 console.log(results.length+'項目成功');

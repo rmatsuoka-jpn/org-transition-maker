@@ -1809,7 +1809,7 @@ function schema7Continuity(a,b){
 
 function schema7Analyze(s){
   const I=schema7Validate(s),labels=schema7ScopeLabels(I),facts=new Map(),currentCovered=new Set(),revisedCovered=new Set();
-  const leaves={current:[],revised:[]},descendants=new Map(),origins=new Map(),explicit=new Map();
+  const leaves={current:[],revised:[]},descendants=new Map(),origins=new Map(),explicit=new Map(),explicitOut=new Map();
   const isLive=e=>schema7Active(e)&&(e.side==='current'||e.node.status!=='new');
   const push=(map,key,value)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(value);};
   for(const e of I.values()){
@@ -1822,7 +1822,7 @@ function schema7Analyze(s){
   for(const l of s.links){
     if(l.relation!=='individual')continue;
     const a=I.get(l.fromId),b=I.get(l.toId);
-    if(isLive(a)&&isLive(b)){push(explicit,b.node.id,a.node.id);}
+    if(isLive(a)&&isLive(b)){push(explicit,b.node.id,a.node.id);push(explicitOut,a.node.id,b.node.id);}
   }
   const moved=(a,b)=>labels[schema7LinkScope({fromId:a.node.id,toId:b.node.id},I)];
   const add=(a,b,kind,note='',priority=0)=>{
@@ -1855,7 +1855,7 @@ function schema7Analyze(s){
     const namesA=indexNames(A),namesB=indexNames(B),matchedA=new Set(),matchedB=new Set();
     const idsA=new Set(A.map(e=>e.node.id));
     const pair=(x,y,note='')=>{
-      add(x,y,kind,note,coverage?1:2);matchedA.add(x.node.id);matchedB.add(y.node.id);
+      add(x,y,moved(x,y),note,coverage?1:2);matchedA.add(x.node.id);matchedB.add(y.node.id);
     };
     // 明示された個別関係・コピー元を優先し、名前で他の対応へ上書きしない。
     for(const y of B){
@@ -1863,13 +1863,16 @@ function schema7Analyze(s){
       for(const id of known)if(idsA.has(id))pair(I.get(id),y,coverage?'包括移管':'');
       if(known.size)continue;
       const key=nameKey(y),xs=namesA.get(key)||[],ys=namesB.get(key)||[];
-      if(xs.length===1&&ys.length===1)pair(xs[0],y,coverage?'包括移管':'');
+      if(xs.length===1&&ys.length===1){
+        const x=xs[0],knownTargets=[...(explicitOut.get(x.node.id)||[]),...(origins.get(x.node.id)||[]).map(e=>e.node.id)];
+        if(!knownTargets.length||knownTargets.includes(y.node.id))pair(x,y,coverage?'包括移管':'');
+      }
     }
     // 包括指定は業務単位では有効だが、詳細の対応を根拠なく補完しない。
     // 対応先が特定できない場合は実在端点と注記を残し、架空の業務・詳細を出力しない。
-    for(const x of A)if(!matchedA.has(x.node.id)&&(x.layer===5||x===a))
+    for(const x of A)if(!matchedA.has(x.node.id)&&(x.layer===5||x===a)&&!explicitOut.has(x.node.id)&&!origins.has(x.node.id))
       add(x,b,kind,coverage?'包括移管（個別対応未指定）':'業務単位（詳細対応未指定）',1);
-    for(const y of B)if(!matchedB.has(y.node.id)&&(y.layer===5||y===b))
+    for(const y of B)if(!matchedB.has(y.node.id)&&(y.layer===5||y===b)&&!explicit.has(y.node.id)&&!y.node.originId)
       add(a,y,kind,coverage?'包括移管（個別対応未指定）':'業務単位（詳細対応未指定）',1);
   }
   const leaks=[],orphans=[];
