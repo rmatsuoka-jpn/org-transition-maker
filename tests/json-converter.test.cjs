@@ -40,3 +40,15 @@ test('旧包括の表現不能な状態・参照付きskipを拒否',()=>{
  const w=fixture();w.links=[];const q=w.current[0].children[0];q.skip=true;q.name='';w.revised[0].children[0].originId=q.id;assert.throws(()=>plan(w),/無名skip/);
  assert.throws(()=>ctx.planConversion(' '.repeat(32*1024*1024+1)),/容量/);
 });
+
+test('省略の兄弟順・空組織・名称付き参照・件数境界',()=>{
+ const s=fixture(),parent=s.current[0],skipped=org('sk',[team('skt',[task('skw')],true,'')],true,'');
+ parent.children.splice(0,0,skipped);parent.children.push(org('emptySkip',[],true,''));
+ const p=plan(s),n=JSON.parse(p.json);assert.deepEqual(n.current[0].children.map(x=>x.id),['skw','b']);assert.equal(p.removed.length,3);
+ const t=fixture();t.current[0].children[0].children[0].skip=true;
+ const v=plan(t),out=JSON.parse(v.json);assert.equal(v.named.length,1);assert.equal(out.links[0].fromId,'c');assert.equal(out.current[0].children[0].children[0].id,'c');
+ const max=fixture();max.current[0].children[0].children[0].tasks=Array.from({length:100001},(_,i)=>task('limit_'+i));
+ assert.throws(()=>plan(max),/件数/);
+ const total=fixture();total.current[0].children[0].children[0].tasks=Array.from({length:99996},(_,i)=>task('limit_'+i));
+ assert.throws(()=>plan(total),/件数/);
+});
