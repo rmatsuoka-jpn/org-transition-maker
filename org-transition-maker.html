@@ -4584,28 +4584,41 @@ function planOrganizationTransfer(data,fromId,toId,layer){
   const legacy=s.layer===3&&t.layer===2;
   const revised=[...I.values()].filter(e=>e.side==='revised'&&e.kind==='node');
   const matches=resolveOrgMatches(I,next.links).pairs,linkIndex=rowLinkIndex(next,I);
-  const evidence=new Map(),workScopes=new Map();
+  const evidence=new Map(),workScopes=new Map(),organizationTargets=new Map();
   const sameName=(a,b)=>[b.name,b.prevName].some(name=>name!==undefined&&name.trim()===a.name.trim());
   for(const l of next.links){
     if(!evidence.has(l.toId))evidence.set(l.toId,[]);
     evidence.get(l.toId).push(l);
+    if(l.relation==='organization'){
+      if(!organizationTargets.has(l.fromId))organizationTargets.set(l.fromId,[]);
+      organizationTargets.get(l.fromId).push(I.get(l.toId));
+    }
     if(l.relation==='coverage'&&I.get(l.toId).kind==='node'){
       if(!workScopes.has(l.fromId))workScopes.set(l.fromId,[]);
       workScopes.get(l.fromId).push(l);
     }
   }
+  const organizationSources=id=>(evidence.get(id)||[]).filter(l=>l.relation==='organization');
+  // 組織自体の対応は、明示された実端点が双方で一意の場合だけ再利用する。
+  const organizationMatch=id=>{
+    const targets=organizationTargets.get(id);
+    if(!targets)return undefined;
+    return targets.length===1&&organizationSources(targets[0].node.id).length===1?targets[0]:null;
+  };
+  const conflictingSource=(id,target)=>organizationSources(target.node.id).some(l=>l.fromId!==id);
   const rootOrigins=revised.filter(e=>e.node.originId===fromId);
   const rootMatches=revised.filter(e=>matches.get(e.node.id)===fromId&&
     (legacy||(e.parentId?matches.get(e.parentId)===s.parentId:s.parentId===null)));
-  const candidates=rootOrigins.length?rootOrigins:rootMatches;
-  if(candidates.length>1)return null;
-  const existing=candidates[0];
-  if(existing&&(!schema7OriginAllowed(s,existing)||t.path.includes(existing.node)))return null;
+  const rootCopy=rootOrigins.length?rootOrigins:rootMatches;
+  const rootLinked=organizationMatch(fromId);
+  if(rootLinked===null||rootCopy.length>1||rootLinked&&rootCopy.some(e=>e!==rootLinked))return null;
+  const existing=rootLinked||rootCopy[0],rootLinkOnly=!!rootLinked&&!rootCopy.length;
+  if(existing&&(!schema7OriginAllowed(s,existing)||t.path.includes(existing.node)||
+    existing.node.originId&&existing.node.originId!==fromId||conflictingSource(fromId,existing)))return null;
   const sourceChildren=new Set(s.node.children.filter(n=>n.layer<=4).map(n=>n.id));
   if(!existing&&revised.some(e=>!e.node.originId&&(((!matches.has(e.node.id)||matches.get(e.node.id)===fromId)&&sameName(s.node,e.node)&&
     (legacy||e.parentId===t.node.id||(e.parentId?matches.get(e.parentId)===s.parentId:s.parentId===null)))||
     e.node.children.some(n=>sourceChildren.has(n.originId)))))return null;
-  if(!existing&&schema7EmptyOrganization(s)&&next.links.some(l=>l.relation==='organization'&&l.fromId===fromId))return null;
   const layers=organizationLayers(t,s.node,...(existing?[existing.node]:[]));
   const preferred=existing?.layer??s.layer;
   if(layer===undefined&&!layers.includes(preferred))return layers.length?{layers,preferred}:null;
@@ -4614,7 +4627,7 @@ function planOrganizationTransfer(data,fromId,toId,layer){
   const used=schema7UsedIds(next,I);
   const makeOrg=(n,lv)=>Object.assign(schema7Node(lv,n.name,used),{originId:n.id},n.note?{note:n.note}:{});
   const dest=existing?.node||makeOrg(s.node,layer);
-  dest.originId??=fromId;
+  if(!rootLinkOnly)dest.originId??=fromId;
   dest.layer=layer;
   if(existing&&existing.parentId!==toId)existing.list.splice(existing.list.indexOf(dest),1);
   if(!existing||existing.parentId!==toId)t.node.children.push(dest);
@@ -4701,12 +4714,17 @@ function planOrganizationTransfer(data,fromId,toId,layer){
       const local=copies.filter(e=>destinationEntries.has(e.node.id));
       const linked=[...destinationEntries.values()].filter(e=>e.layer<=4&&coverageSources(e.node).includes(child.id));
       const found=[...new Map([...local,...linked].map(e=>[e.node.id,e])).values()];
-      if(found.length>1)return false;
-      const match=found[0];
+      const explicit=organizationMatch(child.id),empty=!child.children.length;
+      if(explicit===null||found.length>1||explicit&&[...copies,...found].some(e=>e.node.id!==explicit.node.id))return false;
+      if(explicit&&!destinationEntries.has(explicit.node.id)){
+        if(empty)continue; // 別の所属に残る既存の空組織対応を維持する。
+        return false;
+      }
+      const match=explicit||found[0];
       if(match&&(!schema7OriginAllowed(I.get(child.id),I.get(match.node.id))||usedOrgIds.has(match.node.id)||
-        match.node.originId&&match.node.originId!==child.id||coverageSources(match.node).some(id=>id!==child.id)))return false;
+        match.node.originId&&match.node.originId!==child.id||coverageSources(match.node).some(id=>id!==child.id)||
+        conflictingSource(child.id,match)))return false;
       const external=copies.some(e=>!destinationEntries.has(e.node.id));
-      const empty=!child.children.length;
       if(!match&&!hasOrganizationTransferContent(I.get(child.id)))continue;
       if(!match&&external){
         if(legacy&&!empty){
@@ -4715,13 +4733,17 @@ function planOrganizationTransfer(data,fromId,toId,layer){
         }
         return false;
       }
-      if(!match&&empty&&next.links.some(l=>l.relation==='organization'&&l.fromId===child.id))continue;
       if(!match&&(b.children.some(n=>n.layer===child.layer&&!n.originId&&!coverageSources(n).length&&
         !matches.has(n.id)&&sameName(child,n))||child.layer<=b.layer))return false;
       const node=match?.node||makeOrg(child,child.layer);
+      usedOrgIds.add(node.id);
+      if(explicit&&!found.length){
+        // 組織リンク単独では、配下の組織や業務を照合・補完しない。
+        items.push(child.name+' → '+node.name+'（組織対応を再利用。配下を保持）');
+        continue;
+      }
       if(!match)b.children.push(node);
       node.originId??=child.id;
-      usedOrgIds.add(node.id);
       if(!transferChildren(child,node,!match))return false;
       if(!match&&!empty&&!node.children.length)b.children.splice(b.children.indexOf(node),1);
       else items.push(child.name+' → '+node.name+'（'+(match?'再利用':'追加')+'）');
@@ -4730,7 +4752,8 @@ function planOrganizationTransfer(data,fromId,toId,layer){
     return true;
   }
 
-  if(!transferChildren(s.node,dest,!existing)||!existing&&!schema7EmptyOrganization(s)&&!dest.children.length)return null;
+  if(rootLinkOnly)items.push('既存の組織対応を再利用し、配下を保持します。');
+  else if(!transferChildren(s.node,dest,!existing)||!existing&&!schema7EmptyOrganization(s)&&!dest.children.length)return null;
   for(const e of buildIndex(next).values())if(isRow(e)&&e.path.includes(dest))keep.add(e.node.id);
   schema7Validate(next);
   const method=existing?'既存対応'+lvName(existing.layer)+'を再利用（'+pathOf(existing)+'）':lvName(layer)+'を新規作成（'+dest.name+'）';

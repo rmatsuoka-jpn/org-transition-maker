@@ -1189,6 +1189,49 @@ function scenarios(){
       '#94-B 明示選択後も改名済みの既存コピーIDを維持');
   }
 
+  // #94-B 独立レビューP1。先に空組織をつなぎ、後から両側に業務を登録する。
+  {
+    const d=defaultState(),c=mkNode(1,'現行局'),old=mkNode(1,'旧所属局'),to=mkNode(1,'受入局');
+    const dept=mkNode(2,'現行部'),copy=mkNode(2,'対応部'),a=mkNode(3,'現行課A'),b=mkNode(3,'独自名の課B','renamed');
+    copy.originId=dept.id;b.prevName='改正後の旧名称';b.note='改正後の注釈';
+    dept.children=[a];copy.children=[b];c.children=[dept];old.children=[copy];d.current=[c];d.revised=[old,to];
+    assert(addTransition(d,a.id,b.id,'organization'),'#94-B P1 空の課を明示対応');
+    const aw=mkTask('同名の業務'),bw=mkTask('同名の業務');a.children=[aw];b.children=[bw];
+    const note={id:newObjectId(d),targetId:b.id,text:'既存の付箋',color:'yellow'};d.notes=[note];
+    setState(d);
+    const initial=JSON.stringify(state),snap=()=>JSON.stringify([state,undoStack,redoStack,lastSnap,localStorage.getItem(STORE_KEY)]);
+    const before=snap(),whole=planOrganizationTransfer(state,dept.id,to.id),direct=planOrganizationTransfer(state,a.id,to.id);
+    const wholeCopy=whole?.next.revised[1].children.find(n=>n.id===copy.id),directChildren=direct?.next.revised[1].children;
+    assert(wholeCopy?.children.length===1&&same(wholeCopy.children[0],b)&&directChildren?.length===1&&same(directChildren[0],b)&&
+      !buildIndex(direct.next).get(copy.id).node.children.length,
+      '#94-B P1 部→局と課→局で課Bを再利用（部配下: '+wholeCopy?.children.map(n=>n.name).join('、')+' / 課単独: '+directChildren?.map(n=>n.name).join('、')+'）');
+    for(const {next,moved} of [whole,direct]){
+      const analysis=schema7Analyze(next),rows=schema7SummaryRows(next,analysis);
+      const organization=analysis.rows.filter(r=>r.unit==='organization'&&r.fromId===a.id&&r.toId===b.id);
+      assert(!moved.length&&same(next.links,d.links)&&same(next.notes,d.notes)&&analysis.leaks.includes(aw.id)&&analysis.orphans.includes(bw.id)&&
+        organization.length===1&&rows.every(r=>r.length===14)&&rows.filter(r=>r[2]===a.name&&r[9]===b.name&&r[13]==='組織').length===1,
+        '#94-B P1 改名・付箋・関係を保持し、同名業務の警告と組織1行を維持');
+    }
+    const oldChoice=requestChoice;
+    try{
+      requestChoice=(spec,done)=>{assert(spec.safe==='cancel'&&snap()===before,'#94-B P1 確認中は図・履歴・保存が不変');return done('cancel');};
+      performOrganizationPlacement(dept.id,to.id);
+      assert(snap()===before&&JSON.stringify(state)===initial,'#94-B P1 取消は無変更');
+    }finally{requestChoice=oldChoice;}
+    for(const conflict of ['split','merge','origin']){
+      const variant=reloadFixture(d),I=buildIndex(variant),extra=mkNode(3,'別の課');
+      if(conflict==='merge')I.get(dept.id).node.children.push(extra);
+      else I.get(copy.id).node.children.push(extra);
+      if(conflict==='origin')extra.originId=a.id;
+      else variant.links.push({id:newObjectId(variant),relation:'organization',color:'',
+        fromId:conflict==='split'?a.id:extra.id,toId:conflict==='split'?extra.id:b.id});
+      schema7Validate(variant);
+      const saved=JSON.stringify(variant);
+      assert(!planOrganizationTransfer(variant,dept.id,to.id)&&!planOrganizationTransfer(variant,a.id,to.id)&&JSON.stringify(variant)===saved,
+        '#94-B P1 複数の対応を持つ組織は複製せず中止 '+conflict);
+    }
+  }
+
   // #65 編集パネルが生成するHTML属性を確認する。実際のクリック・アクセシビリティツリーは実ブラウザで確認する。
   {
     const originalCreate=document.createElement,originalText=document.createTextNode;
