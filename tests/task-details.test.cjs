@@ -106,6 +106,37 @@ function schema7EditScenarios(){
   return report;
 }
 report.push(...schema7EditScenarios());
+function schema7ImportScenarios(){
+  const report=[],assert=(ok,msg)=>{if(!ok)throw Error(msg);report.push(msg);};
+  let counter=0;const random={getRandomValues(b){b.fill(0);b[0]=++counter;return b;}};
+  const s=schema7Blank(new Set(),random),header='L1,L2,L3,L4,L5,L6,状態';
+  const csv=[header,'局,部,課,係,業務,詳細,通常','局,部,課,,直轄,,','局,,空課,,,,','別局,,,,,,' ,'局,部,課,係,廃止業務,,廃止','局,部,課,係,業務,別詳細,新設'].join('\n');
+  const parsed=schema7ParseImport(csv),plan=schema7PlanImport(parsed,'current','replace',s,random),I=schema7Validate(plan.next);
+  assert(!parsed.error&&!parsed.warns.length&&parsed.rows.length===6&&plan.count===3,'#94-A 固定7列・4階層・直轄・空組織の取り込み');
+  assert([...I.values()].some(e=>e.node.name==='空課'&&e.parent.layer===1&&!e.node.children.length),'#94-A 空組織と中間省略を実在の親子で保持');
+  assert([...I.values()].some(e=>e.node.text==='直轄'&&e.parent.layer===3),'#94-A 直轄業務の親が課');
+  assert([...I.values()].some(e=>e.node.text==='別詳細'&&e.node.status==='new'&&e.parent.status==='normal'),'#94-A 状態は最下位要素だけに適用');
+  assert(!s.current.length&&!s.revised.length,'#94-A 取り込み計画は元の図を変更しない');
+  const tsv=schema7ParseImport('\uFEFF'+header.replace(/,/g,'\t')+'\n\t部\t\t\t"業務,名"\t\t通常');
+  assert(!tsv.error&&tsv.rows[0].fields[4]==='業務,名','#94-A TSV・BOM・引用符');
+  for(const text of ['部,課,係,業務,状態\n部,課,係,業務,','部,課,係,業務,詳細,状態','局,部,課,係,業務,詳細,通常'])assert(!!schema7ParseImport(text).error,'#94-A 旧形式・見出しなしを拒否');
+  const bad=schema7ParseImport([header,'局,部,課,係,業務,詳細,通常','局,部,課,係,業務,詳細,廃止',',,,,業務,,','局,,,,,詳細,','局,,,,,,通常,余分','局,,,,"閉じ忘れ,,','局,,,,,,不明','局,部,課,係,別業務,,'].join('\n'));
+  assert(bad.warns.length===6&&bad.rows.length===1&&bad.rows[0].fields[4]==='別業務','#94-A 状態矛盾・前行補完禁止・列数・引用符・親欠落');
+  const added=schema7PlanImport(schema7ParseImport(header+'\n局,部,課,,追加,,'),'current','append',plan.next,random);
+  assert(added.next.current[0].id===plan.next.current[0].id&&added.count===1,'#94-A 追加取り込みで既存組織ID維持');
+  const left=schema7PlanImport(schema7ParseImport([header,',A部,同名課,,同名業務,,',',B部,同名課,,同名業務,,',',B部,別課,,一意業務,,'].join('\n')),'current','replace',s,random).next;
+  const right=schema7PlanImport(schema7ParseImport([header,',B部,同名課,,同名業務,,',',A部,同名課,,同名業務,,',',A部,別課,,一意業務,,'].join('\n')),'revised','replace',left,random);
+  assert(right.cont===2&&right.moved===1,'#94-A 所属経路による同名対応と一意な移管');
+  const RI=schema7Validate(right.next);
+  for(const e of RI.values())if(e.side==='revised'&&e.node.text==='同名業務')assert(schema7Scope(RI.get(e.node.originId)).name===schema7Scope(e).name,'#94-A 同名業務の誤対応防止');
+  const ambiguous=schema7PlanImport(schema7ParseImport(header+'\n,C部,同名課,,同名業務,,'),'revised','replace',left,random);
+  assert(ambiguous.orgPending.length===1&&ambiguous.rowPending.length===1&&!ambiguous.next.links.length,'#94-A 曖昧な候補を自動確定しない');
+  assert(schema7Validate(right.next).size>0,'#94-A 取り込み後の参照検証');
+  const replacement=schema7PlanImport(schema7ParseImport(header+'\n新局,,,,新業務,,'),'current','replace',right.next,random);
+  assert(!replacement.next.links.length&&[...schema7Validate(replacement.next).values()].every(e=>e.side!=='revised'||!e.node.originId),'#94-A 現行置換時の旧参照を整理');
+  return report;
+}
+report.push(...schema7ImportScenarios());
 const clean=()=>{const c=runChecks();return c.leaks.length===0&&c.orphans.length===0;};
 // #97 外部入力の境界。正式形式の往復と保存モデルを変更しないCSV処理。
 {
