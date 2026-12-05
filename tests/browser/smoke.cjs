@@ -654,7 +654,7 @@ async function main() {
     const imported64=await snapshot();
     const check64=await page.evaluate(()=>{const c=runChecks();return {leaks:c.leaks.length,orphans:c.orphans.length};});
     report.cityImport=check64;
-    assert(check64.leaks>0&&check64.orphans>0);
+    assert.deepEqual(check64,{leaks:6,orphans:4},'都市CSVの引き継ぎ漏れ・出所不明件数');
     const importSaved64=await download('mFile','#btnSave','64-city-import.json');
     assert.deepEqual(JSON.parse(importSaved64),imported64);
     await loadJson(path.join(root,'samples/sample-city-reorg.json'));
@@ -873,6 +873,102 @@ async function main() {
     assert.deepEqual(await snapshot(),addedCsv);
     assert.deepEqual(await page.evaluate(({oldData,oldPref})=>[localStorage.getItem(oldData),localStorage.getItem(oldPref)],storage7),['old-format','0']);
     pass('#94-A 新自動保存領域の保存・復元と旧データ・旧OFFの保護');
+
+    const review106=await page.evaluate(()=>{
+      const fixture=schema7Blank(),used=new Set();
+      for(const side of ['current','revised']){
+        const prefix=side==='current'?'c_':'r_';
+        const node=(layer,key,children=[])=>{
+          const n={...schema7Node(layer,key,used),id:prefix+key};
+          if(layer<=4)n.children=children;
+          if(layer===5)n.details=children;
+          if(side==='revised'&&layer<=4)n.originId='c_'+key;
+          return n;
+        };
+        fixture[side].push(node(1,'bureau',[
+          node(2,'selected',[node(4,'team',[node(5,'task',[node(6,'detail')])])]),
+          node(2,'sibling',[node(5,'siblingWork')]),
+          node(3,'omitted',[node(5,'omittedWork')]),node(5,'direct')
+        ]));
+      }
+      const relation=(key,type)=>({id:'link_'+key,fromId:'c_'+key,toId:'r_'+key,relation:type,color:''});
+      fixture.links=[{...relation('bureau','organization'),color:'#123456'},relation('detail','individual'),relation('siblingWork','individual')];
+      fixture.notes=['detail','siblingWork','bureau'].map(key=>({id:'note_'+key,targetId:'c_'+key,text:'付箋 '+key,color:'yellow'}));
+      Object.assign(fixture.meta.settings,{includeNotes:true,alignLevel:1});
+      setState(fixture);
+      const I=schema7Validate(state),before=JSON.stringify(state);
+      const deptScope=departmentExportPlan('current','all').find(d=>d.focusId==='c_selected');
+      const output=imageLayout({deptScope},false);
+      const scene=o=>({
+        organizations:Object.keys(o.anchors.org).sort(),rows:Object.keys(o.anchors.task).sort(),notes:o.noteIds.sort()
+      });
+      const selected=scene(output);
+      const aligned=bandRows(output.bands[0]).some(r=>r.current?.n.id==='c_bureau'&&r.revised?.n.id==='r_bureau');
+      const outputLinks={individual:output.legendUsed.has('inner'),outside:output.svg.includes('#123456')};
+      const unchanged=JSON.stringify(state)===before;
+      state.meta.settings.hidden=['c_selected','r_selected','c_sibling','r_sibling'];
+      const filtered=buildSvg('edit');
+      const filteredLinks=filtered.interactionLinks.flatMap(l=>l.members);
+      fixture.meta.settings.hidden=[];
+      fixture.meta.settings.alignLevel=3;
+
+      const checks=runChecks(),row=I.get('c_direct');
+      const related=rowLinks(row,I,rowLinkIndex()).map(l=>l.relation);
+      const coverage=JSON.parse(JSON.stringify(state));
+      coverage.links[0].relation='coverage';
+      const covered=schema7Analyze(coverage);
+      const coveredRelated=rowLinks(row,I,rowLinkIndex(coverage)).map(l=>l.relation);
+      const detailRelated=rowLinks(I.get('c_detail'),I,rowLinkIndex()).map(l=>l.relation);
+      const quality={
+        organizationOnly:[checks.leaks.includes('c_direct'),checks.orphans.includes('r_direct')],
+        coverage:[covered.leaks.includes('c_direct'),covered.orphans.includes('r_direct')],
+        detail:[checks.leaks.includes('c_detail'),checks.orphans.includes('r_detail')]
+      };
+
+      const copied=schema7PlanCopy(fixture);
+      copied.meta.settings.alignLevel=1;
+      copied.meta.settings.onlyChanged=true;
+      copied.revised[0].children[1].children[0].text='変更した業務';
+      setState(copied);
+      const changed=Object.keys(buildSvg('edit').anchors.task).map(id=>buildIndex().get(id).node.text).sort();
+
+      setState(schema7Parse(JSON.stringify(fixture)));renderAll();
+      toggleDeptFold('c_selected');toggleDeptFold('c_bureau');
+      const folds=()=>[...ui.foldedDepts].sort();
+      state.meta.title='折りたたみ中の編集';commit();
+      const edited=folds(),visibleAfterEdit=!!document.querySelector('[data-kind="deptFold"][data-id="c_selected"]');
+      undo();const undone=folds();
+      redo();const redone=folds();
+      deleteNode(buildIndex().get('c_selected'),true);const deleted=folds();
+      const validated=schema7Validate(schema7Parse(JSON.stringify(state)));
+      const referencesRemoved=!validated.has('c_selected')&&!state.notes.some(n=>n.id==='note_detail')&&!state.links.some(l=>l.id==='link_detail');
+      undo();const restored=folds();
+      redo();const redeleted=folds();
+      return {selected,aligned,outputLinks,unchanged,filtered:scene(filtered),filteredLinks,
+        changed,related,coveredRelated,detailRelated,quality,edited,visibleAfterEdit,undone,redone,deleted,restored,redeleted,referencesRemoved};
+    });
+    report.review106=review106;
+    assert.deepEqual(review106.selected,{
+      organizations:['c_bureau','c_selected','c_team','r_bureau','r_selected','r_team'],
+      rows:['c_detail','c_task','r_detail','r_task'],notes:['note_detail']
+    });
+    assert(review106.aligned&&review106.unchanged);
+    assert.deepEqual(review106.outputLinks,{individual:true,outside:false});
+    assert.deepEqual(review106.filtered,{
+      organizations:['c_bureau','c_omitted','r_bureau','r_omitted'],
+      rows:['c_direct','c_omittedWork','r_direct','r_omittedWork'],notes:['note_bureau']
+    });
+    assert.deepEqual(review106.filteredLinks,['link_bureau']);
+    assert.deepEqual(review106.changed,['siblingWork','変更した業務']);
+    assert.deepEqual(review106.related,[]);
+    assert.deepEqual(review106.coveredRelated,['coverage']);
+    assert.deepEqual(review106.detailRelated,['individual']);
+    assert.deepEqual(review106.quality,{organizationOnly:[true,true],coverage:[false,false],detail:[false,false]});
+    for(const key of ['edited','undone','redone'])assert.deepEqual(review106[key],['c_bureau','c_selected']);
+    for(const key of ['deleted','restored','redeleted'])assert.deepEqual(review106[key],['c_bureau']);
+    assert(review106.visibleAfterEdit&&review106.referencesRemoved);
+    pass('#106 局行揃えと部別出力・省略経路と直轄の絞り込み・移管リンクの意味・折りたたみと履歴');
+    report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
     try{
