@@ -4,9 +4,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>組織・業務遷移図メーカー JSON変換</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#F5F6F8;color:#1B1F24;font:16px/1.6 "BIZ UDPGothic","BIZ UDPゴシック","Hiragino Sans",Meiryo,sans-serif}header{border-top:4px solid #E2701F;background:#fff;padding:18px 24px;border-bottom:1px solid #E5E7EB}h1{font-size:22px;margin:0}main{max-width:850px;margin:24px auto;padding:0 16px}section{background:#fff;border:1px solid #E5E7EB;border-radius:8px;padding:20px;margin-bottom:16px}h2{font-size:18px;margin:0 0 12px}p{margin:8px 0}button,input{font:inherit}button{padding:8px 18px;border:1px solid #9CA3AF;border-radius:8px;background:white;color:inherit;cursor:pointer}#save{background:#E2701F;color:#1B1F24;border-color:#E2701F;font-weight:bold}button:disabled{opacity:.45;cursor:default}input:focus-visible,button:focus-visible{outline:3px solid #2F6FEB;outline-offset:3px}#status{padding:12px;border-left:4px solid #6B7280;background:#F5F6F8;overflow-wrap:anywhere}#status.ok{border-color:#12B76A}#status.warn{border-color:#F79009}#status.bad{border-color:#D92D20}table{border-collapse:collapse;width:100%;margin:12px 0}th,td{padding:6px 12px;border-bottom:1px solid #E5E7EB;text-align:left}td:not(:first-child){text-align:right}#result{overflow-wrap:anywhere}label{display:block;margin-bottom:12px}footer{color:#6B7280;font-size:14px}
+*{box-sizing:border-box}body{margin:0;background:#F5F6F8;color:#1B1F24;font:16px/1.6 "BIZ UDPGothic","BIZ UDPゴシック","Hiragino Sans",Meiryo,sans-serif}header{border-top:4px solid #E2701F;background:#fff;padding:12px 24px;border-bottom:1px solid #E5E7EB}h1{font-size:22px;margin:0}main{max-width:850px;margin:16px auto;padding:0 16px}section{background:#fff;border:1px solid #E5E7EB;border-radius:8px;padding:16px;margin-bottom:12px}h2{font-size:18px;margin:0 0 12px}p{margin:8px 0}button,input{font:inherit}button{padding:8px 18px;border:1px solid #9CA3AF;border-radius:8px;background:white;color:inherit;cursor:pointer}#save{background:#E2701F;color:#1B1F24;border-color:#E2701F;font-weight:bold}button:disabled{opacity:.45;cursor:default}input:focus-visible,button:focus-visible{outline:3px solid #2F6FEB;outline-offset:3px}#status{padding:12px;border-left:4px solid #6B7280;background:#F5F6F8;overflow-wrap:anywhere}#status.ok{border-color:#12B76A}#status.warn{border-color:#F79009}#status.bad{border-color:#D92D20}table{border-collapse:collapse;width:100%;margin:12px 0}th,td{padding:4px 12px;border-bottom:1px solid #E5E7EB;text-align:left}td:not(:first-child){text-align:right}#result{overflow-wrap:anywhere}label{display:block;margin-bottom:8px}#selectedFile{overflow-wrap:anywhere;color:#6B7280;margin-left:10px}footer{color:#6B7280;font-size:14px}
 </style></head><body><header><h1>組織・業務遷移図メーカー JSON変換</h1><p>正式版 v1.0.0 / v1.0.1 → v2.0.0（スキーマ6 → 7）</p></header>
-<main><section><h2>1. 旧JSONを選択</h2><p>旧版で保存したJSONを選んでください。原本は上書きせず、通信も行いません。</p><label for="file">旧版のJSONファイル</label><input type="file" id="file" accept=".json,application/json"></section>
+<main><section><h2>1. 旧JSONを選択</h2><p>旧版で保存したJSONを選んでください。原本は上書きせず、通信も行いません。</p><button id="choose" type="button">JSONファイルを選択</button><input type="file" id="file" accept=".json,application/json" hidden><span id="selectedFile" aria-live="polite">未選択</span></section>
 <section><h2>2. 入力内容の検証</h2><p id="status" role="status" aria-live="polite">旧版のJSONを選択してください。</p><h2>3. 変換結果を確認</h2><div id="result"></div></section>
 <section><h2>4. 新しいJSONを保存</h2><label><input type="checkbox" id="confirm" disabled> 変換内容を確認しました。通常組織の候補がある場合は実在組織であることを確認しました。</label><button id="save" disabled>新しいJSONを保存</button> <button id="cancel">取消</button></section><footer>変換後のJSONを新版の本体で開いて確認してください。旧版のJSONも保管してください。</footer></main>
 <script>
@@ -245,19 +245,22 @@ function planConversion(raw,random=globalThis.crypto){
   });
   counts.before.リンク=links.length;counts.before.付箋=notes.length;
   const dropping=new Set();
+  const sideLabel=side=>side==='current'?'現行':'改正後';
+  const pathLabel=path=>path.map(k=>{const e=index.get(k);return e.n.name||'（名称なし・L'+e.layer+'）';}).join(' / ');
   for(const {n,layer,side} of index.values()){
     if(layer>4||!n.skip)continue;
     if(n.name===''){
-      if(n.prevName!==''||n.note!==''||n.status!=='normal'||refs.has(n.id))fail('情報または参照のある無名skipは変換できません：'+n.id);
+      if(n.prevName!==''||n.note!==''||n.status!=='normal'||refs.has(n.id))fail('情報または参照のある無名skip（省略組織）は変換できません：'+sideLabel(side)+' / '+pathLabel(index.get(n.id).path)+'（'+n.id+'）');
       dropping.add(n.id);
     }else{
       if(!n.name.trim())fail('名称の意味が確定できないskip：'+n.id);
-      named.push({id:n.id,name:n.name,side});
+      named.push({id:n.id,name:n.name,side,pathLabel:pathLabel(index.get(n.id).path)});
     }
   }
   for(const v of dropping){
     const e=index.get(v);
-    removed.push({id:v,side:e.side,oldParent:e.path.at(-2),newParent:e.path.slice(0,-1).filter(k=>!dropping.has(k)).at(-1)});
+    const remaining=e.path.slice(0,-1).filter(k=>!dropping.has(k));
+    removed.push({id:v,side:e.side,oldParent:e.path.at(-2),newParent:remaining.at(-1),oldPathLabel:pathLabel(e.path),newPathLabel:pathLabel(remaining)});
   }
   function convert(nodes,layer){
     const out=[];
@@ -293,21 +296,23 @@ const $=id=>document.getElementById(id);
 let plan=null,sequence=0,filename='';
 function reset(message='旧版のJSONを選択してください。'){
   ++sequence;plan=null;filename='';$('confirm').checked=false;$('confirm').disabled=true;$('save').disabled=true;
-  $('result').replaceChildren();$('status').textContent=message;$('status').className='neutral';
+  $('selectedFile').textContent='未選択';$('result').replaceChildren();$('status').textContent=message;$('status').className='neutral';
 }
 function error(message){reset();$('status').className='bad';$('status').textContent='変換不能：'+message+'。旧版で対象の組織・参照・設定を整理して、JSONを再保存してください。原本は変更されません。';}
 function line(parent,tag,content){const e=document.createElement(tag);e.textContent=content;parent.append(e);return e;}
+$('choose').addEventListener('click',()=>$('file').click());
 $('file').addEventListener('click',()=>reset('ファイルを選択してください。'));
 $('file').addEventListener('cancel',()=>reset('ファイル選択を取り消しました。'));
 $('cancel').addEventListener('click',()=>{$('file').value='';reset('変換を取り消しました。');});
 $('file').addEventListener('change',async()=>{
   reset('検証中…');const f=$('file').files[0],token=sequence;$('file').value='';
   if(!f){reset();return;}
+  $('selectedFile').textContent=f.name;
   try{
     if(f.size>INPUT_LIMITS.jsonBytes)throw Error('JSONの容量が上限（32 MiB）を超えています');
     const raw=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());if(token!==sequence)return;
     plan=planConversion(raw);filename=f.name.replace(/\.json$/i,'')+'-schema7.json';
-    const result=$('result');line(result,'p','選択ファイル：'+f.name);
+    const result=$('result');
     const table=document.createElement('table'),header=document.createElement('tr');table.append(header);
     for(const k of ['項目','変換前','変換後'])line(header,'th',k);
     for(const k of Object.keys(plan.counts.before)){const tr=document.createElement('tr');table.append(tr);for(const v of [k,plan.counts.before[k],plan.counts.after[k]])line(tr,'td',String(v));}
@@ -315,8 +320,8 @@ $('file').addEventListener('change',async()=>{
     if(plan.removed.length||plan.named.length||plan.warnings.length){
       $('status').className='warn';$('status').textContent='要確認：変更内容を確認してください。';
       const ul=document.createElement('ul');result.append(ul);
-      for(const x of plan.removed)line(ul,'li','情報・参照のない省略用組織を解消：'+x.side+' / '+x.id+'（親 '+x.oldParent+' → '+x.newParent+'）');
-      for(const x of plan.named)line(ul,'li','通常組織の候補：'+x.side+' / '+x.name+'（'+x.id+'）。旧版で省略表示されていた組織が表示されます。実在する組織であることを確認してください。');
+      for(const x of plan.removed)line(ul,'li','情報・参照のない省略用組織を解消：'+(x.side==='current'?'現行':'改正後')+' / '+x.oldPathLabel+'（新しい親：'+x.newPathLabel+'、ID：'+x.id+'）');
+      for(const x of plan.named)line(ul,'li','通常組織の候補：'+(x.side==='current'?'現行':'改正後')+' / '+x.pathLabel+'（'+x.id+'）。旧版で省略表示されていた組織が表示されます。実在する組織であることを確認してください。');
       for(const x of plan.warnings)line(ul,'li',x);
     }else{$('status').className='ok';$('status').textContent='正常：変換できます。';}
     $('confirm').disabled=false;
