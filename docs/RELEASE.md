@@ -35,6 +35,36 @@
 - GitHub接続で可能な処理はChatGPTと既存CIで行います。実機Office、バイナリ生成・Release登録等の接続でできない処理は、短い人の確認や決まったローカルコマンドに切り分けます。実施不能な確認は未確認と記録し、公開可否は管理者が判断します。
 - 配布ファイルの照合、承認、公開後の再取得確認は省略しません。
 
+## 共通リリーススクリプト（#103）
+
+PowerShell 7、git、認証済みGitHub CLI（gh api --slurp対応）を使います。マニュアル作成のみWindowsとMicrosoft Wordが必要です。入口を `scripts/release.ps1` に統一し、承認を挟む段階ごとに実行します。
+
+### 1. マニュアル準備（PRマージ前）
+
+小規模な変更は承認済み前版Word原本と変更点のMarkdownを再利用し、Word COMを非表示で実行します。例（版番号は次回に読み替え、変更点原稿を先に用意）：
+
+```powershell
+pwsh -NoProfile -File scripts/release.ps1 -Mode PrepareManual -FromVersion 1.0.1 -Version 1.0.2 -ChangeNotes docs/manual/v102-changes.md
+```
+
+既存原本を保持して新しいDOCX・PDFを生成します。版表記は表紙・ヘッダー・フッターのみ更新し、過去の変更記録を一律置換しません。変更点を追記し、保存済みDOCXを別のWordセッションでPDF変換します。確認済み原稿の変更とPDF生成の自動化であり、スクリーンショットやマニュアル本文の正しさを自動判断するものではありません。表紙・変更頁・歴史的な版表記・原本・PDFを確認し、READMEリンク・CHANGELOG・HTML版を整合させ、PRで承認してからマージします。4階層対応等の大きな変更は必要な本文・画像を修正し、手動で同版PDFを準備しても構いません。既存候補は上書きしません。旧版専用スクリプトは記録として維持します。
+
+### 2. 配布準備・照合（PRマージ・CI成功後）
+
+検証済みmainの完全SHA・保存スキーマ・成功したmainの検証CI/Pages run ID・承認済み同版PDFのSHA-256を指定します。PDF標準パスは `docs/manual/manual-v101.pdf` のように版番号のドットを除いたものです。必要に応じて `-ManualPath` で指定します。
+
+例（v1.0.1の既存ドラフトを読み取り専用で確認）：
+
+```powershell
+pwsh -NoProfile -File scripts/release.ps1 -Mode VerifyDraft -Version 1.0.1 -Commit e76b458b7f0dfb85d29935c0b6d38ccb85e707ee -SchemaVersion 6 -VerifyRunId 47458641715 -PagesRunId 47458641710 -ExpectedPdfSha256 d336f9378c136ada0b2d1ae1b9b0cf4efd4e7f4ff0e607918ef80bc47ac7dd65 -ExpectedZipSha256 c686e9b27f3c4b5dc0f81495b04d84b1ceb22899f8fe448797ee59673dc25a2f
+```
+
+- `Prepare`：コミット・CI・版・PDF・Git blobを確認し、ZIPとハッシュ付き本文を生成、新規ドラフトだけを作成して再取得照合します。既存Release・タグがあれば中止。新規作成時のZIP期待ハッシュは通常不要です。
+- `VerifyDraft`：既存ドラフトを再取得して照合するだけ。Release変更不可設定を確認し、管理者の正式公開承認後に `gh release edit v1.0.1 --repo rmatsuoka-jpn/org-transition-maker --draft=false`（対象版に読み替え）を別途実行します。
+- `VerifyPublished`：公開済みReleaseの実タグ・変更不可状態・承認済みドラフトZIPハッシュ（必須）・添付・再取得内容を照合します。変更不可が利用できない場合の例外は管理者承認を得てから `-AllowMutablePublishedRelease` を指定します。
+- 作業ツリーを変更せず、一時ディレクトリに候補・照合用ファイルを残します。失敗時は記録を確認し、既存ドラフトがある場合はVerifyDraftで確認します。自動公開・上書き・削除はしません。GitHub認証情報はghで管理します。
+- 初回の共通化はWindowsでの代表確認まで未検証として扱います。旧版の正式配布物は変更せず、次回の実配布で作成モードを確認します。新規CIや全機能の再検証は不要です。
+
 ## 配布物の整合性確認（#96）
 
 正式公開の前に、検証済みのmainコミットとタグの対象が一致すること、添付するHTML・PDF（ZIPがある場合はその内容）が検証済みファイルと一致することを確認します。
