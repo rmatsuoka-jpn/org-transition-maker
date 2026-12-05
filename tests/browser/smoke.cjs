@@ -1050,6 +1050,45 @@ async function main() {
     report.organization94B=output94;
     pass('#94-B 部→局の実ドラッグ・二段目Esc・組織リンクの右クリック・レイヤー変更・履歴・保存再開・CSV/SVG');
 
+    // #94-B 独立レビューP1。以前に作成した組織対応と、後から追加した同名業務を保持する。
+    const p1=await page.evaluate(()=>{
+      const d=defaultState(),c=mkNode(1,'現行局'),old=mkNode(1,'改正後の旧所属局'),to=mkNode(1,'改正後の受入局');
+      const dept=mkNode(2,'現行部'),copy=mkNode(2,'対応部'),a=mkNode(3,'現行課A'),b=mkNode(3,'独自名の課B','renamed');
+      b.prevName='改正後の旧名称';copy.originId=dept.id;
+      dept.children=[a];copy.children=[b];c.children=[dept];old.children=[copy];d.current=[c];d.revised=[old,to];
+      addTransition(d,a.id,b.id,'organization');
+      const aw=mkTask('後から登録した同名業務'),bw=mkTask(aw.text);a.children=[aw];b.children=[bw];
+      const note={id:newObjectId(d),targetId:b.id,text:'課Bの既存付箋',color:'yellow'};d.notes=[note];
+      setState(d);setPanelOpen(false);renderAll();setZoom(.55);
+      return {dept:dept.id,copy:copy.id,to:to.id,a:a.id,b:b.id,aw:aw.id,bw:bw.id,note:note.id};
+    });
+    const originalP1=await snapshot(),historyP1=await stable80();
+    const dragP1=()=>drag(rect('node',p1.dept),rect('node',p1.to),()=>assertDropToast('team','所属変更'));
+    await dragP1();await page.locator('#actionDlg[open]').waitFor();
+    assert((await page.locator('#actionItems').innerText()).includes('組織対応を再利用'));
+    await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),originalP1);assert.equal(await stable80(),historyP1);
+    await dragP1();await apply();
+    const movedP1=await snapshot();
+    assert.deepEqual(movedP1.revised[0].children,[]);
+    assert.deepEqual(movedP1.revised[1].children,originalP1.revised[0].children);
+    assert.deepEqual(movedP1.links,originalP1.links);assert.deepEqual(movedP1.notes,originalP1.notes);
+    const outputP1=await page.evaluate(ids=>{
+      const analysis=schema7Analyze(state);
+      const work=id=>isRow(analysis.index.get(id));
+      return {ids,leaks:analysis.leaks.filter(work),orphans:analysis.orphans.filter(work),
+        links:analysis.rows.filter(r=>r.unit==='organization'&&r.fromId===ids.a&&r.toId===ids.b).length,
+        rows:schema7SummaryRows(state,analysis).length,history:undoStack.length};
+    },p1);
+    assert.deepEqual(outputP1.leaks,[p1.aw]);assert.deepEqual(outputP1.orphans,[p1.bw]);
+    assert.equal(outputP1.links,1);assert.equal(outputP1.history,1);
+    assert.deepEqual(JSON.parse(await download('mFile','#btnSave','94-b-p1-transfer.json')),movedP1);
+    const csvP1=(await download('mExport','#btnCsv','94-b-p1-summary.csv')).toString('utf8').trimEnd().split(/\r?\n/);
+    assert.equal(csvP1.length,outputP1.rows);
+    assert(csvP1.every(row=>row.split(',').length===14));
+    assert.equal(csvP1.filter(row=>row.includes('現行課A')&&row.includes('独自名の課B')&&row.endsWith(',組織')).length,1);
+    report.organization94BReviewP1=outputP1;
+    pass('#94-B P1 既存組織対応つきの部→局・取消・課B再利用・業務警告・14列CSV');
+
     report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
