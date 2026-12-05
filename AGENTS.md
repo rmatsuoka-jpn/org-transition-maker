@@ -42,12 +42,12 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 |---|---|---|
 | 図の寸法 | `DIAGRAM_SIZES`、`diagramWidths()`、`diagramMetrics()`、`applyDiagramDimensions()` | 保存設定から描画ごとに寸法を計算し、LYの標準値を変更しない。自動幅は全業務・詳細を対象とする。操作画面の文字サイズとは分離し、印刷用列幅に変更比率を反映する（#15） |
 | 定数 | `APP_VERSION`、`SCHEMA_VERSION`、`COL`（色）、`LY`（寸法）、`ADD_H`、`FONT` | 版番号、データ形式の版、デザインの値（ADD_Hは追加ボタンの重ね表示用で計測に含めない） |
-| データモデル | `mkNode()`、`mkTask()`、`mkDetail()`、`defaultState()`、`sampleState()`、`buildIndex()`、`walkTasks()`、`walkRows()`、`pathOf()` | 部・課・係（`children`）、業務（`tasks`）、詳細（`details`）。詳細は独立したIDと `kind: 'detail'` を持つ。`walkRows()` は詳細があれば詳細、なければ業務を走査する。`originId` は「現行のどれをコピーしたか」 |
+| データモデル | `schema7Blank()`、`schema7Node()`、`sampleState()`、`buildIndex()`、`schema7Scope()` | L1〜L4の組織は同じ `children` に下位組織とL5業務を持つ。L6詳細は業務の `details`。索引はID・側・レイヤー・実在親・経路を導出する。 |
 | リンクの判定 | `linkScope()`（部内／他部）、`linkColor()`、`displayLinks()`、`deriveDecor()` | ハイライトは保存せず、リンクから毎回計算する。詳細非表示時は `displayLinks()` が描画用に親へ集約する（保存リンクは変更しない） |
-| チェック | `runChecks()`（引き継ぎ漏れ／出所不明）、`changedDepts()`、`visibleDepts()` | |
+| チェック | `schema7Analyze()`、`runChecks()`、`schema7SummaryRows()`、`schema7SummaryCounts()` | 品質チェック・遷移区分・サマリー・変更件数に共通の端点対応を使う。 |
 | 部の背景 | `deptBackgroundRuns()`、`drawDeptBackgrounds()` | 実際の対応行から左右独立の連続区間を描画。空欄を塗らず、中央の矢印領域に延ばさない。行揃え・高さは変更しない（#42） |
 | 付箋 | `addNote()`、`updateNote()`、`deleteNote()`、`pruneNotes()`、`layoutNotes()`、`panelNotes()`、`revealNote()` | 対象IDに紐付くメモ、履歴確定前の孤立除去、SVGの外周配置、一覧・出力設定、`noteLeaderAttrs()` による専用色の丸点（#39） |
-| 状態・履歴 | `ui`、`setState()`、`commit()`、`undo()`、`redo()`、`persist()`、`normalize()` | `commit()` が履歴・自動保存・再描画をまとめて行う |
+| 状態・履歴 | `ui`、`setState()`、`commit()`、`undo()`、`redo()`、`persist()`、`schema7Validate()`、`parseSavedJson()` | 確定前に保存形式を検証し、履歴・自動保存・再描画をまとめて行う。自動保存キーは旧版と分離する。 |
 | 組織対応・行揃え | `makeBands()`、`bandRows()`、`nearbyOrgUnit()` | 直接の組織対応を優先。対応のない改正後の下位組織に既存親の対応がある場合は、別親からの移管リンクだけで行を移さず、所属内挿入を使う（#41・#48）。部自体の対応がない部では移管による帯対応を部単位で評価し、直接対応・部の連続性を優先する。直接対応のない組織の全業務移管による分割・統合は維持する（#55）。移管リンクの保存・描画は変えない |
 | 描画 | `buildSvg()`、`layoutSide()`（内部に `place()`、`drawOrgBox()`、`drawTaskBox()`）、`renderDiagram()` | 矢印の合流・分岐は `buildSvgLayout()` の「遷移矢印」のブロック。折れ線は `allocateElbowLanes()`、`elbowRoutes()`、`elbowVisiblePaths()` で縦・横経路と非接続交点の切れ目を計算。描画と連続した当たり判定経路を区別する。跨ページ参照は `printReferences()` と `makePrintPagesAtGap()` で業務／係箱内の専用行を予約する（#47・#35）。edit／preview／exportを区別 | 
 | 図の一時操作 | `buildConnectionIndex()`、`connectionFocus()`、`bindDiagramInteraction()`、`updateDiagramInteraction()`、`nearestArrowLinks()`、`addButtonVisible()` | 表示リンクの索引とイベント委譲による強調・追加ボタン。最近接の表示線で強調しクリックの当たり判定と分離。再描画時に初期化し保存や出力に含めない |
@@ -59,7 +59,7 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 | ドラッグ・画面移動 | `dragSource()`、`dropPlan()`、`applyDrop()`、`objectDropAt()`、`panDrag`、`objectDrag`、`resetPan()` | 同じ親の並べ替え、既存移管への委譲、画面座標のヒット判定。ドラッグ・パンは一時状態 |
 | 移す・つなぐ | `startLink()`、`startAddFrom()`、`performLink()`、`performMulti()`、`cleanupLeftovers()`、`selectTask()` | 複数選択（Ctrl／Shift）と統合を含む |
 | 右クリック | `openCtx()`、`ctxForTask()`、`ctxForNode()`、`ctxForLink()`、`ctxForMulti()` | |
-| 取り込み | `parseImport()`、`buildFromRows()`、`autoMatchRevised()`、`importPlan()`、`importTree()`、`normText()`、`AI_PROMPT` | 予測と確定は同じ計画処理。複製データを明示的に渡し、確定前に保存状態・履歴を変更しない。ツリーには入力対象と影響する詳細を表示 |
+| 取り込み | `schema7ParseImport()`、`schema7PlanImport()`、`schema7PlanAutoMatch()`、`importTree()`、`AI_PROMPT` | 見出し必須の7列CSV/TSV。状態矛盾で全体を中止。予測と確定で同じ計画を使い、追加時の自動対応は今回作った要素が対象。 |
 | 出力 | `toPngBlob()`、`exportPng()`、`copyPng()`、`exportSvg()`、`exportCsv()`、`doPrint()`、`saveJson()` | |
 
 初回案内・新規作成・チュートリアル（#56）は `openProjectDialog()`、`createNewProject()`、`startTutorial()`、`refreshTutorialHighlights()` を参照する。既読はブラウザ設定、進行・強調は画面の一時状態。#62の再実行は `restartTutorial()`、目印・スクロールは `drawTutorialMarkers()`・`revealTutorialTarget()` を参照する。保存データ・履歴・SVG生成に混入させない。ツールバー（#57）の表示設定と編集パネル・付箋一覧の役割は区別する。
