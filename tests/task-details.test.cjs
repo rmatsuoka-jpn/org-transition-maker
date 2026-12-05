@@ -137,6 +137,39 @@ function schema7ImportScenarios(){
   return report;
 }
 report.push(...schema7ImportScenarios());
+function schema7SummaryScenarios(){
+  const report=[],assert=(ok,msg)=>{if(!ok)throw Error(msg);report.push(msg);};
+  let counter=0;const random={getRandomValues(b){b.fill(0);b[0]=++counter;return b;}};
+  const used=new Set(),s=schema7Blank(used,random),node=(layer,name,status)=>schema7Node(layer,name,used,status,random);
+  const a=node(2,'A部'),b=node(2,'B部'),c=node(2,'A部'),d=node(2,'B部');c.originId=a.id;d.originId=b.id;
+  const x=node(3,'課'),y=node(3,'課'),z=node(3,'別課');y.originId=x.id;
+  a.children=[x];c.children=[y];d.children=[z];s.current=[a,b];s.revised=[c,d];
+  const stay=node(5,'継続'),move=node(5,'移管'),old=node(5,'廃止','abolished'),unmoved=node(5,'未配置'),orgOnly=node(5,'組織リンクでは未配置');
+  const rStay=node(5,'継続'),rMove=node(5,'移管'),rNew=node(5,'新設','new'),unknown=node(5,'出所不明');
+  rStay.originId=stay.id;rMove.originId=move.id;
+  x.children=[stay,move,old,unmoved];y.children=[rStay,rNew];z.children=[rMove,unknown];
+  const empty=node(4,'係'),rEmpty=node(4,'係');b.children=[empty];empty.children=[orgOnly];y.children.push(rEmpty);
+  const link=(relation,from,to)=>({id:schema7NewId(used,random),relation,fromId:from.id,toId:to.id,color:''});
+  s.links=[link('individual',move,rMove),link('organization',empty,rEmpty)];
+  const snap=JSON.stringify(s),analysis=schema7Analyze(s),rows=schema7SummaryRows(s,analysis),counts=schema7SummaryCounts(analysis);
+  assert(JSON.stringify(s)===snap,'#94-A 集計・チェック・CSVは正本を変更しない');
+  assert(analysis.leaks.includes(unmoved.id)&&analysis.leaks.includes(orgOnly.id)&&analysis.orphans.includes(unknown.id),'#94-A 組織リンクのみでは業務の移管済みとしない');
+  assert(counts['継続']===1&&counts['他部移管']===1&&counts['廃止']===1&&counts['新設']===1,'#94-A コピー元があっても所属変更を移管として判定・端点組重複なし');
+  assert(rows.every(row=>row.length===14)&&rows[0][6]==='区分'&&rows[0][13]==='備考','#94-A 遷移サマリー14列');
+  assert(rows.some(row=>row[4]==='移管'&&row[11]==='移管'&&row[6]==='他部移管'),'#94-A サマリーに実際の移管元・移管先');
+  assert(schema7SummaryRows(s,analysis,b.id).every((row,i)=>i===0||row[1]==='B部'||row[8]==='B部'),'#94-A 部別サマリーはL2を基準');
+  const oldParent=node(5,'文書'),newParent=node(5,'文書'),detail=node(6,'受付'),rDetail=node(6,'受付'),unrelated=node(6,'別詳細'),rUnrelated=node(6,'不明詳細');
+  oldParent.details=[detail,unrelated];newParent.details=[rDetail,rUnrelated];x.children.push(oldParent);y.children.push(newParent);
+  s.links.push(link('coverage',x,y));const coverage=schema7Analyze(s);
+  assert(!coverage.leaks.includes(detail.id)&&!coverage.orphans.includes(rDetail.id),'#94-A 包括リンクで一意な詳細の対応を確認');
+  assert(coverage.leaks.includes(unrelated.id)&&coverage.orphans.includes(rUnrelated.id),'#94-A 包括リンクだけで曖昧な詳細を対応済みにしない');
+  const root=node(1,'局');s.current.push(root);
+  assert(schema7Analyze(s).labels.outer==='組織間移管','#94-A L2省略経路のある図で区分名を切替');
+  s.meta.headers=['','部','部','係','業務','詳細'];
+  assert(new Set(schema7SummaryRows(s)[0]).size===14,'#94-A 見出しの空名・重複を出力上だけ区別');
+  return report;
+}
+report.push(...schema7SummaryScenarios());
 const clean=()=>{const c=runChecks();return c.leaks.length===0&&c.orphans.length===0;};
 // #97 外部入力の境界。正式形式の往復と保存モデルを変更しないCSV処理。
 {
