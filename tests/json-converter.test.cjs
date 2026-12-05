@@ -33,3 +33,10 @@ test('不正入力を拒否',()=>{
  const changes=[s=>s.schemaVersion=7,s=>s.current[0].unknown=true,s=>s.current[0].id='e',s=>s.links[0].toId='missing',s=>s.current[0].status='abolished',s=>s.revised[0].originId='missing',s=>s.meta.settings.hidden=['c'],s=>s.notes[0].text='x'.repeat(16385)];
  for(const change of changes){const s=fixture();change(s);assert.throws(()=>plan(s));}assert.throws(()=>ctx.planConversion('{'));
 });
+
+test('旧包括の表現不能な状態・参照付きskipを拒否',()=>{
+ const s=fixture();s.links[0].toId='h';s.links[0].toType='task';s.revised[0].children[0].children[0].tasks[0].status='new';assert.throws(()=>plan(s));
+ const v=fixture();const t=v.current[0].children[0].children[0];t.skip=true;t.name='';assert.throws(()=>plan(v),/無名skip/);
+ const w=fixture();w.links=[];const q=w.current[0].children[0];q.skip=true;q.name='';w.revised[0].children[0].originId=q.id;assert.throws(()=>plan(w),/無名skip/);
+ assert.throws(()=>ctx.planConversion(' '.repeat(32*1024*1024+1)),/容量/);
+});

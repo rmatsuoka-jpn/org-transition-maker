@@ -24,6 +24,10 @@ async function main() {
     const context = await browser.newContext({ offline: true, viewport: { width: 1440, height: 900 }, acceptDownloads: true });
     await context.addInitScript(() => {
       window.__ciCsp = [];
+      if(location.pathname.endsWith('/org-transition-json-converter.html')){
+        window.__converterStorageReads=0;
+        for(const key of ['localStorage','sessionStorage'])Object.defineProperty(window,key,{get(){window.__converterStorageReads++;throw Error('変換HTMLの保存領域アクセス');}});
+      }
       addEventListener('securitypolicyviolation', e => window.__ciCsp.push(e.violatedDirective + ': ' + e.blockedURI));
     });
     await context.route(/^https?:/i, route => route.abort());
@@ -1121,11 +1125,11 @@ async function main() {
           const link=(fromType,fromId,toType,toId,color='')=>({id:uid('link'),fromType,fromId,toType,toId,color});
           s.links=[link('team',a.team.id,'team',b.team.id,'#123456'),link('task',w.id,'task',x.id),link('task',w.id,'task',split.id),link('task',merge.id,'task',x.id)];
           const a2=mkNode(2,'空組織'),b2=mkNode(2,'空組織');b2.originId=a2.id;a.sec.children.push(a2);b.sec.children.push(b2);
-          const c=mkNode(2,'包括元'),z=mkTask('包括業務'),t=mkTask('包括先','new');c.tasks=[z];a.sec.children.push(c);b.team.tasks.push(t);
-          s.links.push(link('team',c.id,'task',t.id));
+          const c=mkNode(2,'包括元'),z=mkTask('包括業務'),t=mkTask('包括先');c.tasks=[z];a.sec.children.push(c);b.team.tasks.push(t);
+          s.links.push(link('team',c.id,'task',t.id),link('detail',p.details[0].id,'detail',q.details[0].id));
           s.notes=[{id:uid('note'),targetId:w.id,text:'付箋 <img src=x>',color:'pink'}];
           s.meta.title='架空の旧版変換試験';s.meta.settings.showDetails=false;s.meta.settings.includeNotes=true;s.meta.settings.hidden=[a.d.id];s.meta.settings.alignLevel=2;
-          setState(s);renderAll();return {w:w.id,x:x.id,split:split.id,merge:merge.id,abolished:abolished.id,fresh:fresh.id,empty:a2.id,emptyTo:b2.id,coverage:c.id,coverageTo:t.id};
+          setState(s);renderAll();return {w:w.id,x:x.id,split:split.id,merge:merge.id,abolished:abolished.id,fresh:fresh.id,empty:a2.id,emptyTo:b2.id,coverage:c.id,coverageWork:z.id,coverageTo:t.id,detailFrom:p.details[0].id,detailTo:q.details[0].id};
         });
         const oldName='94-c-'+tag+'-old.json',oldFile=path.join(out,oldName);
         const raw=await download('mFile','#btnSave',oldName);assert.equal(JSON.parse(raw).schemaVersion,6);
@@ -1163,11 +1167,14 @@ async function main() {
         await choose(rejectName);assert.equal(await page.locator('#status').getAttribute('class'),'bad');
         assert(await page.locator('#save').isDisabled());assert(await page.locator('#confirm').isDisabled());await snap('94-c-'+tag+'-reject');
         const rejection=await page.locator('#status').innerText();
+        await page.locator('#file').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{')});
+        await page.waitForFunction(()=>document.querySelector('#status').className==='bad');assert(await page.locator('#save').isDisabled());
         await choose(oldName);await page.locator('#confirm').check();
         const [converted]=await Promise.all([page.waitForEvent('download'),click('#save')]);
         assert(converted.suggestedFilename().endsWith('-schema7.json'));
         const newName='94-c-'+tag+'-new.json';await converted.saveAs(path.join(out,newName));assert.equal(await converted.failure(),null);
         const n=JSON.parse(await fs.readFile(path.join(out,newName)));
+        assert.equal(await page.evaluate(()=>window.__converterStorageReads),0);
         assert.equal(sha256(await fs.readFile(oldFile)),oldHash);
         const flatten=(s,legacy)=>{
           const out=[];const walk=(nodes,layer,side,parents)=>{for(const node of nodes){
@@ -1190,7 +1197,7 @@ async function main() {
         await loadJson(path.join(out,newName));await page.waitForFunction(id=>state.diagramId===id,n.diagramId);
         assert.deepEqual(await snapshot(),n);
         const analysis=await page.evaluate(()=>{const a=schema7Analyze(state);return {leaks:a.leaks,orphans:a.orphans,rows:a.rows.map(r=>({fromId:r.fromId,toId:r.toId,kind:r.kind,unit:r.unit}))};});
-        for(const [fromId,toId] of [[ids.w,ids.x],[ids.w,ids.split],[ids.merge,ids.x],[ids.empty,ids.emptyTo]])assert(analysis.rows.some(r=>r.fromId===fromId&&r.toId===toId));
+        for(const [fromId,toId] of [[ids.w,ids.x],[ids.w,ids.split],[ids.merge,ids.x],[ids.empty,ids.emptyTo],[ids.coverageWork,ids.coverageTo],[ids.detailFrom,ids.detailTo]])assert(analysis.rows.some(r=>r.fromId===fromId&&r.toId===toId));
         const csv=(await download('mExport','#btnCsv','94-c-'+tag+'-new.csv')).toString('utf8').trimEnd();
         assert(csv.split(/\r?\n/).every(row=>row.split(',').length===14));
         const saved=await download('mFile','#btnSave','94-c-'+tag+'-resaved.json');assert.deepEqual(JSON.parse(saved),n);
