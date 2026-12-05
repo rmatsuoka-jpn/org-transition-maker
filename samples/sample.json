@@ -1,72 +1,96 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 7,
+  "diagramId": "sample",
   "meta": {
     "title": "令和○年度 組織改正に伴う業務遷移図（サンプル）",
     "headers": [
+      "局",
       "部名",
       "課名",
       "係名",
-      "業務内容"
+      "業務内容",
+      "詳細"
     ],
     "settings": {
-      "centerGap": 170,
-      "arrowStyle": "curve",
+      "diagramSize": "medium",
+      "autoTaskWidth": false,
+      "showCounts": true,
       "showLegend": true,
       "onlyChanged": false,
       "hidden": [],
-      "alignLevel": 1,
+      "includeNotes": false,
+      "printPaper": "A4",
+      "centerGap": 170,
+      "arrowStyle": "curve",
       "collapseUnchanged": false,
       "omitUnchangedTasks": false,
-      "showDetails": true,
-      "printPaper": "A4",
-      "includeNotes": false
+      "alignLevel": 3,
+      "diagramWidths": [
+        112,
+        112,
+        130,
+        130,
+        236
+      ],
+      "visibleLayers": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
     }
   },
   "current": [
     {
       "id": "dept_fhxchy0vli",
+      "layer": 2,
       "name": "総務部",
       "status": "normal",
       "prevName": "",
       "note": "",
-      "skip": false,
       "children": [
         {
           "id": "sec_df02sj0vli",
+          "layer": 3,
           "name": "総務課",
           "status": "normal",
           "prevName": "",
           "note": "",
-          "skip": false,
           "children": [
             {
               "id": "team_gcjewq0vli",
+              "layer": 4,
               "name": "総務係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "task_51gi8x0vli",
+                  "layer": 5,
                   "text": "文書の収受・発送",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "task_x056970vli",
+                  "layer": 5,
                   "text": "庁議の運営",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "task_jtgtz30vli",
+                  "layer": 5,
                   "text": "公印の管理",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "task_7fvdfl0vli",
+                  "layer": 5,
                   "text": "電話交換業務",
                   "status": "abolished",
                   "details": []
@@ -75,26 +99,29 @@
             },
             {
               "id": "team_y99l8l0vli",
+              "layer": 4,
               "name": "人事係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "task_sqg3d80vli",
+                  "layer": 5,
                   "text": "職員の任用",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "task_ppul220vli",
+                  "layer": 5,
                   "text": "給与・手当",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "task_dpjlel0vli",
+                  "layer": 5,
                   "text": "職員研修",
                   "status": "normal",
                   "details": []
@@ -105,28 +132,30 @@
         },
         {
           "id": "sec_89fo5c0vli",
+          "layer": 3,
           "name": "契約管財課",
           "status": "normal",
           "prevName": "",
           "note": "",
-          "skip": false,
           "children": [
             {
               "id": "team_8a8i4k0vli",
+              "layer": 4,
               "name": "契約係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "task_ub0kxc0vli",
+                  "layer": 5,
                   "text": "入札・契約事務",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "task_eu8d930vli",
+                  "layer": 5,
                   "text": "物品の調達",
                   "status": "normal",
                   "details": []
@@ -139,36 +168,38 @@
     },
     {
       "id": "dept_useoxc0vli",
+      "layer": 2,
       "name": "企画部",
       "status": "normal",
       "prevName": "",
       "note": "",
-      "skip": false,
       "children": [
         {
           "id": "sec_gthztt0vli",
+          "layer": 3,
           "name": "企画政策課",
           "status": "normal",
           "prevName": "",
           "note": "",
-          "skip": false,
           "children": [
             {
               "id": "team_1rq49f0vli",
+              "layer": 4,
               "name": "企画係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "task_q7nanp0vli",
+                  "layer": 5,
                   "text": "総合計画の策定・進行管理",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "task_2fc8650vli",
+                  "layer": 5,
                   "text": "行政改革の推進",
                   "status": "normal",
                   "details": []
@@ -177,26 +208,29 @@
             },
             {
               "id": "team_6ani6p0vli",
+              "layer": 4,
               "name": "情報政策係",
               "status": "normal",
               "prevName": "",
               "note": "DX推進部へ移管",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "task_upzo4x0vli",
+                  "layer": 5,
                   "text": "基幹システムの管理",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "task_8ixuib0vli",
+                  "layer": 5,
                   "text": "庁内ネットワークの運用",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "task_yomkuc0vli",
+                  "layer": 5,
                   "text": "情報セキュリティ対策",
                   "status": "normal",
                   "details": []
@@ -211,30 +245,32 @@
   "revised": [
     {
       "id": "dept_rrucee0vlj",
+      "layer": 2,
       "name": "総務部",
       "status": "normal",
       "prevName": "",
       "note": "",
-      "skip": false,
+      "originId": "dept_fhxchy0vli",
       "children": [
         {
           "id": "sec_nkw7ov0vlj",
+          "layer": 3,
           "name": "総務課",
           "status": "normal",
           "prevName": "",
           "note": "",
-          "skip": false,
           "children": [
             {
               "id": "team_p7i3tp0vli",
+              "layer": 4,
               "name": "総務係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "task_yx7vwb0vli",
+                  "layer": 5,
                   "text": "文書の収受・発送",
                   "status": "normal",
                   "originId": "task_51gi8x0vli",
@@ -242,6 +278,7 @@
                 },
                 {
                   "id": "task_snc02h0vli",
+                  "layer": 5,
                   "text": "庁議の運営",
                   "status": "normal",
                   "originId": "task_x056970vli",
@@ -249,6 +286,7 @@
                 },
                 {
                   "id": "task_qotbg60vli",
+                  "layer": 5,
                   "text": "公印の管理",
                   "status": "normal",
                   "originId": "task_jtgtz30vli",
@@ -256,6 +294,7 @@
                 },
                 {
                   "id": "task_54c5jn0vli",
+                  "layer": 5,
                   "text": "物品の調達",
                   "status": "normal",
                   "details": []
@@ -264,14 +303,15 @@
             },
             {
               "id": "team_7ulg500vlj",
+              "layer": 4,
               "name": "人事係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "task_yx9xi80vli",
+                  "layer": 5,
                   "text": "職員の任用",
                   "status": "normal",
                   "originId": "task_sqg3d80vli",
@@ -279,6 +319,7 @@
                 },
                 {
                   "id": "task_rapr4g0vli",
+                  "layer": 5,
                   "text": "給与・手当",
                   "status": "normal",
                   "originId": "task_ppul220vli",
@@ -290,22 +331,23 @@
         },
         {
           "id": "sec_xxqn420vlj",
+          "layer": 3,
           "name": "契約課",
           "status": "renamed",
           "prevName": "契約管財課",
           "note": "",
-          "skip": false,
           "children": [
             {
               "id": "team_es0nw90vlj",
+              "layer": 4,
               "name": "契約係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "task_r89aax0vlj",
+                  "layer": 5,
                   "text": "入札・契約事務",
                   "status": "normal",
                   "originId": "task_ub0kxc0vli",
@@ -315,35 +357,36 @@
             }
           ]
         }
-      ],
-      "originId": "dept_fhxchy0vli"
+      ]
     },
     {
       "id": "dept_kwei3f0vlj",
+      "layer": 2,
       "name": "企画部",
       "status": "normal",
       "prevName": "",
       "note": "",
-      "skip": false,
+      "originId": "dept_useoxc0vli",
       "children": [
         {
           "id": "sec_r65tmj0vlj",
+          "layer": 3,
           "name": "企画政策課",
           "status": "normal",
           "prevName": "",
           "note": "",
-          "skip": false,
           "children": [
             {
               "id": "team_pjgyic0vlj",
+              "layer": 4,
               "name": "企画係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "task_i9jprh0vlj",
+                  "layer": 5,
                   "text": "総合計画の策定・進行管理",
                   "status": "normal",
                   "originId": "task_q7nanp0vli",
@@ -351,6 +394,7 @@
                 },
                 {
                   "id": "task_8vqru30vlj",
+                  "layer": 5,
                   "text": "行政改革の推進",
                   "status": "normal",
                   "originId": "task_2fc8650vli",
@@ -358,6 +402,7 @@
                 },
                 {
                   "id": "task_wck7870vli",
+                  "layer": 5,
                   "text": "職員研修",
                   "status": "normal",
                   "details": []
@@ -366,53 +411,56 @@
             }
           ]
         }
-      ],
-      "originId": "dept_useoxc0vli"
+      ]
     },
     {
       "id": "dept_kqbiu40vlj",
+      "layer": 2,
       "name": "DX推進部",
       "status": "new",
       "prevName": "",
       "note": "",
-      "skip": false,
       "children": [
         {
           "id": "sec_q965nt0vlj",
+          "layer": 3,
           "name": "デジタル推進課",
           "status": "new",
           "prevName": "",
           "note": "",
-          "skip": false,
           "children": [
             {
               "id": "team_bomotb0vli",
+              "layer": 4,
               "name": "DX推進係",
               "status": "new",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "task_at11ze0vli",
+                  "layer": 5,
                   "text": "基幹システムの管理",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "task_6i92550vli",
+                  "layer": 5,
                   "text": "庁内ネットワークの運用",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "task_hl27950vli",
+                  "layer": 5,
                   "text": "情報セキュリティ対策",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "task_nkmt9d0vli",
+                  "layer": 5,
                   "text": "業務のデジタル化推進",
                   "status": "new",
                   "details": []
@@ -427,27 +475,24 @@
   "links": [
     {
       "id": "link_hhg3u50vlj",
-      "fromType": "task",
       "fromId": "task_eu8d930vli",
-      "toType": "task",
       "toId": "task_54c5jn0vli",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "link_do3op40vlj",
-      "fromType": "task",
       "fromId": "task_dpjlel0vli",
-      "toType": "task",
       "toId": "task_wck7870vli",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "link_m0czyl0vlj",
-      "fromType": "team",
       "fromId": "team_6ani6p0vli",
-      "toType": "team",
       "toId": "team_bomotb0vli",
-      "color": ""
+      "color": "",
+      "relation": "coverage"
     }
   ],
   "notes": []

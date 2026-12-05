@@ -10,13 +10,14 @@ function scenarios(){
   assert(defaultState().meta.settings.arrowStyle==='curve','既定は曲線');
   for(const style of [...styles,'bad',null,undefined]){
     const d=defaultState();d.meta.settings.arrowStyle=style;
-    assert(normalize(JSON.parse(JSON.stringify(d))).meta.settings.arrowStyle===(styles.includes(style)?style:'curve'),'設定の正規化 '+style);
+    if(styles.includes(style))assert(reloadFixture(d).meta.settings.arrowStyle===style,'矢印設定の保存 '+style);
+    else{let failed=false;try{reloadFixture(d);}catch(e){failed=true;}assert(failed,'不正な矢印設定を拒否 '+style);}
   }
   setState(defaultState());
   for(const style of ['elbow','straight']){
     state.meta.settings.arrowStyle=style;commit({panel:false});
     assert(JSON.parse(localStorage.getItem(STORE_KEY)).meta.settings.arrowStyle===style,'自動保存 '+style);
-    assert(normalize(JSON.parse(JSON.stringify(state))).meta.settings.arrowStyle===style,'JSON往復 '+style);
+    assert(reloadFixture(JSON.parse(JSON.stringify(state))).meta.settings.arrowStyle===style,'JSON往復 '+style);
   }
   undo();assert(state.meta.settings.arrowStyle==='elbow','Undo 折れ線');
   undo();assert(state.meta.settings.arrowStyle==='curve','Undo 曲線');
@@ -56,17 +57,17 @@ function scenarios(){
   const invariant=()=>JSON.stringify([state.links,runChecks(),transitionRows(),[...changedDepts()]]);
   function inspect(layout,editing){
     const I=buildIndex(), anchor=(type,id)=>type==='team'?layout.anchors.box[id]:layout.anchors.task[id];
-    const links=displayLinks(I).filter(l=>anchor(l.fromType,l.fromId)&&anchor(l.toType,l.toId));
+    const links=displayLinks(I).filter(l=>anchor(l.fromKind,l.fromId)&&anchor(l.toKind,l.toId));
     const style=l=>linkColor(l,I)+'|'+linkScope(l,I), branches=[];
     for(const l of links){
-      const a=anchor(l.fromType,l.fromId),b=anchor(l.toType,l.toId);
+      const a=anchor(l.fromKind,l.fromId),b=anchor(l.toKind,l.toId);
       const split=links.filter(v=>v.fromId===l.fromId).length>1;
       const merge=links.filter(v=>v.toId===l.toId&&style(v)===style(l)).length>1;
       const x1=a.x+3,y1=a.y,x2=b.x-3,y2=b.y,sx=x1+(split?12:0),ex=x2-(merge?20:ARROW_HEAD);
       branches.push({l,a,b,split,merge,x1,y1,x2,y2,sx,ex});
     }
-    const teamSources=new Set(links.filter(l=>l.fromType==='team').map(l=>l.fromId));
-    const routeInputs=branches.map(b=>({from:b.l.fromId,to:b.l.toId,style:style(b.l),x1:b.sx,y1:b.y1,x2:b.ex,y2:b.y2,startJog:b.l.fromType!=='team'&&teamSources.has(I.get(b.l.fromId)?.team?.id)?Math.max(b.sx+2,b.a.x+11):b.sx+2}));
+    const teamSources=new Set(links.filter(l=>l.fromKind==='team').map(l=>l.fromId));
+    const routeInputs=branches.map(b=>({from:b.l.fromId,to:b.l.toId,style:style(b.l),x1:b.sx,y1:b.y1,x2:b.ex,y2:b.y2,startJog:b.l.fromKind!=='team'&&teamSources.has(I.get(b.l.fromId)?.organization?.id)?Math.max(b.sx+2,b.a.x+11):b.sx+2}));
     const lower=routeInputs.length?Math.max(...routeInputs.map(b=>b.startJog))+2:0,upper=branches.length?Math.min(...branches.map(b=>b.ex))-4:0;
     const alloc=elbowRoutes(routeInputs,lower,upper);
     const visible=elbowVisiblePaths(alloc.routes);
@@ -94,7 +95,7 @@ function scenarios(){
         assert(layout.svg.includes('<path d="M'+ex+','+y2+' L'+(x2-ARROW_HEAD)+','+y2+'" fill="none" stroke="'+col+'" stroke-width="2"'+dash+'/>'),'合流幹 '+l.id);
       }
       if(split)assert(layout.svg.includes('<circle cx="'+sx+'" cy="'+y1+'" r="3"'),'分岐点 '+l.id);
-      for(const [type,v] of [[l.fromType,a],[l.toType,b]])if(type==='team'){
+      for(const [type,v] of [[l.fromKind,a],[l.toKind,b]])if(type==='team'){
         const x0=v.edge+v.dir*2,x=v.edge+v.dir*9,t=v.top+5,bt=v.bottom-5;
         const bracket=layout.svg.includes('<path d="M'+x0+','+t+' L'+x+','+t+' L'+x+','+bt+' L'+x0+','+bt+'"');
         const caps=layout.svg.includes('M'+x0+','+t+' L'+x+','+t)&&layout.svg.includes('M'+x+','+bt+' L'+x0+','+bt);
@@ -108,7 +109,7 @@ function scenarios(){
     return {links,actual,alloc,visible};
   }
 
-  setState(normalize(sample));
+  setState(reloadFixture(sample));
   const baseline=invariant();
   assert(runChecks().leaks.length===0&&runChecks().orphans.length===0,'比較サンプルのチェック0件');
   for(const style of styles){
@@ -136,9 +137,9 @@ function scenarios(){
   assert(hit&&sel.svg.includes('stroke="'+COL.red+'" stroke-width="3.5"'),'選択強調');
   assert(ctxForLink(selected).some(v=>v?.label==='リンクを解除'),'既存右クリック操作');
   ui.selected=null;removeLink(selected.id);assert(!state.links.some(l=>l.id===selected.id),'リンク解除');undo();assert(state.links.some(l=>l.id===selected.id),'リンク解除Undo');
-  setState(normalize(sticky));
-  for(const note of [false,true])for(const show of [false,true])for(const level of [0,1,2]){
-    state.meta.settings.arrowStyle='elbow';state.meta.settings.includeNotes=note;state.meta.settings.showDetails=show;state.meta.settings.alignLevel=level;
+  setState(reloadFixture(sticky));
+  for(const note of [false,true])for(const show of [false,true])for(const level of [2,3,4]){
+    state.meta.settings.arrowStyle='elbow';state.meta.settings.includeNotes=note;state.meta.settings.visibleLayers[5]=show;state.meta.settings.alignLevel=level;
     const o=buildSvg('export');inspect(o,false);
     assert(!!o.noteIds.length===note,'付箋出力設定 '+note+' '+show+' '+level);
     assert(displayLinks(buildIndex()).length===(show?8:5),'詳細集約 '+show+' '+level);
@@ -149,7 +150,7 @@ function scenarios(){
       for(const page of pages)inspect(page,false);
     }
   }
-  setState(normalize(sample));
+  setState(reloadFixture(sample));
   state.meta.settings.arrowStyle='elbow';
   for(const style of styles)for(const paper of ['A4','A3']){
     state.meta.settings.arrowStyle=style;state.meta.settings.printPaper=paper;
@@ -159,19 +160,19 @@ function scenarios(){
 
   // PR #28レビュー再現：34業務の逆順1対1、中央幅80px。
   function densityFixture(n,fan=0){
-    const d=defaultState(),c=mkNode(0,'架空密集部'),r=mkNode(0,'架空密集部'),cs=mkNode(1,'課'),rs=mkNode(1,'課'),a=mkNode(2,'旧係'),b=mkNode(2,'新係');
+    const d=defaultState(),c=mkNode(2,'架空密集部'),r=mkNode(2,'架空密集部'),cs=mkNode(3,'課'),rs=mkNode(3,'課'),a=mkNode(4,'旧係'),b=mkNode(4,'新係');
     r.originId=c.id;rs.originId=cs.id;c.children=[cs];r.children=[rs];cs.children=[a];rs.children=[b];d.current=[c];d.revised=[r];
     d.meta.settings.arrowStyle='elbow';d.meta.settings.centerGap=80;
-    const k=(team,i,st='normal')=>{const t=mkTask('業務'+i,st);team.tasks.push(t);return t;};
-    const link=(x,y)=>d.links.push({id:uid('link'),fromType:'task',fromId:x.id,toType:'task',toId:y.id,color:''});
+    const k=(team,i,st='normal')=>{const t=mkTask('業務'+i,st);team.children.push(t);return t;};
+    const link=(x,y)=>d.links.push({id:newObjectId(),relation:'individual',fromId:x.id,toId:y.id,color:''});
     if(!fan){
       for(let i=0;i<n;i++){k(a,i);k(b,n-1-i);}
-      a.tasks.forEach((v,i)=>link(v,b.tasks[n-1-i]));
+      a.children.forEach((v,i)=>link(v,b.children[n-1-i]));
     }else{
       for(let i=0;i<fan;i++)k(a,i);
       for(let i=0;i<fan+2;i++)k(b,i,'new');
       const dest=Array.from({length:n},(_,i)=>k(b,i+fan+2));
-      a.tasks.forEach(v=>dest.forEach(w=>link(v,w)));
+      a.children.forEach(v=>dest.forEach(w=>link(v,w)));
     }
     return d;
   }
@@ -188,7 +189,7 @@ function scenarios(){
   const normalW=denseOut.W;
   state.meta.settings.arrowStyle='curve';assert(buildSvg('export').W===normalW-75,'曲線に戻すと拡張を解除');
   state.meta.settings.arrowStyle='elbow';
-  addNote(state.current[0].children[0].children[0].tasks[0].id);
+  addNote(state.current[0].children[0].children[0].children[0].id);
   state.meta.settings.includeNotes=true;const withNote=buildSvg('export');
   assert(withNote.noteIds.length===1&&withNote.elbowSpacing>=4&&withNote.W>normalW,'付箋ありでも密集レーンを確保');
   inspect(withNote,false);
@@ -223,21 +224,21 @@ function scenarios(){
   }
 
   // 大きな帯の分割と参照番号は、矢印の形によらず同じ。
-  const d=defaultState(),c=mkNode(0,'架空部'),r=mkNode(0,'架空部'),cs=mkNode(1,'課'),rs=mkNode(1,'課');
+  const d=defaultState(),c=mkNode(2,'架空部'),r=mkNode(2,'架空部'),cs=mkNode(3,'課'),rs=mkNode(3,'課');
   r.originId=c.id;rs.originId=cs.id;c.children=[cs];r.children=[rs];d.current=[c];d.revised=[r];
   const source=mkTask('共通移管');source.details=[mkDetail('移管元')];
   for(let i=0;i<8;i++){
-    const a=mkNode(2,'係'+i),b=mkNode(2,'係'+i);b.originId=a.id;cs.children.push(a);rs.children.push(b);
-    for(let j=0;j<9;j++){const k=mkTask('定例'+i+'-'+j);a.tasks.push(k);b.tasks.push(cloneTask(k,true));}
-    if(i===0)a.tasks.push(source);
-    const t=mkTask('移管先'+i);t.details=[mkDetail('移管先')];b.tasks.push(t);
-    d.links.push({id:'across'+i,fromType:'detail',fromId:source.details[0].id,toType:'detail',toId:t.details[0].id,color:''});
+    const a=mkNode(4,'係'+i),b=mkNode(4,'係'+i);b.originId=a.id;cs.children.push(a);rs.children.push(b);
+    for(let j=0;j<9;j++){const k=mkTask('定例'+i+'-'+j);a.children.push(k);b.children.push(cloneTask(k,true));}
+    if(i===0)a.children.push(source);
+    const t=mkTask('移管先'+i);t.details=[mkDetail('移管先')];b.children.push(t);
+    d.links.push({id:'across'+i,relation:'individual',fromId:source.details[0].id,toId:t.details[0].id,color:''});
   }
-  setState(d);state.meta.settings.alignLevel=2;
+  setState(d);state.meta.settings.alignLevel=4;
   for(const show of [true,false])for(const paper of ['A4','A3']){
     let previous=null;
     for(const style of styles){
-      state.meta.settings.showDetails=show;state.meta.settings.printPaper=paper;state.meta.settings.arrowStyle=style;
+      state.meta.settings.visibleLayers[5]=show;state.meta.settings.printPaper=paper;state.meta.settings.arrowStyle=style;
       const pages=makePrintPages();assert(pages&&pages.length>1,'複数ページ '+style+' '+show+' '+paper);
       const pageOf=id=>pages.findIndex(p=>p.anchors.task[id]),projected=displayLinks(buildIndex());
       const mapping=projected.map(l=>[pageOf(l.fromId),pageOf(l.toId)]);
@@ -256,20 +257,20 @@ function scenarios(){
   // 利用者報告の再現：内蔵サンプルで公印を人事係へ移管。
   {
     const d=sampleState(),old=d.current[0].children[0].children[0],next=d.revised[0].children[0].children[0],hr=d.revised[0].children[0].children[1];
-    const k=old.tasks.find(t=>t.text==='公印の管理'),v=next.tasks.find(t=>t.originId===k.id);
-    next.tasks=next.tasks.filter(t=>t!==v);delete v.originId;hr.tasks.push(v);
-    const l={id:uid('link'),fromType:'task',fromId:k.id,toType:'task',toId:v.id,color:''};d.links.push(l);
-    setState(d);Object.assign(state.meta.settings,{alignLevel:1,arrowStyle:'elbow'});
+    const k=old.children.find(t=>t.text==='公印の管理'),v=next.children.find(t=>t.originId===k.id);
+    next.children=next.children.filter(t=>t!==v);delete v.originId;hr.children.push(v);
+    const l={id:newObjectId(),relation:'individual',fromId:k.id,toId:v.id,color:''};d.links.push(l);
+    setState(d);Object.assign(state.meta.settings,{alignLevel:3,arrowStyle:'elbow'});
     const e=buildSvg('edit'),o=buildSvg('export'),a=inspect(e,true),b=inspect(o,false);
     const goods=a.links.findIndex(x=>x.id===d.links[0].id),seal=a.links.findIndex(x=>x.id===l.id);
     assert(goods>=0&&seal>=0&&e.anchors.task[d.links[0].toId].y===e.anchors.task[k.id].y&&Math.abs(a.alloc.routes[goods].trackEnd-a.alloc.routes[seal].trackStart)>=4,'#47 報告例：物品と公印の同じ高さの水平区間を分離');
     assert(JSON.stringify(a.alloc.routes)===JSON.stringify(b.alloc.routes),'#47 報告例の編集・出力の経路一致');
     // 係移管と複数の個別業務の合流を混在させる。青い破線は本来の合流と係移管を区別する。
-    setState(sampleState());Object.assign(state.meta.settings,{alignLevel:1,arrowStyle:'elbow'});
-    const from=state.current[1].children[0].children[1],to=state.revised[0].children[0].children[1],k2=mkTask('基幹システムの管理');to.tasks.push(k2);
-    const extra=from.tasks.map(k=>({id:uid('link'),fromType:'task',fromId:k.id,toType:'task',toId:k2.id,color:''}));state.links.push(...extra);
+    setState(sampleState());Object.assign(state.meta.settings,{alignLevel:3,arrowStyle:'elbow'});
+    const from=state.current[1].children[0].children[1],to=state.revised[0].children[0].children[1],k2=mkTask('基幹システムの管理');to.children.push(k2);
+    const extra=from.children.map(k=>({id:newObjectId(),relation:'individual',fromId:k.id,toId:k2.id,color:''}));state.links.push(...extra);
     const before=JSON.stringify(state),mix=buildSvg('edit'),out=buildSvg('export'),p=inspect(mix,true);inspect(out,false);
-    const team=mix.anchors.box[from.id],ys=from.tasks.map(k=>mix.anchors.task[k.id].y);
+    const team=mix.anchors.box[from.id],ys=from.children.map(k=>mix.anchors.task[k.id].y);
     assert(ys.every(y=>Math.abs(y-team.y)>=7)&&p.links.filter(l=>l.fromId===from.id||extra.some(x=>x.id===l.id)).every(l=>linkScope(l,buildIndex())==='outer'),'#47 青破線の係括弧の始点と個別行を分離');
     assert(out.legendUsed.has('merge')&&out.legendUsed.has('team-outer')&&JSON.stringify(state)===before,'#47 真の合流・括弧を維持し描画で保存状態不変');
   }
@@ -281,7 +282,7 @@ function execute(html,sample,sticky){
   const cache=new Map(),storage={getItem(k){return cache.get(k)??null;},setItem(k,v){cache.set(k,v);},removeItem(k){cache.delete(k);}};
   const script=html.split('<script>')[1].split('</script>')[0];
   new Function(script);
-  const code=script.split('/* ---------- 起動 ---------- */')[0];
+  const code=script.split('/* ---------- 起動 ---------- */')[0]+'\nfunction reloadFixture(value){return parseSavedJson(JSON.stringify(value));}\n';
   const run=new Function('document','location','localStorage','window','confirm','sample','sticky','CSS',code+'\nreturn ('+scenarios.toString()+')();');
   return run(doc,{pathname:'/test'},storage,{addEventListener(){}},()=>true,sample,sticky,{escape:s=>String(s)});
 }
