@@ -10,7 +10,7 @@
 
 - **[ブラウザで試す（体験版）](https://rmatsuoka-jpn.github.io/org-transition-maker/)**
 - **[ダウンロード（配布版）](https://github.com/rmatsuoka-jpn/org-transition-maker/releases)**
-- **[操作マニュアル（PDF・v1.0.0）](docs/manual/manual-v100.pdf)**
+- **[操作マニュアル（PDF・v1.0.0）](docs/manual/manual-v100.pdf)** — [v1.0.1の追加・変更点（準備中）](docs/manual/v101-changes.md)
 
 体験版は開発中の版になる場合があります。架空データだけでお試しください。実務ではReleasesから配布版HTMLと同じ版のマニュアルを取得し、所属団体で許可された環境で利用してください。
 
