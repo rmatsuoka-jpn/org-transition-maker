@@ -1,74 +1,99 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 7,
+  "diagramId": "sample-elbow-arrows",
   "meta": {
     "title": "【サンプル】折れ線・曲線・直線の比較",
     "headers": [
+      "局",
       "部名",
       "課名",
       "係名",
-      "業務内容"
+      "業務内容",
+      "詳細"
     ],
     "settings": {
-      "centerGap": 170,
-      "arrowStyle": "elbow",
+      "diagramSize": "medium",
+      "autoTaskWidth": false,
+      "showCounts": true,
       "showLegend": true,
       "onlyChanged": false,
       "hidden": [],
-      "alignLevel": 1,
+      "includeNotes": false,
+      "printPaper": "A4",
+      "centerGap": 170,
+      "arrowStyle": "elbow",
       "collapseUnchanged": false,
       "omitUnchangedTasks": false,
-      "showDetails": true,
-      "printPaper": "A4",
-      "includeNotes": false
+      "alignLevel": 3,
+      "diagramWidths": [
+        112,
+        112,
+        130,
+        130,
+        236
+      ],
+      "visibleLayers": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
     }
   },
   "current": [
     {
       "id": "dept_a",
+      "layer": 2,
       "name": "A部",
       "status": "normal",
       "prevName": "",
       "note": "",
-      "skip": false,
       "children": [
         {
           "id": "sec_a",
+          "layer": 3,
           "name": "資料課",
           "status": "normal",
           "prevName": "",
           "note": "",
-          "skip": false,
           "children": [
             {
               "id": "team_a",
+              "layer": 4,
               "name": "管理係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "task_doc",
+                  "layer": 5,
                   "text": "文書管理",
                   "status": "normal",
                   "details": [
                     {
                       "id": "detail_receive",
+                      "layer": 6,
                       "text": "受付",
                       "status": "normal"
                     },
                     {
                       "id": "detail_store",
+                      "layer": 6,
                       "text": "保存",
                       "status": "normal"
                     },
                     {
                       "id": "detail_send",
+                      "layer": 6,
                       "text": "送付",
                       "status": "normal"
                     },
                     {
                       "id": "detail_old",
+                      "layer": 6,
                       "text": "旧帳票",
                       "status": "abolished"
                     }
@@ -76,16 +101,19 @@
                 },
                 {
                   "id": "task_data",
+                  "layer": 5,
                   "text": "データ整理",
                   "status": "normal",
                   "details": [
                     {
                       "id": "detail_sort",
+                      "layer": 6,
                       "text": "分類",
                       "status": "normal"
                     },
                     {
                       "id": "detail_index",
+                      "layer": 6,
                       "text": "索引",
                       "status": "normal"
                     }
@@ -93,16 +121,19 @@
                 },
                 {
                   "id": "task_merge",
+                  "layer": 5,
                   "text": "資料管理",
                   "status": "normal",
                   "details": [
                     {
                       "id": "detail_register",
+                      "layer": 6,
                       "text": "台帳",
                       "status": "normal"
                     },
                     {
                       "id": "detail_catalog",
+                      "layer": 6,
                       "text": "目録",
                       "status": "normal"
                     }
@@ -110,11 +141,13 @@
                 },
                 {
                   "id": "task_split",
+                  "layer": 5,
                   "text": "連絡調整",
                   "status": "normal",
                   "details": [
                     {
                       "id": "detail_contact",
+                      "layer": 6,
                       "text": "連絡",
                       "status": "normal"
                     }
@@ -122,6 +155,7 @@
                 },
                 {
                   "id": "task_plain",
+                  "layer": 5,
                   "text": "照会対応",
                   "status": "normal",
                   "details": []
@@ -134,35 +168,37 @@
     },
     {
       "id": "dept_d",
+      "layer": 2,
       "name": "D部",
       "status": "normal",
       "prevName": "",
       "note": "",
-      "skip": false,
       "children": [
         {
           "id": "sec_d",
+          "layer": 3,
           "name": "共通課",
           "status": "normal",
           "prevName": "",
           "note": "",
-          "skip": false,
           "children": [
             {
               "id": "team_d",
+              "layer": 4,
               "name": "共通係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "task_keep",
+                  "layer": 5,
                   "text": "定例業務",
                   "status": "normal",
                   "details": [
                     {
                       "id": "detail_keep",
+                      "layer": 6,
                       "text": "定例報告",
                       "status": "normal"
                     }
@@ -176,96 +212,108 @@
     },
     {
       "id": "elbow_cd",
+      "layer": 2,
       "name": "架空比較部",
       "status": "normal",
       "prevName": "",
       "note": "",
-      "skip": false,
       "children": [
         {
           "id": "elbow_cs",
+          "layer": 3,
           "name": "比較課",
           "status": "normal",
           "prevName": "",
           "note": "",
-          "skip": false,
           "children": [
             {
               "id": "elbow_ct",
+              "layer": 4,
               "name": "旧比較係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "elbow_c1",
+                  "layer": 5,
                   "text": "比較業務1",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_c2",
+                  "layer": 5,
                   "text": "比較業務2",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_c3",
+                  "layer": 5,
                   "text": "比較業務3",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_c4",
+                  "layer": 5,
                   "text": "比較業務4",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_c5",
+                  "layer": 5,
                   "text": "比較業務5",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_c6",
+                  "layer": 5,
                   "text": "比較業務6",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_c7",
+                  "layer": 5,
                   "text": "比較業務7",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_c8",
+                  "layer": 5,
                   "text": "比較業務8",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_c9",
+                  "layer": 5,
                   "text": "比較業務9",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_c10",
+                  "layer": 5,
                   "text": "比較業務10",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_c11",
+                  "layer": 5,
                   "text": "比較業務11",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_c12",
+                  "layer": 5,
                   "text": "比較業務12",
                   "status": "normal",
                   "details": []
@@ -274,14 +322,15 @@
             },
             {
               "id": "elbow_cw",
+              "layer": 4,
               "name": "旧一括係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "elbow_cwt",
+                  "layer": 5,
                   "text": "一括移管業務",
                   "status": "normal",
                   "details": []
@@ -296,39 +345,41 @@
   "revised": [
     {
       "id": "dept_ra",
+      "layer": 2,
       "name": "A部",
       "status": "normal",
       "prevName": "",
       "note": "",
-      "skip": false,
       "originId": "dept_a",
       "children": [
         {
           "id": "sec_ra",
+          "layer": 3,
           "name": "資料課",
           "status": "normal",
           "prevName": "",
           "note": "",
-          "skip": false,
           "originId": "sec_a",
           "children": [
             {
               "id": "team_ra",
+              "layer": 4,
               "name": "管理係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
               "originId": "team_a",
-              "tasks": [
+              "children": [
                 {
                   "id": "task_rdoc",
+                  "layer": 5,
                   "text": "文書管理",
                   "status": "normal",
                   "originId": "task_doc",
                   "details": [
                     {
                       "id": "detail_rreceive",
+                      "layer": 6,
                       "text": "受付",
                       "status": "normal",
                       "originId": "detail_receive"
@@ -337,6 +388,7 @@
                 },
                 {
                   "id": "task_rplain",
+                  "layer": 5,
                   "text": "照会対応",
                   "status": "normal",
                   "originId": "task_plain",
@@ -346,19 +398,21 @@
             },
             {
               "id": "team_ra2",
+              "layer": 4,
               "name": "連絡係",
               "status": "new",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "task_rsplit1",
+                  "layer": 5,
                   "text": "連絡調整",
                   "status": "normal",
                   "details": [
                     {
                       "id": "detail_rcontact1",
+                      "layer": 6,
                       "text": "庁内連絡",
                       "status": "normal"
                     }
@@ -372,45 +426,49 @@
     },
     {
       "id": "dept_rb",
+      "layer": 2,
       "name": "B部",
       "status": "new",
       "prevName": "",
       "note": "",
-      "skip": false,
       "children": [
         {
           "id": "sec_rb",
+          "layer": 3,
           "name": "移管課",
           "status": "new",
           "prevName": "",
           "note": "",
-          "skip": false,
           "children": [
             {
               "id": "team_rb",
+              "layer": 4,
               "name": "新係",
               "status": "new",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "task_rbdoc",
+                  "layer": 5,
                   "text": "文書管理",
                   "status": "normal",
                   "details": [
                     {
                       "id": "detail_rstore",
+                      "layer": 6,
                       "text": "保存",
                       "status": "normal"
                     },
                     {
                       "id": "detail_rsend",
+                      "layer": 6,
                       "text": "送付",
                       "status": "normal"
                     },
                     {
                       "id": "detail_sign",
+                      "layer": 6,
                       "text": "電子署名",
                       "status": "new"
                     }
@@ -418,16 +476,19 @@
                 },
                 {
                   "id": "task_rbdata",
+                  "layer": 5,
                   "text": "データ整理",
                   "status": "normal",
                   "details": [
                     {
                       "id": "detail_rsort",
+                      "layer": 6,
                       "text": "分類",
                       "status": "normal"
                     },
                     {
                       "id": "detail_rindex",
+                      "layer": 6,
                       "text": "索引",
                       "status": "normal"
                     }
@@ -435,11 +496,13 @@
                 },
                 {
                   "id": "task_rbmerge",
+                  "layer": 5,
                   "text": "資料管理",
                   "status": "normal",
                   "details": [
                     {
                       "id": "detail_rmerged",
+                      "layer": 6,
                       "text": "台帳・目録",
                       "status": "normal"
                     }
@@ -447,11 +510,13 @@
                 },
                 {
                   "id": "task_rsplit2",
+                  "layer": 5,
                   "text": "連絡調整",
                   "status": "normal",
                   "details": [
                     {
                       "id": "detail_rcontact2",
+                      "layer": 6,
                       "text": "庁外連絡",
                       "status": "normal"
                     }
@@ -465,39 +530,41 @@
     },
     {
       "id": "dept_rd",
+      "layer": 2,
       "name": "D部",
       "status": "normal",
       "prevName": "",
       "note": "",
-      "skip": false,
       "originId": "dept_d",
       "children": [
         {
           "id": "sec_rd",
+          "layer": 3,
           "name": "共通課",
           "status": "normal",
           "prevName": "",
           "note": "",
-          "skip": false,
           "originId": "sec_d",
           "children": [
             {
               "id": "team_rd",
+              "layer": 4,
               "name": "共通係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
               "originId": "team_d",
-              "tasks": [
+              "children": [
                 {
                   "id": "task_rkeep",
+                  "layer": 5,
                   "text": "定例業務",
                   "status": "normal",
                   "originId": "task_keep",
                   "details": [
                     {
                       "id": "detail_rkeep",
+                      "layer": 6,
                       "text": "定例報告",
                       "status": "normal",
                       "originId": "detail_keep"
@@ -512,96 +579,110 @@
     },
     {
       "id": "elbow_rd",
+      "layer": 2,
       "name": "架空比較部",
       "status": "normal",
       "prevName": "",
       "note": "",
-      "skip": false,
+      "originId": "elbow_cd",
       "children": [
         {
           "id": "elbow_rs",
+          "layer": 3,
           "name": "比較課",
           "status": "normal",
           "prevName": "",
           "note": "",
-          "skip": false,
+          "originId": "elbow_cs",
           "children": [
             {
               "id": "elbow_rt",
+              "layer": 4,
               "name": "新比較係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "elbow_r12",
+                  "layer": 5,
                   "text": "比較業務12",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_r11",
+                  "layer": 5,
                   "text": "比較業務11",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_r10",
+                  "layer": 5,
                   "text": "比較業務10",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_r9",
+                  "layer": 5,
                   "text": "比較業務9",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_r8",
+                  "layer": 5,
                   "text": "比較業務8",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_r7",
+                  "layer": 5,
                   "text": "比較業務7",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_r6",
+                  "layer": 5,
                   "text": "比較業務6",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_r5",
+                  "layer": 5,
                   "text": "比較業務5",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_r4",
+                  "layer": 5,
                   "text": "比較業務4",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_r3",
+                  "layer": 5,
                   "text": "比較業務3",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_r2",
+                  "layer": 5,
                   "text": "比較業務2",
                   "status": "normal",
                   "details": []
                 },
                 {
                   "id": "elbow_r1",
+                  "layer": 5,
                   "text": "比較業務1",
                   "status": "normal",
                   "details": []
@@ -610,195 +691,173 @@
             },
             {
               "id": "elbow_rw",
+              "layer": 4,
               "name": "新一括係",
               "status": "normal",
               "prevName": "",
               "note": "",
-              "skip": false,
-              "tasks": [
+              "children": [
                 {
                   "id": "elbow_rwt",
+                  "layer": 5,
                   "text": "一括移管業務",
                   "status": "normal",
                   "details": []
                 }
               ]
             }
-          ],
-          "originId": "elbow_cs"
+          ]
         }
-      ],
-      "originId": "elbow_cd"
+      ]
     }
   ],
   "links": [
     {
       "id": "link_1",
-      "fromType": "detail",
       "fromId": "detail_store",
-      "toType": "detail",
       "toId": "detail_rstore",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "link_2",
-      "fromType": "detail",
       "fromId": "detail_send",
-      "toType": "detail",
       "toId": "detail_rsend",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "link_3",
-      "fromType": "detail",
       "fromId": "detail_sort",
-      "toType": "detail",
       "toId": "detail_rsort",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "link_4",
-      "fromType": "detail",
       "fromId": "detail_index",
-      "toType": "detail",
       "toId": "detail_rindex",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "link_5",
-      "fromType": "detail",
       "fromId": "detail_register",
-      "toType": "detail",
       "toId": "detail_rmerged",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "link_6",
-      "fromType": "detail",
       "fromId": "detail_catalog",
-      "toType": "detail",
       "toId": "detail_rmerged",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "link_7",
-      "fromType": "detail",
       "fromId": "detail_contact",
-      "toType": "detail",
       "toId": "detail_rcontact1",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "link_8",
-      "fromType": "detail",
       "fromId": "detail_contact",
-      "toType": "detail",
       "toId": "detail_rcontact2",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "elbow_link1",
-      "fromType": "task",
       "fromId": "elbow_c1",
-      "toType": "task",
       "toId": "elbow_r1",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "elbow_link2",
-      "fromType": "task",
       "fromId": "elbow_c2",
-      "toType": "task",
       "toId": "elbow_r2",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "elbow_link3",
-      "fromType": "task",
       "fromId": "elbow_c3",
-      "toType": "task",
       "toId": "elbow_r3",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "elbow_link4",
-      "fromType": "task",
       "fromId": "elbow_c4",
-      "toType": "task",
       "toId": "elbow_r4",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "elbow_link5",
-      "fromType": "task",
       "fromId": "elbow_c5",
-      "toType": "task",
       "toId": "elbow_r5",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "elbow_link6",
-      "fromType": "task",
       "fromId": "elbow_c6",
-      "toType": "task",
       "toId": "elbow_r6",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "elbow_link7",
-      "fromType": "task",
       "fromId": "elbow_c7",
-      "toType": "task",
       "toId": "elbow_r7",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "elbow_link8",
-      "fromType": "task",
       "fromId": "elbow_c8",
-      "toType": "task",
       "toId": "elbow_r8",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "elbow_link9",
-      "fromType": "task",
       "fromId": "elbow_c9",
-      "toType": "task",
       "toId": "elbow_r9",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "elbow_link10",
-      "fromType": "task",
       "fromId": "elbow_c10",
-      "toType": "task",
       "toId": "elbow_r10",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "elbow_link11",
-      "fromType": "task",
       "fromId": "elbow_c11",
-      "toType": "task",
       "toId": "elbow_r11",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "elbow_link12",
-      "fromType": "task",
       "fromId": "elbow_c12",
-      "toType": "task",
       "toId": "elbow_r12",
-      "color": ""
+      "color": "",
+      "relation": "individual"
     },
     {
       "id": "elbow_team",
-      "fromType": "team",
       "fromId": "elbow_cw",
-      "toType": "team",
       "toId": "elbow_rw",
-      "color": ""
+      "color": "",
+      "relation": "coverage"
     }
   ],
   "notes": []

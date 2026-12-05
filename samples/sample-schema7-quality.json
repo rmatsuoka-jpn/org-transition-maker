@@ -1,0 +1,362 @@
+{
+  "schemaVersion": 7,
+  "diagramId": "quality_schema7_diagram",
+  "meta": {
+    "title": "架空市 組織・業務遷移図（スキーマ7品質確認用）",
+    "headers": [
+      "局",
+      "部",
+      "課",
+      "係",
+      "業務",
+      "詳細"
+    ],
+    "settings": {
+      "diagramSize": "medium",
+      "diagramWidths": [
+        112,
+        112,
+        130,
+        130,
+        236
+      ],
+      "autoTaskWidth": false,
+      "centerGap": 170,
+      "arrowStyle": "curve",
+      "showLegend": true,
+      "showCounts": true,
+      "onlyChanged": false,
+      "hidden": [],
+      "alignLevel": 3,
+      "collapseUnchanged": false,
+      "omitUnchangedTasks": false,
+      "visibleLayers": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "printPaper": "A4",
+      "includeNotes": false
+    }
+  },
+  "current": [
+    {
+      "id": "c_bureau",
+      "layer": 1,
+      "name": "架空行政局",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "children": [
+        {
+          "id": "c_dept",
+          "layer": 2,
+          "name": "総務部",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "children": [
+            {
+              "id": "c_section",
+              "layer": 3,
+              "name": "文書課",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "children": [
+                {
+                  "id": "c_team",
+                  "layer": 4,
+                  "name": "文書係",
+                  "status": "normal",
+                  "prevName": "",
+                  "note": "",
+                  "children": [
+                    {
+                      "id": "c_document",
+                      "layer": 5,
+                      "text": "文書管理",
+                      "status": "normal",
+                      "details": [
+                        {
+                          "id": "c_receive",
+                          "layer": 6,
+                          "text": "受付",
+                          "status": "normal"
+                        },
+                        {
+                          "id": "c_store",
+                          "layer": 6,
+                          "text": "保管",
+                          "status": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "c_obsolete",
+                      "layer": 5,
+                      "text": "旧帳票",
+                      "status": "abolished",
+                      "details": []
+                    }
+                  ]
+                },
+                {
+                  "id": "c_direct",
+                  "layer": 5,
+                  "text": "課の直轄業務",
+                  "status": "normal",
+                  "details": []
+                }
+              ]
+            },
+            {
+              "id": "c_empty",
+              "layer": 4,
+              "name": "空の連絡係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "c_independent",
+          "layer": 3,
+          "name": "部を置かない情報課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "children": [
+            {
+              "id": "c_system",
+              "layer": 5,
+              "text": "情報システムの管理",
+              "status": "normal",
+              "details": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c_legacy_dept",
+      "layer": 2,
+      "name": "企画部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "children": [
+        {
+          "id": "c_plan",
+          "layer": 3,
+          "name": "企画課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "children": [
+            {
+              "id": "c_plan_team",
+              "layer": 4,
+              "name": "企画係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "children": [
+                {
+                  "id": "c_plan_task",
+                  "layer": 5,
+                  "text": "企画調整",
+                  "status": "normal",
+                  "details": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "revised": [
+    {
+      "id": "r_bureau",
+      "layer": 1,
+      "name": "架空行政局",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "children": [
+        {
+          "id": "r_dept",
+          "layer": 2,
+          "name": "総務部",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "children": [
+            {
+              "id": "r_section",
+              "layer": 3,
+              "name": "文書政策課",
+              "status": "renamed",
+              "prevName": "文書課",
+              "note": "",
+              "children": [
+                {
+                  "id": "r_team",
+                  "layer": 4,
+                  "name": "文書係",
+                  "status": "normal",
+                  "prevName": "",
+                  "note": "",
+                  "children": [
+                    {
+                      "id": "r_document",
+                      "layer": 5,
+                      "text": "文書管理",
+                      "status": "normal",
+                      "details": [
+                        {
+                          "id": "r_receive",
+                          "layer": 6,
+                          "text": "受付",
+                          "status": "normal",
+                          "originId": "c_receive"
+                        }
+                      ],
+                      "originId": "c_document"
+                    }
+                  ],
+                  "originId": "c_team"
+                },
+                {
+                  "id": "r_direct",
+                  "layer": 5,
+                  "text": "課の直轄業務",
+                  "status": "normal",
+                  "details": [],
+                  "originId": "c_direct"
+                }
+              ],
+              "originId": "c_section"
+            },
+            {
+              "id": "r_empty",
+              "layer": 4,
+              "name": "空の連絡係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "children": [],
+              "originId": "c_empty"
+            }
+          ],
+          "originId": "c_dept"
+        },
+        {
+          "id": "r_independent",
+          "layer": 3,
+          "name": "部を置かない情報課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "children": [
+            {
+              "id": "r_system",
+              "layer": 5,
+              "text": "情報システムの管理",
+              "status": "normal",
+              "details": [],
+              "originId": "c_system"
+            },
+            {
+              "id": "r_archive",
+              "layer": 5,
+              "text": "文書管理",
+              "status": "normal",
+              "details": [
+                {
+                  "id": "r_store",
+                  "layer": 6,
+                  "text": "保管",
+                  "status": "normal"
+                }
+              ]
+            },
+            {
+              "id": "r_new",
+              "layer": 5,
+              "text": "新しい業務",
+              "status": "new",
+              "details": []
+            }
+          ],
+          "originId": "c_independent"
+        }
+      ],
+      "originId": "c_bureau"
+    },
+    {
+      "id": "r_legacy_dept",
+      "layer": 2,
+      "name": "企画部",
+      "status": "normal",
+      "prevName": "",
+      "note": "",
+      "children": [
+        {
+          "id": "r_plan",
+          "layer": 3,
+          "name": "企画課",
+          "status": "normal",
+          "prevName": "",
+          "note": "",
+          "children": [
+            {
+              "id": "r_plan_team",
+              "layer": 4,
+              "name": "企画係",
+              "status": "normal",
+              "prevName": "",
+              "note": "",
+              "children": [
+                {
+                  "id": "r_plan_task",
+                  "layer": 5,
+                  "text": "企画調整",
+                  "status": "normal",
+                  "details": [],
+                  "originId": "c_plan_task"
+                }
+              ],
+              "originId": "c_plan_team"
+            }
+          ],
+          "originId": "c_plan"
+        }
+      ],
+      "originId": "c_legacy_dept"
+    }
+  ],
+  "links": [
+    {
+      "id": "quality_link",
+      "fromId": "c_store",
+      "toId": "r_store",
+      "relation": "individual",
+      "color": ""
+    }
+  ],
+  "notes": [
+    {
+      "id": "quality_note",
+      "targetId": "c_empty",
+      "text": "業務を登録していない実在組織の確認用",
+      "color": "yellow"
+    }
+  ]
+}

@@ -13,10 +13,10 @@ async function main() {
   await fs.mkdir(out, { recursive: true });
   assert(process.env.BROWSER_BIN, 'BROWSER_BIN が必要');
   const releaseHtml = await fs.readFile(path.join(root, 'org-transition-maker.html'), 'utf8');
-  const versionMatch = releaseHtml.match(/const APP_VERSION = '(\d+\.\d+\.\d+)';/);
+  const versionMatch = releaseHtml.match(/const APP_VERSION = '(\d+\.\d+\.\d+(?:-[\w.]+)?)';/);
   assert(versionMatch, 'APP_VERSION が必要');
   const appVersion = versionMatch[1];
-  assert.equal(releaseHtml.match(/^  Version (\d+\.\d+\.\d+)$/m)?.[1], appVersion, 'HTML冒頭とAPP_VERSIONの一致');
+  assert.equal(releaseHtml.match(/^  Version (\d+\.\d+\.\d+(?:-[\w.]+)?)$/m)?.[1], appVersion, 'HTML冒頭とAPP_VERSIONの一致');
   const browser = await chromium.launch({ executablePath: process.env.BROWSER_BIN, headless: true });
   let page;
   try {
@@ -65,6 +65,21 @@ async function main() {
     };
     await page.goto(pathToFileURL(path.join(root, 'org-transition-maker.html')).href);
     await page.locator('#newProjectDlg[open]').waitFor();
+    // #94-A：新モデルの関数基盤を実際のfile://環境でも確認。実UIへの接続・操作確認とは区別する。
+    const quality7=await fs.readFile(path.join(root,'samples/sample-schema7-quality.json'),'utf8');
+    const foundation7=await page.evaluate(raw=>{
+      const before=JSON.stringify(state),oldData=localStorage.getItem(STORE_KEY),oldPref=localStorage.getItem(AUTOSAVE_KEY);
+      const q=schema7Parse(raw),I=schema7Index(q),layout=schema7LayoutUnits(q,4,I),copy=schema7PlanCopy(q),blank=schema7Blank();
+      const copyI=schema7Validate(copy),analysis=schema7Analyze(q),keys=schema7StorageKeys(location.pathname);
+      let rejected=false;try{schema7Parse(JSON.stringify({...state,schemaVersion:6}));}catch(e){rejected=true;}
+      return {valid:blank.schemaVersion===7&&blank.diagramId!==q.diagramId&&copyI.size>0,
+        direct:layout.owner.get('c_direct')?.directOnly===true,columns:schema7LayoutColumns(q,I).layers,
+        clean:!analysis.leaks.length&&!analysis.orphans.length,rejected,
+        keys:keys.data===STORE_KEY&&keys.autosave===AUTOSAVE_KEY,
+        unchanged:before===JSON.stringify(state)&&oldData===localStorage.getItem(STORE_KEY)&&oldPref===localStorage.getItem(AUTOSAVE_KEY)};
+    },quality7);
+    assert.deepEqual(foundation7,{valid:true,direct:true,columns:[1,2,3,4,5],clean:true,rejected:true,keys:true,unchanged:true});
+    pass('#94-A 新モデル関数基盤・実ブラウザのID発行と品質見本');
     for (const id of ['welcomeTutorial', 'projectSample', 'projectBlank']) assert(await page.locator('#' + id).isVisible());
     assert.equal(await page.locator('#projectVersion').innerText(),'Version '+appVersion);
     await snap('01-welcome');
@@ -85,8 +100,8 @@ async function main() {
     await click('#btnRedo'); assert.equal(await value(), '【架空】CI確認');
     pass('タイトル編集・Undo/Redo');
     const before = await snapshot();
-    const source = before.current[0].children[0].children[0].tasks.find(t => t.text === '公印の管理');
-    const target = before.revised[0].children[0].children[1].tasks[0];
+    const source = before.current[0].children[0].children[0].children.find(t => t.text === '公印の管理');
+    const target = before.revised[0].children[0].children[1].children[0];
     assert(source && target);
     await click('#btnLink');
     await click('#diagram .hitrow[data-id="' + source.id + '"]');
@@ -127,15 +142,15 @@ async function main() {
     const detailCase = await page.evaluate(() => {
       const s=defaultState();
       const add=(side,name)=>{
-        const d=mkNode(0,name+'部'),sec=mkNode(1,name+'課'),team=mkNode(2,name+'係');
+        const d=mkNode(2,name+'部'),sec=mkNode(3,name+'課'),team=mkNode(4,name+'係');
         sec.children.push(team);d.children.push(sec);s[side].push(d);return team;
       };
       const c=add('current','現行架空'),r=add('revised','改正後架空');
-      const p=mkTask('CI詳細移管');p.details=[mkDetail('CI受付'),mkDetail('CI保存')];c.tasks.push(p);
+      const p=mkTask('CI詳細移管');p.details=[mkDetail('CI受付'),mkDetail('CI保存')];c.children.push(p);
       s.meta.title='【架空】詳細移管CI';
       setState(s);renderAll();
       performLink({type:'detail',id:p.details[0].id},'team',r.id);
-      const q=r.tasks[0];
+      const q=buildIndex().get(r.id).node.children[0];
       return {sourceTeam:c.id,team:r.id,parent:q.id,detail:q.details[0].id};
     });
     const detailBefore=await snapshot();
@@ -144,7 +159,7 @@ async function main() {
     await page.evaluate(()=>{setState(defaultState());renderAll();});
     assert.equal(await page.evaluate(id=>buildIndex().has(id),detailCase.parent),false);
     await loadJson(path.join(out,'detail-saved.json'));
-    await page.waitForFunction(id=>buildIndex().get(id)?.task.autoDetailParent===true,detailCase.parent);
+    await page.waitForFunction(id=>buildIndex().get(id)?.node.autoDetailParent===true,detailCase.parent);
     assert.deepEqual(await snapshot(),detailBefore);
     await page.evaluate(({detail})=>{removeTasks([detail]);commit();},detailCase);
     assert.equal(await page.evaluate(id=>buildIndex().has(id),detailCase.parent),false);
@@ -156,8 +171,8 @@ async function main() {
     await click('#renameSource');
     await page.evaluate(({sourceTeam,team})=>performLink({type:'team',id:sourceTeam},'team',team),detailCase);
     const detailResult=await page.evaluate(({parent,detail,team})=>{
-      const I=buildIndex(),q=I.get(parent).task;
-      return {parents:I.get(team).node.tasks.length,ids:q.details.map(v=>v.id),kept:q.details[0].id===detail,checks:runChecks()};
+      const I=buildIndex(),q=I.get(parent).node;
+      return {parents:I.get(team).node.children.length,ids:q.details.map(v=>v.id),kept:q.details[0].id===detail,checks:runChecks()};
     },detailCase);
     assert.equal(detailResult.parents,1);
     assert.equal(detailResult.ids.length,2);
@@ -174,14 +189,14 @@ async function main() {
     const ids=await page.evaluate(()=>{
       const s=defaultState();
       const add=(side,name)=>{
-        const d=mkNode(0,name+'部'),sec=mkNode(1,name+'課'),team=mkNode(2,name+'係');
+        const d=mkNode(2,name+'部'),sec=mkNode(3,name+'課'),team=mkNode(4,name+'係');
         sec.children.push(team);d.children.push(sec);s[side].push(d);return team;
       };
       const c=add('current','左架空'),r=add('revised','右架空');
       const a=mkTask('CI移管'),b=mkTask('CI同名'),p=mkTask('CI親'),q=mkTask('CI親');
       p.details=[mkDetail('CI詳細')];q.details=[mkDetail('CI詳細')];
       const dst=mkTask('CI同名');dst.originId=b.id;q.details[0].originId=p.details[0].id;
-      c.tasks.push(a,b,p);r.tasks.push(dst,q,...Array.from({length:8},(_,i)=>mkTask('CI業務'+i)));
+      c.children.push(a,b,p);r.children.push(dst,q,...Array.from({length:8},(_,i)=>mkTask('CI業務'+i)));
       s.meta.title='【架空】編集操作CI';setState(s);renderAll();setZoom(.65);
       return {a:a.id,b:b.id,dst:dst.id,p:p.id,q:q.id,d:p.details[0].id,e:q.details[0].id,team:r.id};
     });
@@ -241,7 +256,7 @@ async function main() {
       assert(!/drop-target|dropHint|drop-team/.test(await page.evaluate(()=>buildSvg('export').svg)));
       await snap('10-drop-team');
     });
-    assert(await page.evaluate(({a,team})=>state.links.some(l=>l.fromId===a&&buildIndex().get(l.toId)?.team.id===team),ids));
+    assert(await page.evaluate(({a,team})=>state.links.some(l=>l.fromId===a&&buildIndex().get(l.toId)?.organization.id===team),ids));
     await click('#btnUndo');assert.deepEqual(await snapshot(),dragBefore);
     // 何もない位置に移動した時も案内を切り替え、ドロップしてもデータを変えない。
     const empty=async()=>{
@@ -254,7 +269,7 @@ async function main() {
     });
     assert.deepEqual(await snapshot(),dragBefore);
     pass('#70 係・業務・詳細・無効領域のトースト、ドラッグ判定、確定、キャンセル、Undo、出力分離');
-    const names=()=>page.evaluate(({b,dst,d,e})=>[b,dst,d,e].map(id=>buildIndex().get(id).task.text),ids);
+    const names=()=>page.evaluate(({b,dst,d,e})=>[b,dst,d,e].map(id=>buildIndex().get(id).node.text),ids);
     await rect('task',ids.b).dblclick();
     await page.locator('#inlineName').fill('CI双方変更');
     assert(await page.locator('#renameDlg').isHidden());
@@ -284,7 +299,7 @@ async function main() {
     const saved=await download('mFile','#btnSave','interaction-saved.json');
     assert.deepEqual(JSON.parse(saved),renamed);
     await loadJson(path.join(out,'interaction-saved.json'));
-    await page.waitForFunction(({e})=>buildIndex().get(e)?.task.text==='CI変更元のみ',ids);
+    await page.waitForFunction(({e})=>buildIndex().get(e)?.node.text==='CI変更元のみ',ids);
     assert.deepEqual(await snapshot(),renamed);
     // 異名は確認せず変更元のみ。一覧編集のEnterは双方変更と次行追加を単一履歴にする。
     await rect('task',ids.e).dblclick();
@@ -302,12 +317,12 @@ async function main() {
     // #76・#77: 実ブラウザで3択と残存コピーの原子的な確定、識別情報を確認。
     const choiceCase=await page.evaluate(()=>{
       const s=defaultState();
-      const add=(side,name)=>{const d=mkNode(0,name+'部'),c=mkNode(1,name+'課'),t=mkNode(2,name+'係');c.children.push(t);d.children.push(c);s[side].push(d);return t;};
+      const add=(side,name)=>{const d=mkNode(2,name+'部'),c=mkNode(3,name+'課'),t=mkNode(4,name+'係');c.children.push(t);d.children.push(c);s[side].push(d);return t;};
       const a=add('current','移管元'),b=add('revised','移管先'),old=add('revised','残存');
-      a.tasks=[mkTask('業務A'),mkTask('業務B')];a.tasks[1].details=[mkDetail('受付'),mkDetail('保管')];
-      old.tasks=a.tasks.map(k=>cloneTask(k,true));
-      setState(s);renderAll();addNote(old.tasks[0].id);addNote(old.tasks[1].details[0].id);
-      return {ids:a.tasks.map(k=>k.id),to:b.id,oldTeam:old.id,old:old.tasks.flatMap(k=>[k.id,...detailsOf(k).map(d=>d.id)])};
+      a.children=[mkTask('業務A'),mkTask('業務B')];a.children[1].details=[mkDetail('受付'),mkDetail('保管')];
+      old.children=a.children.map(k=>cloneTask(k,true));
+      setState(s);renderAll();addNote(old.children[0].id);addNote(old.children[1].details[0].id);
+      return {ids:a.children.map(k=>k.id),to:b.id,oldTeam:old.id,old:old.children.flatMap(k=>[k.id,...detailsOf(k).map(d=>d.id)])};
     });
     const choiceBefore=await snapshot(),historyBefore=await page.evaluate(()=>JSON.stringify([undoStack,redoStack,lastSnap,localStorage.getItem(STORE_KEY)]));
     const startChoice=()=>page.evaluate(c=>performMulti(c.ids,'team',c.to),choiceCase);
@@ -329,7 +344,7 @@ async function main() {
     await startChoice();await click('#actionChoices [data-choice="team"]');
     await page.locator('#actionDlg[open]').waitFor();assert.deepEqual(await snapshot(),choiceBefore);
     await click('#actionChoices [data-choice="delete"]');
-    assert(await page.evaluate(c=>c.old.every(id=>!buildIndex().has(id))&&state.links.length===1&&state.links[0].fromType==='team'&&!state.notes.length,choiceCase));
+    assert(await page.evaluate(c=>c.old.every(id=>!buildIndex().has(id))&&state.links.length===1&&state.links[0].relation==='coverage'&&!state.notes.length,choiceCase));
     const moved=await snapshot();await click('#btnUndo');assert.deepEqual(await snapshot(),choiceBefore);await click('#btnRedo');assert.deepEqual(await snapshot(),moved);
     await click('#btnUndo');await page.evaluate(()=>copyToRevised());await page.locator('#actionDlg[open]').waitFor();
     await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
@@ -344,7 +359,7 @@ async function main() {
     assert(await page.evaluate(c=>!buildIndex().has(c.oldTeam)&&!state.notes.length,choiceCase));await click('#btnUndo');assert.deepEqual(await snapshot(),choiceBefore);
     for(const side of ['current','revised']){
       await page.evaluate(side=>openImport(false,side),side);
-      await page.locator('#impText').fill('部,課,係,業務,詳細,状態\nCI取込部,CI課,CI係,CI業務,,通常');
+      await page.locator('#impText').fill('L1,L2,L3,L4,L5,L6,状態\n,CI取込部,CI課,CI係,CI業務,,通常');
       await click('#impRun');await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
       assert(await page.locator('#importDlg').isVisible());await click('#impRun');await apply();
       assert((await snapshot())[side][0].name==='CI取込部');await click('#btnUndo');assert.deepEqual(await snapshot(),choiceBefore);
@@ -414,7 +429,7 @@ async function main() {
     // #81 実際の取り込みダイアログから同名組織を取り込み、予測・確定・履歴・保存を確認。
     await page.setViewportSize({width:1440,height:900});
     await page.evaluate(()=>{setState(defaultState());renderAll();});
-    const csv81='部,課,係,業務,詳細,状態\n架空A部,総務課,庶務係,文書管理,,\n架空B部,総務課,庶務係,施設管理,,';
+    const csv81='L1,L2,L3,L4,L5,L6,状態\n,架空A部,総務課,庶務係,文書管理,,\n,架空B部,総務課,庶務係,施設管理,,';
     const import81=async(side,csv)=>{
       await page.evaluate(side=>openImport(false,side),side);
       await page.locator('input[name=impMode][value=replace]').check();
@@ -424,11 +439,11 @@ async function main() {
     if(await page.locator('#actionDlg[open]').isVisible())await apply();
     const base81=await snapshot();
     await import81('revised',csv81.split('\n').map((v,i,a)=>i===0?v:a[a.length-i]).join('\n'));
-    assert.equal(await page.locator('#impTree .imp-status').filter({hasText:'組織：対応済み'}).count(),6);
+    assert.equal(await page.locator('#impTree .imp-status').filter({hasText:'対応済み'}).count(),6);
     // 予測ツリーがスクロール領域内に隠れない状態で画面を撮影する。
     const preview81=page.locator('#impTree');
     await preview81.scrollIntoViewIfNeeded();
-    await preview81.locator('.imp-status').filter({hasText:'組織：対応済み'}).last().scrollIntoViewIfNeeded();
+    await preview81.locator('.imp-status').filter({hasText:'対応済み'}).last().scrollIntoViewIfNeeded();
     await snap('20-org-match-preview');
     await preview81.screenshot({path:path.join(out,'22-org-match-tree.png'),animations:'disabled'});
     await click('#impRun');if(await page.locator('#actionDlg[open]').isVisible())await apply();
@@ -440,16 +455,16 @@ async function main() {
     await loadJson(path.join(out,'org-match.json'));
     await page.waitForFunction(()=>state.revised.length===2);
     assert.deepEqual(await snapshot(),done81);
-    await page.evaluate(()=>{state.meta.settings.alignLevel=2;renderAll();});
+    await page.evaluate(()=>{state.meta.settings.alignLevel=4;renderAll();});
     await assertDiagram();await snap('21-org-match-confirmed');
     pass('#81 同名課・係の取り込み予測・確定・Undo/Redo・保存再開・行揃え');
 
     // #80 係名・業務箱・課名の実ポインター操作と単一履歴を確認する。
     const bulk80=await page.evaluate(()=>{
-      const s=defaultState(),a=mkNode(0,'架空左部'),b=mkNode(0,'架空右部'),c=mkNode(1,'移管課'),d=mkNode(1,'受入課');
-      const x=mkNode(2,'甲係'),y=mkNode(2,'乙係'),z=mkNode(2,'甲係'),w=mkNode(2,'独立係');
-      const p=mkTask('文書管理');p.details=[mkDetail('受付'),mkDetail('保存')];x.tasks=[p];y.tasks=[mkTask('集計')];z.originId=x.id;z.tasks=[cloneTask(p,true)];w.tasks=[mkTask('独自業務','new')];
-      c.children=[x,y];d.children=[z,w];a.children=[c];b.children=[d];s.current=[a];s.revised=[b];s.meta.settings.alignLevel=1;
+      const s=defaultState(),a=mkNode(2,'架空左部'),b=mkNode(2,'架空右部'),c=mkNode(3,'移管課'),d=mkNode(3,'受入課');
+      const x=mkNode(4,'甲係'),y=mkNode(4,'乙係'),z=mkNode(4,'甲係'),w=mkNode(4,'独立係');
+      const p=mkTask('文書管理');p.details=[mkDetail('受付'),mkDetail('保存')];x.children=[p];y.children=[mkTask('集計')];z.originId=x.id;z.children=[cloneTask(p,true)];w.children=[mkTask('独自業務','new')];
+      c.children=[x,y];d.children=[z,w];a.children=[c];b.children=[d];s.current=[a];s.revised=[b];s.meta.settings.alignLevel=3;
       setState(s);renderAll();setZoom(.65);return {c:c.id,d:d.id,x:x.id,z:z.id};
     });
     await page.evaluate(()=>$('#toast').classList.remove('show'));
@@ -476,8 +491,8 @@ async function main() {
     assert((await page.locator('#actionItems').innerText()).includes('再利用')&&(await page.locator('#actionItems').innerText()).includes('新設'));
     await snap('25-bulk-section-choice');await apply();
     const done80=await snapshot();assert.equal(done80.links.length,2);assert.equal(done80.revised[0].children[0].children.length,3);
-    assert.equal(done80.revised[0].children[0].children[0].tasks[0].details.length,2);
-    assert.equal(done80.revised[0].children[0].children[1].tasks[0].text,'独自業務');
+    assert.equal(done80.revised[0].children[0].children[0].children[0].details.length,2);
+    assert.equal(done80.revised[0].children[0].children[1].children[0].text,'独自業務');
     await assertDiagram();await snap('26-bulk-section-confirmed');
     await click('#btnUndo');assert.deepEqual(await snapshot(),before80);await click('#btnRedo');assert.deepEqual(await snapshot(),done80);
     const save80=await download('mFile','#btnSave','bulk-transfer.json');assert.deepEqual(JSON.parse(save80),done80);
@@ -485,9 +500,9 @@ async function main() {
     assert.deepEqual(await snapshot(),done80);
     // 別の課に残存コピーを置き、詳細非表示・別倍率でも課全体の移管と整理を確認する。
     const residual80=await page.evaluate(s=>{
-      const dest=s.revised[0].children[0],source=s.current[0].children[0],other=mkNode(1,'元の課'),team=mkNode(2,'元の係');
-      team.tasks=[cloneTask(source.children[1].tasks[0],true)];other.children=[team];s.revised[0].children.push(other);
-      s.meta.settings.showDetails=false;setState(s);renderAll();setZoom(.60);$('#toast').classList.remove('show');
+      const dest=s.revised[0].children[0],source=s.current[0].children[0],other=mkNode(3,'元の課'),team=mkNode(4,'元の係');
+      team.children=[cloneTask(source.children[1].children[0],true)];other.children=[team];s.revised[0].children.push(other);
+      s.meta.settings.visibleLayers[5]=false;setState(s);renderAll();setZoom(.60);$('#toast').classList.remove('show');
       return {from:source.id,to:dest.id,other:team.id};
     },before80);
     const saved80=await snapshot(),hist80=await stable80();
@@ -497,22 +512,22 @@ async function main() {
     assert.deepEqual(await snapshot(),saved80);assert.equal(await stable80(),hist80);
     await snap('28-bulk-leftover-choice');
     await page.keyboard.press('Escape');
-    assert.equal(await page.evaluate(id=>buildIndex().get(id).node.tasks.length,residual80.other),1);
+    assert.equal(await page.evaluate(id=>buildIndex().get(id).node.children.length,residual80.other),1);
     await click('#btnUndo');assert.deepEqual(await snapshot(),saved80);
     await drag(rect('node',residual80.from),rect('node',residual80.to),async()=>{await assertDropToast('team','課全体');});
     await page.locator('#actionDlg[open]').waitFor();await apply();
     await page.locator('#actionTitle').filter({hasText:'コピーが残っています'}).waitFor();
     await click('#actionChoices [data-choice="delete"]');
-    assert.equal(await page.evaluate(id=>buildIndex().get(id).node.tasks.length,residual80.other),0);
+    assert.equal(await page.evaluate(id=>buildIndex().get(id).node.children.length,residual80.other),0);
     assert.equal(await page.evaluate(()=>undoStack.length),1);await click('#btnUndo');assert.deepEqual(await snapshot(),saved80);
     pass('#80 課移管の残存コピー一括確認・Esc保持・削除・Undo、詳細非表示と別倍率');
     pass('#80 係名・業務箱・課名の実ドラッグ・選択中止・一括確定・Undo/Redo・保存再開');
 
     // #90 現行課→改正後部の実ドラッグ、確認・取消、既存コピーの再利用、保存再開。
     const dept90=await page.evaluate(()=>{
-      const s=defaultState(),a=mkNode(0,'架空現行部'),b=mkNode(0,'架空移管先部'),c=mkNode(0,'架空別部'),sec=mkNode(1,'架空移管課'),tm=mkNode(2,'甲係'),k=mkTask('文書管理');
-      k.details=[mkDetail('受付'),mkDetail('保存')];tm.tasks=[k,mkTask('集計')];sec.children=[tm];a.children=[sec];
-      for(const dept of [b,c]){const sc=mkNode(1,'独立課','new'),team=mkNode(2,'独立係','new');team.tasks=[mkTask('独自業務','new')];sc.children=[team];dept.children=[sc];}
+      const s=defaultState(),a=mkNode(2,'架空現行部'),b=mkNode(2,'架空移管先部'),c=mkNode(2,'架空別部'),sec=mkNode(3,'架空移管課'),tm=mkNode(4,'甲係'),k=mkTask('文書管理');
+      k.details=[mkDetail('受付'),mkDetail('保存')];tm.children=[k,mkTask('集計')];sec.children=[tm];a.children=[sec];
+      for(const dept of [b,c]){const sc=mkNode(3,'独立課','new'),team=mkNode(4,'独立係','new');team.children=[mkTask('独自業務','new')];sc.children=[team];dept.children=[sc];}
       s.current=[a];s.revised=[b,c];setState(s);renderAll();setZoom(.60);$('#toast').classList.remove('show');
       return {from:sec.id,b:b.id,c:c.id};
     });
@@ -526,24 +541,42 @@ async function main() {
     await drag(rect('node',dept90.from),rect('node',dept90.b),async()=>{await assertDropToast('team','所属変更');});
     await page.locator('#actionDlg[open]').waitFor();await apply();
     const done90=await snapshot(),copy90=done90.revised[0].children[1];
-    assert.deepEqual(done90.current,before90.current);assert.equal(copy90.originId,dept90.from);assert.equal(copy90.children[0].tasks[0].details.length,2);assert.equal(done90.links.length,1);
+    assert.deepEqual(done90.current,before90.current);assert.equal(copy90.originId,dept90.from);assert.equal(copy90.children[0].children[0].details.length,2);assert.equal(done90.links.length,1);
     await assertDiagram();await snap('37-section-department-confirmed');
     await click('#btnUndo');assert.deepEqual(await snapshot(),before90);await click('#btnRedo');assert.deepEqual(await snapshot(),done90);
     const save90=await download('mFile','#btnSave','section-department.json');assert.deepEqual(JSON.parse(save90),done90);
     await loadJson(path.join(out,'section-department.json'));await page.waitForFunction(()=>state.links.length===1);assert.deepEqual(await snapshot(),done90);
-    await page.evaluate(id=>{const n=buildIndex().get(id).node;n.name='編集済み課';n.prevName='架空移管課';n.status='renamed';n.children[0].tasks[0].text='編集済み業務';commit();setZoom(.60);},copy90.id);
+    const mixed90=await page.evaluate(({copy,from})=>{
+      const I=buildIndex(),n=I.get(copy).node,source=I.get(from);
+      n.name='編集済み課';n.prevName='架空移管課';n.status='renamed';n.children[0].children[0].text='編集済み業務';
+      const direct=mkTask('独自の直轄業務'),directNote={id:newObjectId(),targetId:direct.id,text:'直轄業務の付箋',color:'yellow'};
+      n.children.push(direct);state.notes.push(directNote);
+      const linkSource=mkTask('部から移す業務');source.parent.children.push(linkSource);
+      state.links.push({id:newObjectId(),relation:'individual',fromId:linkSource.id,toId:direct.id,color:'#335577'});
+      const team=mkNode(4,'不足する係');team.children=[mkTask('追加の係業務')];source.node.children.push(team);
+      commit();setZoom(.60);
+      return {direct:direct.id,team:team.id};
+    },{copy:copy90.id,from:dept90.from});
     const edited90=await snapshot();
     await drag(rect('node',dept90.from),rect('node',dept90.c),async()=>{await assertDropToast('team','所属変更');});
     await page.locator('#actionDlg[open]').waitFor();assert((await page.locator('#actionItems').innerText()).includes('既存対応課を再利用'));await apply();
     const reparent90=await snapshot();
-    assert.equal(reparent90.revised[0].children.length,1);assert.deepEqual(reparent90.revised[1].children[1],edited90.revised[0].children[1]);assert.deepEqual(reparent90.links,edited90.links);
-    assert(await page.evaluate(id=>{const I=buildIndex(),x=I.get(id),svg=buildSvg('export').svg;return x.dept.id===state.revised[1].id&&svg.includes('編集済み課')&&svg.includes('編集済み業務')&&!svg.includes('drop-target');},copy90.id));
+    assert.equal(reparent90.revised[0].children.length,1);
+    const moved90=reparent90.revised[1].children[1],existing90=edited90.revised[0].children[1],added90=moved90.children.at(-1);
+    assert.deepEqual({...moved90,children:moved90.children.slice(0,-1)},existing90);
+    assert(moved90.children.some(n=>n.layer===5&&n.id===mixed90.direct));
+    assert.equal(added90.layer,4);assert.equal(added90.originId,mixed90.team);
+    assert.deepEqual(reparent90.notes,edited90.notes);
+    assert.deepEqual(reparent90.links.slice(0,-1),edited90.links);
+    assert(reparent90.links.some(l=>l.relation==='coverage'&&l.fromId===mixed90.team&&l.toId===added90.id));
+    assert.equal(await page.evaluate(()=>undoStack.length),2);
+    assert(await page.evaluate(id=>{const I=buildIndex(),x=I.get(id),svg=buildSvg('export').svg;return x.scope.id===state.revised[1].id&&svg.includes('編集済み課')&&svg.includes('編集済み業務')&&!svg.includes('drop-target');},copy90.id));
     await assertDiagram();await snap('38-section-department-reused');
     await click('#btnUndo');assert.deepEqual(await snapshot(),edited90);await click('#btnRedo');assert.deepEqual(await snapshot(),reparent90);
-    pass('#90 課→部の実ドラッグ・Esc中止・新規作成・既存対応課再利用・編集保持・Undo/Redo・保存再開・SVG');
+    pass('#90/#106 課→部の実ドラッグ・既存対応課再利用・直轄業務と付箋の保持・不足する係の追加・Undo/Redo・保存再開・SVG');
     // #90 管理者が再現した内蔵見本そのものをドラッグする。
     const sample90=await page.evaluate(()=>{
-      setState(normalize(sampleState()));renderAll();setZoom(.55);$('#toast').classList.remove('show');
+      setState(sampleState());renderAll();setZoom(.55);$('#toast').classList.remove('show');
       return {from:state.current[1].children[0].id,to:state.revised[1].id,copy:state.revised[1].children[0].id,dx:state.revised[2].children[0].children[0].id};
     });
     const sampleBefore90=await snapshot(),sampleHist90=await stable80();
@@ -621,14 +654,14 @@ async function main() {
     const imported64=await snapshot();
     const check64=await page.evaluate(()=>{const c=runChecks();return {leaks:c.leaks.length,orphans:c.orphans.length};});
     report.cityImport=check64;
-    assert.equal(check64.leaks,6);assert.equal(check64.orphans,4);
+    assert.deepEqual(check64,{leaks:6,orphans:4},'都市CSVの引き継ぎ漏れ・出所不明件数');
     const importSaved64=await download('mFile','#btnSave','64-city-import.json');
     assert.deepEqual(JSON.parse(importSaved64),imported64);
     await loadJson(path.join(root,'samples/sample-city-reorg.json'));
     await page.waitForFunction(()=>state.meta.title.includes('サンプル市')&&runChecks().leaks.length===0&&runChecks().orphans.length===0);
     const city64=await snapshot();
     await loadJson(path.join(out,'64-city-import.json'));
-    await page.waitForFunction(()=>runChecks().leaks.length===6&&runChecks().orphans.length===4);
+    await page.waitForFunction(c=>runChecks().leaks.length===c.leaks&&runChecks().orphans.length===c.orphans,check64);
     assert.deepEqual(await snapshot(),imported64);
     await snap('64-04-imported-checks');
     pass('#64 白紙・CSV警告・現行73業務・コピー・Undo/Redo・両側取込・JSON往復');
@@ -642,11 +675,11 @@ async function main() {
     assert.equal(csv64.subarray(0,3).toString('hex'),'efbbbf');
     const encodeCsv64=rows=>'\uFEFF'+rows.map(r=>r.map(v=>{const t=String(v??'');return /[",\r\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;}).join(',')).join('\r\n');
     assert.equal(csv64.toString('utf8'),encodeCsv64(expectedCsv64));
-    assert(expectedCsv64.every(row=>row.length===12));
+    assert(expectedCsv64.every(row=>row.length===14));
     assert(expectedCsv64.some(row=>row.includes('土地・家屋の評価')));
     await fs.writeFile(path.join(out,'64-city-rows.json'),JSON.stringify(expectedCsv64,null,2));
     const data64=await snapshot();
-    for(const [level,style] of [[0,'curve'],[1,'elbow'],[2,'straight']]){
+    for(const [level,style] of [[2,'curve'],[3,'elbow'],[4,'straight']]){
       await page.evaluate(([level,style])=>{state.meta.settings.alignLevel=level;state.meta.settings.arrowStyle=style;renderAll();},[level,style]);
       await assertDiagram();
       const output=await page.evaluate(()=>buildSvg('export').svg);
@@ -656,7 +689,7 @@ async function main() {
       assert.deepEqual(await page.evaluate(()=>transitionRows()),expectedCsv64);
     }
     assert.deepEqual((await snapshot()).links,data64.links);
-    await page.evaluate(()=>{state.meta.settings.alignLevel=1;state.meta.settings.arrowStyle='curve';renderAll();});
+    await page.evaluate(()=>{state.meta.settings.alignLevel=3;state.meta.settings.arrowStyle='curve';renderAll();});
     await menu('mView','#btnSearch');
     await page.locator('#searchQuery').fill('職員研修');
     assert(!(await page.locator('#searchCount').innerText()).includes('/0'));
@@ -723,17 +756,17 @@ async function main() {
 
     // #64 ページ間参照：既存関数テストの架空8係×9業務を実PDFでも確認。
     const fixture64=await page.evaluate(()=>{
-      const d=defaultState(),c=mkNode(0,'架空部'),r=mkNode(0,'架空部'),cs=mkNode(1,'課'),rs=mkNode(1,'課');
+      const d=defaultState(),c=mkNode(2,'架空部'),r=mkNode(2,'架空部'),cs=mkNode(3,'課'),rs=mkNode(3,'課');
       r.originId=c.id;rs.originId=cs.id;c.children=[cs];r.children=[rs];d.current=[c];d.revised=[r];
       const source=mkTask('共通移管');source.details=[mkDetail('移管元')];
       for(let i=0;i<8;i++){
-        const a=mkNode(2,'係'+i),b=mkNode(2,'係'+i);b.originId=a.id;cs.children.push(a);rs.children.push(b);
-        for(let j=0;j<9;j++){const k=mkTask('定例'+i+'-'+j);a.tasks.push(k);b.tasks.push(cloneTask(k,true));}
-        if(i===0)a.tasks.push(source);
-        const t=mkTask('移管先'+i);t.details=[mkDetail('移管先')];b.tasks.push(t);
-        d.links.push({id:'across'+i,fromType:'detail',fromId:source.details[0].id,toType:'detail',toId:t.details[0].id,color:''});
+        const a=mkNode(4,'係'+i),b=mkNode(4,'係'+i);b.originId=a.id;cs.children.push(a);rs.children.push(b);
+        for(let j=0;j<9;j++){const k=mkTask('定例'+i+'-'+j);a.children.push(k);b.children.push(cloneTask(k,true));}
+        if(i===0)a.children.push(source);
+        const t=mkTask('移管先'+i);t.details=[mkDetail('移管先')];b.children.push(t);
+        d.links.push({id:'across'+i,relation:'individual',fromId:source.details[0].id,toId:t.details[0].id,color:''});
       }
-      d.meta.title='架空・ページ間参照検証';d.meta.settings.alignLevel=2;d.meta.settings.arrowStyle='elbow';d.meta.settings.showDetails=true;
+      d.meta.title='架空・ページ間参照検証';d.meta.settings.alignLevel=4;d.meta.settings.arrowStyle='elbow';d.meta.settings.visibleLayers[5]=true;
       setState(d);renderAll();return state;
     });
     await fs.writeFile(path.join(out,'64-print-ref.json'),JSON.stringify(fixture64,null,2));
@@ -758,8 +791,8 @@ async function main() {
 
     // #97 外部入力の表示・CSV実出力・SVG・印刷。架空データの文字列と保存モデルを照合する。
     const special97=await page.evaluate(()=>{
-      const d=defaultState(),dep=mkNode(0,'架空部'),sec=mkNode(1,'架空課'),team=mkNode(2,'架空係');
-      d.meta.title='架空 ＜確認＞';dep.children=[sec];sec.children=[team];team.tasks=[mkTask('=文字列'),mkTask('<確認>&"')];d.current=[dep];return d;
+      const d=defaultState(),dep=mkNode(2,'架空部'),sec=mkNode(3,'架空課'),team=mkNode(4,'架空係');
+      d.meta.title='架空 ＜確認＞';dep.children=[sec];sec.children=[team];team.children=[mkTask('=文字列'),mkTask('<確認>&"')];d.current=[dep];return d;
     });
     await page.locator('#fileInput').setInputFiles({name:'security-fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(special97))});
     await apply();await page.waitForFunction(()=>state.meta.title==='架空 ＜確認＞');
@@ -785,6 +818,157 @@ async function main() {
     await page.evaluate(()=>{localStorage.removeItem(STORE_KEY);localStorage.setItem(AUTOSAVE_KEY,'1');});
     pass('#97 自動保存の復元失敗時に元の保存データを保護');
     report.csp.push(...await page.evaluate(() => window.__ciCsp || []));
+    await loadJson(path.join(root,'samples/sample-schema7-quality.json'));
+    await page.waitForFunction(()=>buildIndex().has('c_bureau'));
+    await assertDiagram();await click('#btnZoomFit');await snap('94-schema7-quality');
+    const mixed=await snapshot();
+    assert.deepEqual(await page.evaluate(()=>schema7LayoutColumns(state).layers),[1,2,3,4,5]);
+    assert(await page.evaluate(()=>{const o=buildSvg('export');return ['c_direct','c_system','c_receive'].every(id=>o.anchors.task[id])&&o.anchors.org.c_empty&&!/NaN|data-kind=/.test(o.svg);}));
+    await rect('node','c_bureau').click();
+    await page.getByRole('button',{name:'＋ 課を追加',exact:true}).click();
+    const added=await page.evaluate(()=>buildIndex().get(ui.selected.id));
+    assert.equal(added.layer,3);assert.equal(added.parentId,'c_bureau');
+    assert.notDeepEqual(await snapshot(),mixed);await click('#btnUndo');assert.deepEqual(await snapshot(),mixed);
+    await rect('node','c_section').click();
+    const retire=()=>page.locator('#panel label').filter({hasText:/^廃止$/}).click();
+    await retire();assert.match(await page.locator('#actionDlg').innerText(),/影響する業務・詳細.*リンク.*コピー元/);
+    await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),mixed);
+    await retire();await apply();
+    assert(await page.evaluate(()=>buildIndex().get('c_section').node.status==='abolished'&&!state.links.some(l=>l.fromId==='c_store')&&schema7Validate(state).size>0));
+    await click('#btnUndo');assert.deepEqual(await snapshot(),mixed);
+    await menu('mFile','#btnImport');
+    await page.locator('input[name=impSide][value=current]').check();
+    const csv7='L1,L2,L3,L4,L5,L6,状態\n架空局,,架空課,,業務,,通常';
+    const conflict=csv7+'\n架空局,,架空課,,業務,,廃止';
+    const guarded=()=>page.evaluate(()=>JSON.stringify([state,undoStack,redoStack,lastSnap,localStorage.getItem(STORE_KEY)]));
+    const beforeConflict=await guarded();
+    for(const mode of ['append','replace']){
+      await page.locator('input[name=impMode][value='+mode+']').check();
+      await page.locator('#impText').fill(conflict);
+      assert(await page.locator('#impRun').isDisabled());
+      assert.match(await page.locator('#impWarnings').innerText(),/3行目と2行目.*架空局.*業務/);
+      assert.equal(await guarded(),beforeConflict);
+    }
+    await page.locator('input[name=impMode][value=append]').check();
+    await page.locator('#impText').fill(csv7);await click('#impRun');
+    const addedCsv=await snapshot();assert.equal(addedCsv.current.at(-1).children[0].children[0].text,'業務');
+    assert.equal(addedCsv.current.at(-1).children[0].layer,3);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),mixed);
+    await click('#btnRedo');assert.deepEqual(await snapshot(),addedCsv);
+    pass('#94-A スキーマ7の4階層・省略・直轄・空組織の編集とCSV状態矛盾の原子的中止');
+    if(!await page.evaluate(()=>ui.autosave)){await click('[data-menu="mFile"]');await page.locator('label.switch:has(#chkAutosave)').click();await page.keyboard.press('Escape');}
+    const storage7=await page.evaluate(()=>{
+      const oldData='otm:v1:'+location.pathname,oldPref='otm:autosave:'+location.pathname;
+      localStorage.setItem(oldData,'old-format');localStorage.setItem(oldPref,'0');
+      const saved=localStorage.getItem(STORE_KEY);localStorage.removeItem(AUTOSAVE_KEY);
+      return {oldData,oldPref,saved};
+    });
+    assert.deepEqual(JSON.parse(storage7.saved),addedCsv);
+    report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
+    await page.reload();await page.waitForFunction(()=>!ui.autosave);
+    assert.notDeepEqual(await snapshot(),addedCsv);
+    await page.evaluate(()=>localStorage.setItem(AUTOSAVE_KEY,'1'));
+    report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
+    await page.reload();await page.waitForFunction(()=>ui.autosave&&state.current.at(-1)?.name==='架空局');
+    assert.deepEqual(await snapshot(),addedCsv);
+    assert.deepEqual(await page.evaluate(({oldData,oldPref})=>[localStorage.getItem(oldData),localStorage.getItem(oldPref)],storage7),['old-format','0']);
+    pass('#94-A 新自動保存領域の保存・復元と旧データ・旧OFFの保護');
+
+    const review106=await page.evaluate(()=>{
+      const fixture=schema7Blank(),used=new Set();
+      for(const side of ['current','revised']){
+        const prefix=side==='current'?'c_':'r_';
+        const node=(layer,key,children=[])=>{
+          const n={...schema7Node(layer,key,used),id:prefix+key};
+          if(layer<=4)n.children=children;
+          if(layer===5)n.details=children;
+          if(side==='revised'&&layer<=4)n.originId='c_'+key;
+          return n;
+        };
+        fixture[side].push(node(1,'bureau',[
+          node(2,'selected',[node(4,'team',[node(5,'task',[node(6,'detail')])])]),
+          node(2,'sibling',[node(5,'siblingWork')]),
+          node(3,'omitted',[node(5,'omittedWork')]),node(5,'direct')
+        ]));
+      }
+      const relation=(key,type)=>({id:'link_'+key,fromId:'c_'+key,toId:'r_'+key,relation:type,color:''});
+      fixture.links=[{...relation('bureau','organization'),color:'#123456'},relation('detail','individual'),relation('siblingWork','individual')];
+      fixture.notes=['detail','siblingWork','bureau'].map(key=>({id:'note_'+key,targetId:'c_'+key,text:'付箋 '+key,color:'yellow'}));
+      Object.assign(fixture.meta.settings,{includeNotes:true,alignLevel:1});
+      setState(fixture);
+      const I=schema7Validate(state),before=JSON.stringify(state);
+      const deptScope=departmentExportPlan('current','all').find(d=>d.focusId==='c_selected');
+      const output=imageLayout({deptScope},false);
+      const scene=o=>({
+        organizations:Object.keys(o.anchors.org).sort(),rows:Object.keys(o.anchors.task).sort(),notes:o.noteIds.sort()
+      });
+      const selected=scene(output);
+      const aligned=bandRows(output.bands[0]).some(r=>r.current?.n.id==='c_bureau'&&r.revised?.n.id==='r_bureau');
+      const outputLinks={individual:output.legendUsed.has('inner'),outside:output.svg.includes('#123456')};
+      const unchanged=JSON.stringify(state)===before;
+      state.meta.settings.hidden=['c_selected','r_selected','c_sibling','r_sibling'];
+      const filtered=buildSvg('edit');
+      const filteredLinks=filtered.interactionLinks.flatMap(l=>l.members);
+      fixture.meta.settings.hidden=[];
+      fixture.meta.settings.alignLevel=3;
+
+      const checks=runChecks(),row=I.get('c_direct');
+      const related=rowLinks(row,I,rowLinkIndex()).map(l=>l.relation);
+      const coverage=JSON.parse(JSON.stringify(state));
+      coverage.links[0].relation='coverage';
+      const covered=schema7Analyze(coverage);
+      const coveredRelated=rowLinks(row,I,rowLinkIndex(coverage)).map(l=>l.relation);
+      const detailRelated=rowLinks(I.get('c_detail'),I,rowLinkIndex()).map(l=>l.relation);
+      const quality={
+        organizationOnly:[checks.leaks.includes('c_direct'),checks.orphans.includes('r_direct')],
+        coverage:[covered.leaks.includes('c_direct'),covered.orphans.includes('r_direct')],
+        detail:[checks.leaks.includes('c_detail'),checks.orphans.includes('r_detail')]
+      };
+
+      const copied=schema7PlanCopy(fixture);
+      copied.meta.settings.alignLevel=1;
+      copied.meta.settings.onlyChanged=true;
+      copied.revised[0].children[1].children[0].text='変更した業務';
+      setState(copied);
+      const changed=Object.keys(buildSvg('edit').anchors.task).map(id=>buildIndex().get(id).node.text).sort();
+
+      setState(schema7Parse(JSON.stringify(fixture)));renderAll();
+      toggleDeptFold('c_selected');toggleDeptFold('c_bureau');
+      const folds=()=>[...ui.foldedDepts].sort();
+      state.meta.title='折りたたみ中の編集';commit();
+      const edited=folds(),visibleAfterEdit=!!document.querySelector('[data-kind="deptFold"][data-id="c_selected"]');
+      undo();const undone=folds();
+      redo();const redone=folds();
+      deleteNode(buildIndex().get('c_selected'),true);const deleted=folds();
+      const validated=schema7Validate(schema7Parse(JSON.stringify(state)));
+      const referencesRemoved=!validated.has('c_selected')&&!state.notes.some(n=>n.id==='note_detail')&&!state.links.some(l=>l.id==='link_detail');
+      undo();const restored=folds();
+      redo();const redeleted=folds();
+      return {selected,aligned,outputLinks,unchanged,filtered:scene(filtered),filteredLinks,
+        changed,related,coveredRelated,detailRelated,quality,edited,visibleAfterEdit,undone,redone,deleted,restored,redeleted,referencesRemoved};
+    });
+    report.review106=review106;
+    assert.deepEqual(review106.selected,{
+      organizations:['c_bureau','c_selected','c_team','r_bureau','r_selected','r_team'],
+      rows:['c_detail','c_task','r_detail','r_task'],notes:['note_detail']
+    });
+    assert(review106.aligned&&review106.unchanged);
+    assert.deepEqual(review106.outputLinks,{individual:true,outside:false});
+    assert.deepEqual(review106.filtered,{
+      organizations:['c_bureau','c_omitted','r_bureau','r_omitted'],
+      rows:['c_direct','c_omittedWork','r_direct','r_omittedWork'],notes:['note_bureau']
+    });
+    assert.deepEqual(review106.filteredLinks,['link_bureau']);
+    assert.deepEqual(review106.changed,['siblingWork','変更した業務']);
+    assert.deepEqual(review106.related,[]);
+    assert.deepEqual(review106.coveredRelated,['coverage']);
+    assert.deepEqual(review106.detailRelated,['individual']);
+    assert.deepEqual(review106.quality,{organizationOnly:[true,true],coverage:[false,false],detail:[false,false]});
+    for(const key of ['edited','undone','redone'])assert.deepEqual(review106[key],['c_bureau','c_selected']);
+    for(const key of ['deleted','restored','redeleted'])assert.deepEqual(review106[key],['c_bureau']);
+    assert(review106.visibleAfterEdit&&review106.referencesRemoved);
+    pass('#106 局行揃えと部別出力・省略経路と直轄の絞り込み・移管リンクの意味・折りたたみと履歴');
+    report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
     try{
