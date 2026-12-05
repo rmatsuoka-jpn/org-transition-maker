@@ -6,6 +6,66 @@ const testSource=String.raw`
 renderDiagram=()=>{};renderToolbar=()=>{};renderPanel=()=>{};toast=()=>{};
   requestChoice=(spec,done)=>done(confirm(spec.title+'\n'+spec.summary)?spec.choices[0].id:spec.safe);
 const report=[],assert=(cond,msg)=>{if(!cond)throw Error(msg);report.push(msg);};
+function schema7FoundationScenarios(){
+  const report=[],assert=(ok,msg)=>{if(!ok)throw Error(msg);report.push(msg);};
+  let counter=0;const random={getRandomValues(b){b.fill(0);b[0]=++counter;return b;}};
+  const used=new Set(),s=schema7Blank(used,random);
+  const org=(layer,name,children=[])=>({id:schema7NewId(used,random),layer,name,status:'normal',prevName:'',note:'',children});
+  const detail={id:schema7NewId(used,random),layer:6,text:'受付',status:'normal'};
+  const task={id:schema7NewId(used,random),layer:5,text:'文書',status:'normal',details:[detail]};
+  const direct={id:schema7NewId(used,random),layer:5,text:'直轄',status:'normal',details:[]};
+  const team=org(4,'係',[task]),section=org(3,'課',[team,direct]),dept=org(2,'部',[section]);
+  const empty=org(3,'空課'),bureau=org(1,'局',[dept,empty]);
+  const target=org(3,'新課');target.originId=section.id;
+  const rt={id:schema7NewId(used,random),layer:5,text:'文書',status:'normal',details:[],originId:task.id};target.children.push(rt);
+  s.current=[bureau];s.revised=[target];
+  const link=(relation,fromId,toId)=>({id:schema7NewId(used,random),relation,fromId,toId,color:''});
+  s.links=[link('individual',detail.id,rt.id),link('coverage',team.id,rt.id),link('organization',empty.id,target.id)];
+  s.notes=[{id:schema7NewId(used,random),targetId:empty.id,text:'組織メモ',color:'yellow'}];
+  const before=JSON.stringify(s),I=schema7Validate(s);
+  assert(JSON.stringify(s)===before,'#94-A 検証・索引は正本を変更しない');
+  assert(I.get(direct.id).parentId===section.id&&I.get(detail.id).parentId===task.id&&I.get(empty.id).layer===3,'#94-A 直轄・詳細・空組織の索引');
+  assert(I.get(team.id).list===section.children&&I.get(team.id).position===0&&I.get(direct.id).position===1,'#94-A 格納位置と所属を導出');
+  assert(schema7PathFields(I.get(empty.id)).join('|')==='局||空課|||','#94-A 任意省略の6レイヤー経路');
+  assert(schema7Scope(I.get(detail.id))===dept&&schema7Scope(I.get(empty.id))===bureau,'#94-A L2優先・最上位の代替');
+  assert(schema7ScopeLabels(I).outer==='組織間移管','#94-A L2省略時の名称');
+  assert(schema7ScopeLabels(schema7Index({...s,current:[dept],revised:[]})).inner==='部内異動','#94-A L2ありの名称');
+  assert(JSON.stringify(schema7Parse('\uFEFF'+before))===before,'#94-A schema7往復・BOM・ID保持');
+  const identity=schema7ContentIdentity(s,'current');
+  const renamed=JSON.parse(before);renamed.current[0].name='別名';
+  assert(schema7ContentIdentity(renamed,'current')!==identity,'#94-A 内容変更の照合');
+  const reordered=JSON.parse(before);reordered.current[0]=Object.fromEntries(Object.entries(reordered.current[0]).reverse());
+  assert(schema7ContentIdentity(reordered,'current')===identity,'#94-A 内容同一・プロパティ順の差を無視');
+  for(const mutate of [
+    v=>v.schemaVersion=6,v=>delete v.schemaVersion,v=>v.schemaVersion=8,
+    v=>v.current[0].children[0].layer=1,v=>v.current[0].children[0].layer=6,
+    v=>v.current[0].children.push({id:'bad',layer:6,text:'bad',status:'normal'}),
+    v=>v.current[0].id=v.revised[0].id,v=>v.diagramId=v.current[0].id,
+    v=>v.current[0].skip=true,v=>v.current[0].legacySkip=true,v=>v.current[0].tasks=[],
+    v=>v.current[0].name={},v=>v.current[0].children=null,
+    v=>v.revised[0].originId='missing',v=>v.revised[0].originId=task.id,
+    v=>v.current[0].originId=v.revised[0].id,
+    v=>v.links[0].toId='missing',v=>v.links[0].toId=detail.id,
+    v=>v.links[0].relation='organization',v=>v.links[0].fromType='detail',
+    v=>v.links.push({...v.links[0],id:'another-link'}),
+    v=>v.links[0].color='url(x)',v=>v.notes[0].targetId='missing',
+    v=>v.notes[0].id=v.links[0].id,v=>v.meta.settings.visibleLayers=[true],
+    v=>v.meta.settings.hidden=['missing'],v=>v.meta.settings.diagramWidths=[112,130,130,236],
+    v=>v.current[0].name='x'.repeat(16385)
+  ]){
+    const invalid=JSON.parse(before);mutate(invalid);let rejected=false;
+    try{schema7Parse(JSON.stringify(invalid));}catch(e){rejected=true;}
+    assert(rejected,'#94-A 不正形式・階層・参照・設定の拒否');
+  }
+  assert(JSON.stringify(s)===before,'#94-A 拒否後も元データを保持');
+  const keys=schema7StorageKeys('/test'),values=new Map([['otm:autosave:/test','0'],['otm:v1:/test','old']]);
+  const storage={getItem:k=>values.get(k)??null};
+  assert(keys.data!=='otm:v1:/test'&&!schema7AutosavePreference(storage,'/test'),'#94-A 保存キー分離・旧OFF尊重');
+  values.set(keys.autosave,'1');
+  assert(schema7AutosavePreference(storage,'/test')&&values.get('otm:v1:/test')==='old'&&values.get('otm:autosave:/test')==='0','#94-A 新設定を優先・旧領域不変');
+  return report;
+}
+report.push(...schema7FoundationScenarios());
 const clean=()=>{const c=runChecks();return c.leaks.length===0&&c.orphans.length===0;};
 // #97 外部入力の境界。正式形式の往復と保存モデルを変更しないCSV処理。
 {
