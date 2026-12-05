@@ -95,7 +95,8 @@ $root = Join-Path ([IO.Path]::GetTempPath()) ("otm-$tag-" + [guid]::NewGuid().To
 [void](New-Item -ItemType Directory -Path $root)
 Write-Host "Candidate and verification files: $root"
 $sourceZip = Join-Path $root 'source.zip'
-Run 'git' @('-C',$RepoDir,'archive','--format=zip',"--output=$sourceZip",$Commit,'org-transition-maker.html',$ManualPath,'CHANGELOG.md') | Out-Host
+# Keep the archived bytes identical to Git blobs, including on Windows with core.autocrlf enabled.
+Run 'git' @('-C',$RepoDir,'-c','core.autocrlf=false','archive','--format=zip',"--output=$sourceZip",$Commit,'org-transition-maker.html',$ManualPath,'CHANGELOG.md') | Out-Host
 $src = Join-Path $root 'source'
 Expand-Archive -LiteralPath $sourceZip -DestinationPath $src
 $dist = Join-Path $root 'dist'
