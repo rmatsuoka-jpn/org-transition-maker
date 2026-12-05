@@ -170,6 +170,29 @@ function schema7SummaryScenarios(){
   return report;
 }
 report.push(...schema7SummaryScenarios());
+function schema7LayoutScenarios(quality7){
+  const report=[],assert=(ok,msg)=>{if(!ok)throw Error(msg);report.push(msg);};
+  const s=schema7Parse(quality7),I=schema7Index(s),before=JSON.stringify(s);
+  const cols=schema7LayoutColumns(s,I);
+  assert(cols.layers.join() ==='1,2,3,4,5'&&cols.columnByLayer.get(5)===cols.columnByLayer.get(6),'#94-A 両側共通の列と詳細の業務欄');
+  const only={...s,current:[s.current[0].children[1]],revised:[]};
+  const reduced=schema7LayoutColumns(only);
+  assert(reduced.layers.join()==='3,5'&&reduced.columnByLayer.get(3)===0,'#94-A 存在しない組織レイヤーの列を詰める');
+  for(const level of [1,2,3,4]){
+    const p=schema7LayoutUnits(s,level,I);
+    assert([...I.keys()].every(id=>p.byNode.has(id)),'#94-A 全実在要素が描画単位または祖先に含まれる');
+    assert([...I.values()].filter(e=>e.layer>=5).every(e=>p.owner.has(e.node.id)&&p.byNode.get(e.node.id).length===1),'#94-A 業務・詳細は重複配置しない');
+  }
+  const p=schema7LayoutUnits(s,4,I),u=p.owner.get('c_direct'),empty=p.owner.get('c_empty');
+  assert(u.directOnly&&u.n.id==='c_section'&&u.parents.at(-1).id==='c_section'&&u.nodes.map(n=>n.id).join()==='c_direct','#94-A 上位直轄業務を実在親の独立描画単位にする');
+  assert(!empty.directOnly&&empty.nodes[0].id==='c_empty'&&!empty.nodes[0].children.length,'#94-A 空組織も実在する描画単位');
+  assert(p.owner.get('c_system').scopeIds.join()==='c_bureau','#94-A L2省略経路の範囲は最上位実在組織');
+  const edges=schema7StructureEdges(I);
+  assert(edges.some(e=>e.fromId==='c_bureau'&&e.toId==='c_independent'&&e.toKind==='organization')&&edges.some(e=>e.fromId==='c_section'&&e.toId==='c_section'&&e.toKind==='work'),'#94-A 中間層を経由しない構造線と直轄業務欄');
+  assert(edges.every(e=>I.has(e.fromId)&&I.has(e.toId))&&JSON.stringify(s)===before,'#94-A 描画投影は架空のID・保存変更を生まない');
+  return report;
+}
+report.push(...schema7LayoutScenarios(quality7));
 {
   const q=schema7Parse(quality7),before=JSON.stringify(q),analysis=schema7Analyze(q),counts=schema7SummaryCounts(analysis);
   assert(!analysis.leaks.length&&!analysis.orphans.length,'#94-A 品質確認用JSON：業務・詳細の漏れ・出所不明なし');
