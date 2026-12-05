@@ -1,6 +1,13 @@
 # Windows + installed Microsoft Word. No UI interaction, no git push or release.
 # Run from the checked-out release branch: powershell -NoProfile -File docs/manual/prepare-v101.ps1
 $ErrorActionPreference = 'Stop'
+# On the tested Windows host, Word's PDF conversion stalls under Windows PowerShell.
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    $pwsh = Get-Command pwsh.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (!$pwsh) { throw 'PowerShell 7 (pwsh.exe) is required for Word PDF conversion.' }
+    & $pwsh.Source -NoProfile -File $PSCommandPath
+    exit $LASTEXITCODE
+}
 $manualDir = $PSScriptRoot
 $source = Join-Path $manualDir 'manual-v100.docx'
 $changes = Join-Path $manualDir 'v101-changes.md'
@@ -67,19 +74,53 @@ try {
     $doc.Repaginate()
     $afterPages = $doc.ComputeStatistics(2)
     $doc.Save()
-    $doc.ExportAsFixedFormat($pdf,17)
+    $doc.Close($false)
+    $doc = $null
+    # Use a fresh Word session to export the saved candidate.
+    $word.Quit()
+    [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($word)
+    $word = $null
+    $word = New-Object -ComObject Word.Application
+    $word.Visible = $false
+    $word.DisplayAlerts = 0
+    $word.AutomationSecurity = 3
+    $doc = $word.Documents.Open($docx, $false, $true, $false)
+    $doc.SaveAs2($pdf, 17)
     $doc.Close($false)
     $doc = $null
     if (!(Test-Path -LiteralPath $pdf) -or (Get-Item -LiteralPath $pdf).Length -lt 1024) {
         throw 'PDF was not generated.'
     }
-    Copy-Item -LiteralPath $docx -Destination $outDocx
-    Copy-Item -LiteralPath $pdf -Destination $outPdf
+    # Keep the document properties consistent with the cover and the original's anonymity.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::Open($docx, [IO.Compression.ZipArchiveMode]::Update)
+    try {
+        $core = $archive.GetEntry('docProps/core.xml')
+        $properties = [xml]::new()
+        $properties.PreserveWhitespace = $true
+        $stream = $core.Open()
+        try {
+            $properties.Load($stream)
+            $properties.DocumentElement.version = '1.0.1'
+            $properties.DocumentElement.lastModifiedBy = ''
+            $stream.SetLength(0)
+            $properties.Save($stream)
+        } finally {
+            $stream.Dispose()
+        }
+    } finally {
+        $archive.Dispose()
+    }
+    [IO.File]::Copy($docx, $outDocx)
+    [IO.File]::Copy($pdf, $outPdf)
     Write-Host "Manual pages: $beforePages -> $afterPages"
     Get-FileHash -Algorithm SHA256 -LiteralPath $outDocx,$outPdf | Format-Table -AutoSize
     Write-Host 'Candidate files created. Review cover, changed text, appendix, and page count before committing. Original unchanged.'
 } finally {
     if ($null -ne $doc) { try { $doc.Close($false) } catch {} }
     if ($null -ne $word) { try { $word.Quit() } catch {} }
-    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $docx,$pdf -ErrorAction SilentlyContinue
+    if ((Get-ChildItem -LiteralPath $tmp -Force | Measure-Object).Count -eq 0) {
+        Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
+    }
 }
