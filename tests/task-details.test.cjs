@@ -66,6 +66,46 @@ function schema7FoundationScenarios(){
   return report;
 }
 report.push(...schema7FoundationScenarios());
+function schema7EditScenarios(){
+  const report=[],assert=(ok,msg)=>{if(!ok)throw Error(msg);report.push(msg);};
+  let counter=0;const random={getRandomValues(b){b.fill(0);b[0]=++counter;return b;}};
+  const used=new Set(),s=schema7Blank(used,random),node=(layer,name,status)=>schema7Node(layer,name,used,status,random);
+  const root=node(1,'局'),dept=node(2,'部'),empty=node(4,'空係'),direct=node(5,'直轄業務'),detail=node(6,'通常'),abolishedDetail=node(6,'廃止','abolished');
+  const finished=node(5,'全部廃止'),finishedDetail=node(6,'廃止','abolished'),abolishedOrg=node(3,'廃止課','abolished');
+  direct.details=[detail,abolishedDetail];finished.details=[finishedDetail];dept.children=[empty,direct,finished,abolishedOrg];root.children=[dept];s.current=[root];
+  const revised=node(2,'部');revised.originId=dept.id;
+  const copiedTask=node(5,'直轄業務');copiedTask.originId=direct.id;revised.children=[copiedTask];s.revised=[revised];
+  s.links=[{id:schema7NewId(used,random),fromId:direct.id,toId:copiedTask.id,relation:'individual',color:''}];
+  const note={id:schema7NewId(used,random),targetId:empty.id,text:'空組織メモ',color:'yellow'};
+  const revisedNote={id:schema7NewId(used,random),targetId:copiedTask.id,text:'改正後',color:'blue'};s.notes=[note,revisedNote];
+  s.meta.settings.hidden=[empty.id,revised.id];
+  const original=JSON.stringify(s),index=schema7Validate(s),link=s.links[0];
+  assert(schema7LinkScope(link,index)==='inner','#94-A 対応IDによる部内判定');
+  const renamed=JSON.parse(original);delete renamed.revised[0].originId;
+  assert(schema7LinkScope(link,schema7Validate(renamed))==='outer','#94-A 同名だけの部内誤判定を防止');
+  const meaning=schema7LinkMeaning({fromId:empty.id,toId:revised.id,relation:'organization'},index);
+  assert(meaning.organizationOnly&&!meaning.coversWork&&!meaning.individual,'#94-A 組織リンクは業務包括と区別');
+  const copy=schema7PlanCopy(s,random),ci=schema7Validate(copy);
+  assert(JSON.stringify(s)===original&&JSON.stringify(copy.current)===JSON.stringify(s.current),'#94-A コピー計画は現行と原本を変更しない');
+  const targets=[...ci.values()].filter(e=>e.side==='revised').map(e=>e.node);
+  assert(targets.some(n=>n.originId===empty.id&&!n.children.length)&&targets.some(n=>n.originId===detail.id),'#94-A 空組織・直轄詳細をコピー');
+  assert(!targets.some(n=>[finished.id,abolishedOrg.id,abolishedDetail.id,finishedDetail.id].includes(n.originId)),'#94-A 廃止指定・全詳細廃止の業務をコピーしない');
+  assert(targets.every(n=>!index.has(n.id))&&copy.diagramId===s.diagramId,'#94-A コピーID再発行と図ID維持');
+  assert(!copy.links.length&&copy.notes.length===1&&copy.notes[0].id===note.id&&copy.meta.settings.hidden.join()===empty.id,'#94-A 置換で改正後リンク・付箋・表示参照を整理');
+  const plan=schema7PlanDelete(s,[dept.id,direct.id]);
+  assert(JSON.stringify(s)===original,'#94-A 削除計画は原本を変更しない');
+  assert(plan.next.current[0].children.length===0&&plan.removedIds.includes(detail.id)&&plan.removedIds.includes(empty.id),'#94-A 重複選択でも子孫をまとめて削除');
+  assert(plan.removedLinks.includes(link.id)&&plan.removedNotes.includes(note.id)&&plan.clearedOrigins.includes(revised.id)&&plan.clearedOrigins.includes(copiedTask.id),'#94-A 組織・業務コピー元とリンク・付箋を整理');
+  assert(plan.next.notes.length===1&&plan.next.notes[0].id===revisedNote.id&&plan.next.meta.settings.hidden.join()===revised.id,'#94-A 無関係な付箋・設定を保持');
+  const auto=node(5,'自動生成親'),child=node(6,'詳細');auto.autoDetailParent=true;auto.details=[child];s.revised[0].children.push(auto);
+  assert(schema7PlanDelete(s,[child.id]).removedIds.includes(auto.id),'#94-A 空の自動生成親を除去');
+  s.notes.push({id:schema7NewId(used,random),targetId:auto.id,text:'独自メモ',color:'blue'});
+  assert(!schema7PlanDelete(s,[child.id]).removedIds.includes(auto.id),'#94-A 付箋付き自動生成親を保持');
+  let rejected=false;try{schema7PlanDelete(s,['missing']);}catch(e){rejected=true;}
+  assert(rejected,'#94-A 存在しない削除対象を拒否');
+  return report;
+}
+report.push(...schema7EditScenarios());
 const clean=()=>{const c=runChecks();return c.leaks.length===0&&c.orphans.length===0;};
 // #97 外部入力の境界。正式形式の往復と保存モデルを変更しないCSV処理。
 {
