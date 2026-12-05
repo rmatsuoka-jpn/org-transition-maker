@@ -253,6 +253,11 @@ report.push(...schema7LayoutScenarios(quality7));
   assert(second.leaks.includes(added.id)&&second.orphans.includes(rAdded.id)&&saved.links.length===4&&
     !rowLinkIndex(d,second.index).raw.length&&second.rows.some(row=>row.fromId===a.id&&row.toId===x.id&&row.unit==='organization'),
     '#94-B 業務追加後も組織対応を維持し、業務の警告を隠さない');
+  d.links=[d.links[0]];assert(addTransition(d,a.id,x.id,'coverage'),'#94-B 同一実端点に業務包括を追加');
+  setState(d);state.meta.settings.arrowStyle='elbow';
+  const svg=buildSvg('export');
+  assert(svg.legendUsed.has('organization-inner')&&svg.legendUsed.has('team-inner')&&
+    !svg.legendUsed.has('split')&&!svg.legendUsed.has('merge'),'#94-B 組織対応と業務包括を別の矢印と凡例で表示');
 }
 const clean=()=>{const c=runChecks(),I=buildIndex();return ![...c.leaks,...c.orphans].some(id=>isRow(I.get(id)));};
 // #97 外部入力の境界。正式形式の往復と保存モデルを変更しないCSV処理。

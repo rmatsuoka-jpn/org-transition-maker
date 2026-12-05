@@ -1420,6 +1420,10 @@ function schema7LinkMeaning(link,index){
   return {from:a,to:b,scope:schema7LinkScope(link,index),organizationOnly:link.relation==='organization',coversWork:link.relation==='coverage',individual:link.relation==='individual'};
 }
 
+function schema7LinkLegendKey(link,I){
+  return (link.relation==='organization'?'organization-':'')+linkScope(link,I);
+}
+
 function schema7Active(entry){
   return !!entry&&entry.path.every(n=>n.status!=='abolished')&&
     (entry.layer!==5||!entry.node.details.length||entry.node.details.some(n=>n.status!=='abolished'));
@@ -2240,7 +2244,7 @@ function printReferences(linkPages,links){
   const groups=new Map(),I=buildIndex();
   const add=(id,type,outgoing,link,index,page)=>{
     if(!groups.has(id))groups.set(id,{type,outgoing,styles:new Map(),rows:0});
-    const group=groups.get(id),key=linkColor(link,I)+'|'+linkScope(link,I);
+    const group=groups.get(id),key=linkColor(link,I)+'|'+schema7LinkLegendKey(link,I);
     if(!group.styles.has(key))group.styles.set(key,{link,refs:[],lines:[]});
     group.styles.get(key).refs.push({index,page});
   };
@@ -2638,7 +2642,9 @@ function buildSvgLayout(mode, options = {}){
   const anchorOf=(type,id)=>type==='organization'?ctx.anchors.org[id]:type==='team'?ctx.anchors.box[id]||ctx.anchors.org[id]:ctx.anchors.task[id];
   const items = links.map(l => ({ l, a: anchorOf(l.fromKind, l.fromId), b: anchorOf(l.toKind, l.toId), col: linkColor(l, I) })).filter(o => o.a && o.b);
   const groupBy = keyFn => { const m = new Map(); items.forEach(o => { const k = keyFn(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }); return m; };
-  const styleKey=o=>o.col+'|'+linkScope(o.l,I);
+  const styleKey=o=>o.col+'|'+schema7LinkLegendKey(o.l,I);
+  const splitKey=o=>(o.l.relation==='organization'?'organization|':'')+o.l.fromId;
+  const mergeKey=o=>o.l.toId+'|'+styleKey(o);
   // 係移管と個別移管が同じ箱に混在するとき、括弧の端点を近くの空きへ移す。
   const individualRows={current:new Map(),revised:new Map()};
   for(const o of items)for(const [side,type,id,a] of [['current',o.l.fromKind,o.l.fromId,o.a],['revised',o.l.toKind,o.l.toId,o.b]]){
@@ -2655,7 +2661,7 @@ function buildSvgLayout(mode, options = {}){
       if(fit!==undefined){a.y=fit;break;}
     }
   }
-  const merges = groupBy(o => `${o.l.toId}|${styleKey(o)}`), splits = groupBy(o => o.l.fromId);
+  const merges = groupBy(mergeKey), splits = groupBy(splitKey);
   // 異なる区分の共通幹は中立色。各枝の色・線種は個別に維持する。
   const trunkStyle=group=>new Set(group.map(styleKey)).size===1
     ? {col:group[0].col,dash:linkScope(group[0].l,I)==='outer'?' stroke-dasharray="6 4"':''}
@@ -2663,11 +2669,11 @@ function buildSvgLayout(mode, options = {}){
   // 折れ線の分岐幹は12px、合流幹は20px（半径3pxの丸と9pxの矢じりの間に8px）。
   const splitGap=elbow?ELBOW_SPLIT_GAP:Math.max(22,G*0.26);
   const mergeGap=elbow?ELBOW_MERGE_GAP:splitGap;
-  const isMerged=o=>merges.get(`${o.l.toId}|${styleKey(o)}`).length>1;
+  const isMerged=o=>merges.get(mergeKey(o)).length>1;
   let minX=leftEnd+4,maxX=XR[workCol]-4;
   const teamSources=new Set(items.filter(o=>o.l.fromKind==='team').map(o=>o.l.fromId));
   const branches=items.map(o=>{
-    const x1=o.a.x+3+(splits.get(o.l.fromId).length>1?splitGap:0),x2=o.b.x-3-(isMerged(o)?mergeGap:ah);
+    const x1=o.a.x+3+(splits.get(splitKey(o)).length>1?splitGap:0),x2=o.b.x-3-(isMerged(o)?mergeGap:ah);
     // 個別始点が係括弧を横切るときは、短い迂回を括弧より中央側に置く。
     const mixed=o.l.fromKind!=='team'&&teamSources.has(I.get(o.l.fromId)?.organization.id);
     return {from:o.l.fromId,to:o.l.toId,style:styleKey(o),x1,y1:o.a.y,x2,y2:o.b.y,startJog:mixed?Math.max(x1+2,o.a.x+11):x1+2};
@@ -2709,17 +2715,17 @@ function buildSvgLayout(mode, options = {}){
     const sel = ui.selected && ui.selected.kind === 'link' && l.members.includes(ui.selected.id) && editing;
     const sw = sel ? 3.5 : 2;
     const dash=linkScope(l,I)==='outer'?' stroke-dasharray="6 4"':'';
-    ctx.legendUsed.add(linkScope(l,I));
+    ctx.legendUsed.add(schema7LinkLegendKey(l,I));
     const isMerge = isMerged(o);
     if(isMerge)ctx.legendUsed.add('merge');
-    const splitGroup=splits.get(l.fromId),isSplit=splitGroup.length>1;
+    const splitGroup=splits.get(splitKey(o)),isSplit=splitGroup.length>1;
     if(isSplit)ctx.legendUsed.add('split');
     const x1 = a.x + 3, y1 = a.y, x2 = b.x - 3, y2 = b.y;
     // 始点
     let sx = x1, sy = y1;
     if (isSplit){
       sx = x1 + splitGap; sy = y1;
-      const k = 's' + l.fromId;
+      const k = 's' + splitKey(o);
       const trunk=trunkStyle(splitGroup);
       if (!trunkDone.has(k)){ trunkDone.add(k); arrowPart(splitGroup,true,`<path d="M${x1},${y1} L${sx},${sy}" fill="none" stroke="${trunk.col}" stroke-width="2"${trunk.dash}/>`, `<circle cx="${sx}" cy="${sy}" r="3" fill="${trunk.col}"/>`); }
     }
@@ -2727,8 +2733,8 @@ function buildSvgLayout(mode, options = {}){
     let ex = x2, ey = y2, ang = 0;
     if (isMerge){
       ex = x2 - mergeGap; ey = y2;
-      const k = 'm' + l.toId + styleKey(o);
-      if (!trunkDone.has(k)){ trunkDone.add(k); arrowPart(merges.get(`${l.toId}|${styleKey(o)}`),true,`<path d="M${ex},${ey} L${x2 - ah},${y2}" fill="none" stroke="${col}" stroke-width="2"${dash}/>`, arrowHead(x2, y2, 0, col), `<circle cx="${ex}" cy="${ey}" r="3" fill="${col}"/>`); }
+      const k = 'm' + mergeKey(o);
+      if (!trunkDone.has(k)){ trunkDone.add(k); arrowPart(merges.get(mergeKey(o)),true,`<path d="M${ex},${ey} L${x2 - ah},${y2}" fill="none" stroke="${col}" stroke-width="2"${dash}/>`, arrowHead(x2, y2, 0, col), `<circle cx="${ex}" cy="${ey}" r="3" fill="${col}"/>`); }
     }
     let d;
     if(elbow)d=elbowRoutePath(lanes.routes[i].points);
@@ -2742,7 +2748,7 @@ function buildSvgLayout(mode, options = {}){
     if(elbow&&!isMerge)arrowPart([o],false,arrowHead(x2,y2,0,col));
     arrowPart([o],false,`<path d="${elbow?visiblePaths[i]:d}" fill="none" stroke="${col}" stroke-width="${sw}"${dash}/>`);
     if (l.fromKind !== 'team'){
-      const k='start'+l.fromId;
+      const k='start'+splitKey(o);
       if(!trunkDone.has(k)){trunkDone.add(k);arrowPart(splitGroup,true,`<circle cx="${x1}" cy="${y1}" r="2.8" fill="${trunkStyle(splitGroup).col}"/>`);}
     }
     else if(l.fromKind==='team')addTeamBracket(a,o);
@@ -2761,7 +2767,7 @@ function buildSvgLayout(mode, options = {}){
     let offset=0;
     for(const {link,lines} of styles.values()){
       const col=linkColor(link,I),dash=linkScope(link,I)==='outer'?' stroke-dasharray="6 4"':'';
-      ctx.legendUsed.add(linkScope(link,I));ctx.legendUsed.add('reference');
+      ctx.legendUsed.add(schema7LinkLegendKey(link,I));ctx.legendUsed.add('reference');
       if(type==='team')addTeamBracket(anchor,{l:link,col});
       lines.forEach((line,i)=>{
         const y=startY+(offset+i)*PRINT_REF_LINE_H;
@@ -2837,6 +2843,8 @@ function buildSvgLayout(mode, options = {}){
     const scopeLabels=schema7ScopeLabels(I);
     item('inner',line(COL.red),'実線：'+scopeLabels.inner);
     item('outer',line(COL.blue,true),'破線：'+scopeLabels.outer);
+    item('organization-inner',line(COL.red),'組織自体・'+scopeLabels.inner);
+    item('organization-outer',line(COL.blue,true),'組織自体・'+scopeLabels.outer);
     item('team-inner',line(COL.red,false,true),'括弧：部内の係移管');
     item('team-outer',line(COL.blue,true,true),'括弧：他部の係移管');
     item('merge',junction(false),'統合（合流）');
@@ -3765,7 +3773,8 @@ function linkList(links, I){
   if (!links.length) return h('div', { class: 'hint' }, 'リンクはありません');
   return h('ul', { class: 'linklist' }, links.map(l => {
     const f = I.get(l.fromId), t = I.get(l.toId);
-    const lbl = x => isRow(x) ? `「${x.kind==='detail'?x.parentTask.text+' / ':''}${x.node.text}」` : `${x.node.name}（係全体）`;
+    const lbl = x => isRow(x) ? `「${x.kind==='detail'?x.parentTask.text+' / ':''}${x.node.text}」` :
+      `${x.node.name}（${l.relation==='organization'?'組織自体':x.layer===4?'係全体':'業務包括'}）`;
     return h('li', null,
       h('span', { style: 'cursor:pointer', onclick: () => { ui.selected = { kind: 'link', id: l.id }; renderAll(); } },
         h('span', { class: 'dot', style: `background:${linkColor(l, I)}` }), `${lbl(f)} → ${lbl(t)}`),
@@ -3948,7 +3957,8 @@ function panelLink(l){
   const sc = linkScope(l, I);
   const reveal=I.get(ui.search?.ids[ui.search.index]);
   const group=displayLinks(I,x=>state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id)).find(g=>g.members.includes(l.id));
-  const desc = x => isRow(x) ? `「${x.node.text}」（${pathOf(x)}）` : `${pathOf(x)} の業務すべて`;
+  const desc = x => isRow(x) ? `「${x.node.text}」（${pathOf(x)}）` :
+    pathOf(x)+(l.relation==='organization'?'（組織自体）':' の業務すべて');
   return [
     h('div', { class: 'p-head' }, '遷移リンク'),
     group?.members.length>1?h('div',{class:'hint'},'詳細を非表示にしたため、複数のリンクを1本にまとめています。個別のリンクを選択して編集できます。'):null,
