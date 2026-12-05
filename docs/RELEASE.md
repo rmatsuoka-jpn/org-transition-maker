@@ -81,3 +81,7 @@ pwsh -NoProfile -File scripts/release.ps1 -Mode VerifyDraft -Version 1.0.1 -Comm
 正式ReleaseからHTMLと同版PDFを取得し、HTMLをMicrosoft EdgeまたはGoogle Chromeで開きます。所属団体の情報管理ルールに従い、実務データは許可された環境で扱ってください。体験版では架空データのみ利用します。
 
 再編集にはJSONが必要です。更新前にJSONを別途保管してください。v2.0.0本体は旧JSONを直接読み込めません。v1.0.0/v1.0.1のJSONが必要な場合は旧版で保存し、#94-Cの独立変換HTMLで新しいファイルに変換してから新版で再開します。旧原本・旧自動保存は上書きせず、変換不能時は中止します。新版のJSON往復・同梱見本・旧形式拒否を確認します。
+
+
+### v2.0.0の任意取得用JSON変換HTML
+配布準備・ドラフト照合・公開後照合の各モードに `-IncludeJsonConverter` を明示して第4添付を有効にします。対象コミットの `org-transition-json-converter.html` のGit blob、SHA-256、Release本文・asset digest・再取得内容を照合します。通常ZIPは従来どおり本体HTMLとPDFのみ。旧3添付の確認にはオプションを付けません。

@@ -1089,6 +1089,119 @@ async function main() {
     report.organization94BReviewP1=outputP1;
     pass('#94-B P1 既存組織対応つきの部→局・取消・課B再利用・業務警告・14列CSV');
 
+
+    // #94-C 正式タグそのものをfile://で起動し、旧アプリの保存機能で生成したJSONを変換。
+    const converterDir=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-converter-'));
+    const sha256=buf=>require('node:crypto').createHash('sha256').update(buf).digest('hex');
+    const collectCsp=async()=>report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
+    report.converter94C=[];
+    try{
+      const tags=[['v1.0.0','a55b65901f5c585ed39eb8bc84e0f5730b8ac084'],['v1.0.1','e76b458b7f0dfb85d29935c0b6d38ccb85e707ee']];
+      const git=(...args)=>require('node:child_process').execFileSync('git',args,{cwd:root,maxBuffer:8*1024*1024});
+      for(const [tag,sha] of tags){
+        assert.equal(git('rev-parse',tag+'^{commit}').toString().trim(),sha);
+        const oldPath=path.join(converterDir,tag+'.html');
+        await fs.writeFile(oldPath,git('show',sha+':org-transition-maker.html'));
+        await collectCsp();await page.goto(pathToFileURL(oldPath).href);
+        await page.locator('#newProjectDlg[open]').waitFor();await click('#projectBlank');
+        const ids=await page.evaluate(()=>{
+          const s=defaultState();
+          const add=(side,name)=>{
+            const d=mkNode(0,name+'部'),sec=mkNode(1,name+'課'),team=mkNode(2,name+'係');
+            d.children=[sec];sec.children=[team];s[side].push(d);return {d,sec,team};
+          };
+          const a=add('current','架空現行'),b=add('revised','架空改正後');
+          b.d.originId=a.d.id;b.sec.originId=a.sec.id;b.sec.status='renamed';b.sec.prevName=a.sec.name;b.sec.note='注釈保持';
+          const w=mkTask('通常業務'),x=mkTask('通常業務'),p=mkTask('詳細業務'),q=mkTask('詳細業務');
+          p.details=[mkDetail('受付'),mkDetail('保存')];q.details=[mkDetail('受付'),mkDetail('保存')];
+          q.originId=p.id;q.details.forEach((n,i)=>n.originId=p.details[i].id);
+          const split=mkTask('分割先'),merge=mkTask('統合元'),abolished=mkTask('廃止','abolished'),fresh=mkTask('新設','new');
+          a.team.tasks=[w,p,merge,abolished];b.team.tasks=[x,q,split,fresh];
+          // 係包括と明示個別の重複・分割統合。名称一致ではなく実IDを保存する。
+          const link=(fromType,fromId,toType,toId,color='')=>({id:uid('link'),fromType,fromId,toType,toId,color});
+          s.links=[link('team',a.team.id,'team',b.team.id,'#123456'),link('task',w.id,'task',x.id),link('task',w.id,'task',split.id),link('task',merge.id,'task',x.id)];
+          const a2=mkNode(2,'空組織'),b2=mkNode(2,'空組織');b2.originId=a2.id;a.sec.children.push(a2);b.sec.children.push(b2);
+          const c=mkNode(2,'包括元'),z=mkTask('包括業務'),t=mkTask('包括先','new');c.tasks=[z];a.sec.children.push(c);b.team.tasks.push(t);
+          s.links.push(link('team',c.id,'task',t.id));
+          s.notes=[{id:uid('note'),targetId:w.id,text:'付箋 <img src=x>',color:'pink'}];
+          s.meta.title='架空の旧版変換試験';s.meta.settings.showDetails=false;s.meta.settings.includeNotes=true;s.meta.settings.hidden=[a.d.id];s.meta.settings.alignLevel=2;
+          setState(s);renderAll();return {w:w.id,x:x.id,split:split.id,merge:merge.id,abolished:abolished.id,fresh:fresh.id,empty:a2.id,emptyTo:b2.id,coverage:c.id,coverageTo:t.id};
+        });
+        const oldName='94-c-'+tag+'-old.json',oldFile=path.join(out,oldName);
+        const raw=await download('mFile','#btnSave',oldName);assert.equal(JSON.parse(raw).schemaVersion,6);
+        const oldHash=sha256(raw),old=JSON.parse(raw);
+        const oldChecks=await page.evaluate(()=>runChecks());
+        await download('mExport','#btnCsv','94-c-'+tag+'-old.csv');
+        // 旧版で実際に保存した安全な省略・名称付き候補・参照付き拒否データ。
+        await page.evaluate(()=>{
+          const sec=mkNode(1,''),team=mkNode(2,'');sec.skip=true;team.skip=true;
+          team.tasks=[mkTask('直轄業務')];sec.children=[team];state.current[0].children.push(sec);
+          const named=mkNode(2,'実在確認が必要な係');named.skip=true;state.current[0].children[0].children.push(named);
+          renderAll();
+        });
+        const warningName='94-c-'+tag+'-warning-old.json';
+        await download('mFile','#btnSave',warningName);
+        await page.evaluate(()=>{
+          const team=state.current[0].children.at(-1).children[0];
+          state.notes.push({id:uid('note'),targetId:team.id,text:'省略組織への参照',color:'blue'});renderAll();
+        });
+        const rejectName='94-c-'+tag+'-reject-old.json';await download('mFile','#btnSave',rejectName);
+        await collectCsp();
+        await page.goto(pathToFileURL(path.join(root,'org-transition-json-converter.html')).href);
+        const choose=async name=>{
+          await page.locator('#file').setInputFiles(path.join(out,name));
+          await page.waitForFunction(()=>document.querySelector('#status').className!=='neutral');
+        };
+        await choose(oldName);assert.equal(await page.locator('#status').getAttribute('class'),'ok');assert(await page.locator('#save').isDisabled());
+        await snap('94-c-'+tag+'-normal');
+        await page.locator('#confirm').check();assert(await page.locator('#save').isEnabled());
+        await click('#cancel');assert(await page.locator('#save').isDisabled());
+        await choose(warningName);assert.equal(await page.locator('#status').getAttribute('class'),'warn');
+        assert((await page.locator('#result').innerText()).includes('実在確認が必要な係'));await snap('94-c-'+tag+'-warning');
+        await page.locator('#confirm').check();const [warningDownload]=await Promise.all([page.waitForEvent('download'),click('#save')]);
+        await warningDownload.saveAs(path.join(out,'94-c-'+tag+'-warning-new.json'));
+        await choose(rejectName);assert.equal(await page.locator('#status').getAttribute('class'),'bad');
+        assert(await page.locator('#save').isDisabled());assert(await page.locator('#confirm').isDisabled());await snap('94-c-'+tag+'-reject');
+        const rejection=await page.locator('#status').innerText();
+        await choose(oldName);await page.locator('#confirm').check();
+        const [converted]=await Promise.all([page.waitForEvent('download'),click('#save')]);
+        assert(converted.suggestedFilename().endsWith('-schema7.json'));
+        const newName='94-c-'+tag+'-new.json';await converted.saveAs(path.join(out,newName));assert.equal(await converted.failure(),null);
+        const n=JSON.parse(await fs.readFile(path.join(out,newName)));
+        assert.equal(sha256(await fs.readFile(oldFile)),oldHash);
+        const flatten=(s,legacy)=>{
+          const out=[];const walk=(nodes,layer,side,parents)=>{for(const node of nodes){
+            const l=legacy?layer:node.layer;
+            const {children,tasks,details,skip,layer:ignored,...attrs}=node;
+            out.push({layer:l,side,parents,attrs});
+            walk((legacy&&l===4?tasks:l===5?details:children)||[],l+1,side,[...parents,node.id]);
+          }};for(const side of ['current','revised'])walk(s[side],2,side,[]);return out;
+        };
+        assert.deepEqual(flatten(n,false),flatten(old,true));
+        assert.deepEqual(n.notes,old.notes);
+        assert.deepEqual(n.links,old.links.map(({fromType,toType,...l})=>({...l,relation:fromType==='team'?'coverage':'individual'})));
+        assert.deepEqual(n.meta.headers,['局',...old.meta.headers,'詳細']);
+        assert.deepEqual(n.meta.settings.diagramWidths,[112,...old.meta.settings.diagramWidths]);assert.equal(n.meta.settings.visibleLayers[5],false);
+        const warned=JSON.parse(await fs.readFile(path.join(out,'94-c-'+tag+'-warning-new.json')));
+        assert(flatten(warned,false).some(e=>e.attrs.text==='直轄業務'&&e.parents.length===1));
+        assert(flatten(warned,false).some(e=>e.attrs.name==='実在確認が必要な係'));
+        await collectCsp();await page.goto(pathToFileURL(path.join(root,'org-transition-maker.html')).href);
+        if(await page.locator('#newProjectDlg[open]').isVisible())await click('#projectBlank');
+        await loadJson(path.join(out,newName));await page.waitForFunction(id=>state.diagramId===id,n.diagramId);
+        assert.deepEqual(await snapshot(),n);
+        const analysis=await page.evaluate(()=>{const a=schema7Analyze(state);return {leaks:a.leaks,orphans:a.orphans,rows:a.rows.map(r=>({fromId:r.fromId,toId:r.toId,kind:r.kind,unit:r.unit}))};});
+        for(const [fromId,toId] of [[ids.w,ids.x],[ids.w,ids.split],[ids.merge,ids.x],[ids.empty,ids.emptyTo]])assert(analysis.rows.some(r=>r.fromId===fromId&&r.toId===toId));
+        const csv=(await download('mExport','#btnCsv','94-c-'+tag+'-new.csv')).toString('utf8').trimEnd();
+        assert(csv.split(/\r?\n/).every(row=>row.split(',').length===14));
+        const saved=await download('mFile','#btnSave','94-c-'+tag+'-resaved.json');assert.deepEqual(JSON.parse(saved),n);
+        await loadJson(path.join(out,'94-c-'+tag+'-resaved.json'));assert.deepEqual(await snapshot(),n);
+        await snap('94-c-'+tag+'-main');
+        report.converter94C.push({tag,sha,oldHash,outputHash:sha256(await fs.readFile(path.join(out,newName))),oldChecks,analysis,rejection,ids,oldCount:flatten(old,true).length,newCount:flatten(n,false).length});
+      }
+      pass('#94-C 両正式タグの実保存、独立変換・警告・拒否・原本ハッシュ・本体実読込・CSV・再保存');
+    }finally{await fs.rm(converterDir,{recursive:true,force:true});}
+
+
     report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
