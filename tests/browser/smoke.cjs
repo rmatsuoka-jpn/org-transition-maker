@@ -65,6 +65,21 @@ async function main() {
     };
     await page.goto(pathToFileURL(path.join(root, 'org-transition-maker.html')).href);
     await page.locator('#newProjectDlg[open]').waitFor();
+    // #94-A：新モデルの関数基盤を実際のfile://環境でも確認。実UIへの接続・操作確認とは区別する。
+    const quality7=await fs.readFile(path.join(root,'samples/sample-schema7-quality.json'),'utf8');
+    const foundation7=await page.evaluate(raw=>{
+      const before=JSON.stringify(state),oldData=localStorage.getItem(STORE_KEY),oldPref=localStorage.getItem(AUTOSAVE_KEY);
+      const q=schema7Parse(raw),I=schema7Index(q),layout=schema7LayoutUnits(q,4,I),copy=schema7PlanCopy(q),blank=schema7Blank();
+      const copyI=schema7Validate(copy),analysis=schema7Analyze(q),keys=schema7StorageKeys(location.pathname);
+      let rejected=false;try{schema7Parse(JSON.stringify(state));}catch(e){rejected=true;}
+      return {valid:blank.schemaVersion===7&&blank.diagramId!==q.diagramId&&copyI.size>0,
+        direct:layout.owner.get('c_direct')?.directOnly===true,columns:schema7LayoutColumns(q,I).layers,
+        clean:!analysis.leaks.length&&!analysis.orphans.length,rejected,
+        keys:keys.data!==STORE_KEY&&keys.autosave!==AUTOSAVE_KEY,
+        unchanged:before===JSON.stringify(state)&&oldData===localStorage.getItem(STORE_KEY)&&oldPref===localStorage.getItem(AUTOSAVE_KEY)};
+    },quality7);
+    assert.deepEqual(foundation7,{valid:true,direct:true,columns:[1,2,3,4,5],clean:true,rejected:true,keys:true,unchanged:true});
+    pass('#94-A 新モデル関数基盤・実ブラウザのID発行と品質見本（UI接続前）');
     for (const id of ['welcomeTutorial', 'projectSample', 'projectBlank']) assert(await page.locator('#' + id).isVisible());
     assert.equal(await page.locator('#projectVersion').innerText(),'Version '+appVersion);
     await snap('01-welcome');

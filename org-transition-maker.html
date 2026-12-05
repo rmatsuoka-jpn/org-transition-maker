@@ -1870,9 +1870,9 @@ function schema7Analyze(s){
     }
     // 包括指定は業務単位では有効だが、詳細の対応を根拠なく補完しない。
     // 対応先が特定できない場合は実在端点と注記を残し、架空の業務・詳細を出力しない。
-    for(const x of A)if(!matchedA.has(x.node.id)&&(x.layer===5||x===a)&&!explicitOut.has(x.node.id)&&!origins.has(x.node.id))
+    for(const x of A)if(!matchedA.has(x.node.id)&&(x===a||x.layer===5&&!explicitOut.has(x.node.id)&&!origins.has(x.node.id)))
       add(x,b,kind,coverage?'包括移管（個別対応未指定）':'業務単位（詳細対応未指定）',1);
-    for(const y of B)if(!matchedB.has(y.node.id)&&(y.layer===5||y===b)&&!explicit.has(y.node.id)&&!y.node.originId)
+    for(const y of B)if(!matchedB.has(y.node.id)&&(y===b||y.layer===5&&!explicit.has(y.node.id)&&!y.node.originId))
       add(a,y,kind,coverage?'包括移管（個別対応未指定）':'業務単位（詳細対応未指定）',1);
   }
   const leaks=[],orphans=[];
@@ -1922,6 +1922,69 @@ function schema7SummaryCounts(analysis,focusId=null){
   return counts;
 }
 
+function schema7LayoutColumns(s,I=schema7Index(s)){
+  const present=new Set();
+  for(const e of I.values())if(e.layer<=4)present.add(e.layer);
+  // 両側共通の列。空図では追加先を選べるよう組織列の既定構成を用いる。
+  const layers=(present.size?[...present].sort((a,b)=>a-b):[1,2,3,4]).concat(5);
+  const columnByLayer=new Map(layers.map((layer,i)=>[layer,i]));
+  columnByLayer.set(6,columnByLayer.get(5));
+  return {layers,columnByLayer,widths:layers.map(layer=>s.meta.settings.diagramWidths[layer-1]),headers:layers.map(layer=>s.meta.headers[layer-1])};
+}
+
+function schema7LayoutUnits(s,level=s.meta.settings.alignLevel,I=schema7Index(s)){
+  if(![1,2,3,4].includes(level))throw Error('行揃えの単位が正しくありません');
+  const units={current:[],revised:[]},owner=new Map(),byNode=new Map(),byId=new Map();
+  const associate=(id,u)=>{
+    if(!byNode.has(id))byNode.set(id,[]);
+    byNode.get(id).push(u);
+  };
+  const children=n=>n.layer<=4?n.children:n.layer===5?n.details:[];
+  const add=(side,n,parents,nodes,directOnly)=>{
+    const u={n,lv:n.layer,parents,side,order:units[side].length,nodes,directOnly,scopeIds:[]};
+    units[side].push(u);byId.set(n.id,u);
+    const scopes=new Set(),members=new Set();
+    const walk=v=>{
+      if(owner.has(v.id))throw Error('描画単位が重複しています');
+      owner.set(v.id,u);members.add(v.id);
+      const entry=I.get(v.id);
+      // 範囲判定は実在する最下位組織・業務経路を基準とする。
+      if(v.layer===5||v.layer<=4&&!v.children.length)scopes.add(schema7Scope(entry).id);
+      for(const c of children(v))walk(c);
+    };
+    nodes.forEach(walk);
+    for(const id of new Set([...parents.map(p=>p.id),...members]))associate(id,u);
+    u.scopeIds=[...scopes];
+    return u;
+  };
+  for(const side of ['current','revised']){
+    const walk=(n,parents)=>{
+      const orgs=n.children.filter(v=>v.layer<=4),work=n.children.filter(v=>v.layer===5);
+      if(n.layer>=level||!orgs.length){add(side,n,parents,[n],false);return;}
+      // 上位直轄業務を独立した描画単位にする。nは実在親で、表示用の架空組織は生成しない。
+      // 直轄業務は元の相対順で一つの業務欄にまとめ、その欄を最初の業務の位置に置く。
+      const nextParents=[...parents,n];let added=false;
+      for(const child of n.children){
+        if(child.layer<=4)walk(child,nextParents);
+        else if(!added){add(side,n,nextParents,work,true);added=true;}
+      }
+    };
+    s[side].forEach(n=>walk(n,[]));
+  }
+  return {units,owner,byNode,byId};
+}
+
+function schema7StructureEdges(I){
+  const edges=[],boxes=new Set();
+  for(const e of I.values()){
+    if(e.layer<=4&&e.parentId)edges.push({fromId:e.parentId,toId:e.node.id,toKind:'organization'});
+    if(e.layer===5&&!boxes.has(e.parentId)){
+      boxes.add(e.parentId);edges.push({fromId:e.parentId,toId:e.parentId,toKind:'work'});
+    }
+  }
+  return edges;
+}
+
 /* ---------- #94-A schema7 基盤ここまで ---------- */
 
 /* =========================================================
@@ -1930,7 +1993,8 @@ function schema7SummaryCounts(analysis,focusId=null){
 // 同じ親、次いで同じ部の保存順を基準に、前の組織（なければ後ろ）を探す。
 function nearbyOrgUnit(u, candidates){
   for(let depth=u.parents.length;depth>0;depth--){
-    const related=candidates.filter(v=>v.parents[depth-1]?.id===u.parents[depth-1].id);
+    const parentId=u.parents[depth-1].id;
+    const related=candidates.filter(v=>v.parents.some(n=>n.id===parentId));
     if(!related.length)continue;
     const before=related.filter(v=>v.order<u.order).sort((a,b)=>b.order-a.order)[0];
     return before||related.sort((a,b)=>a.order-b.order)[0];
