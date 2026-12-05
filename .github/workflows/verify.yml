@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'org-transition-maker.html'
+      - 'org-transition-json-converter.html'
       - 'samples/**'
       - 'tests/**'
       - '.github/workflows/verify.yml'
@@ -11,6 +12,7 @@ on:
     branches: [main]
     paths:
       - 'org-transition-maker.html'
+      - 'org-transition-json-converter.html'
       - 'samples/**'
       - 'tests/**'
       - '.github/workflows/verify.yml'
