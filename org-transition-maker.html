@@ -869,6 +869,7 @@ function defaultState(){
   };
 }
 function blankState(){return defaultState();}
+const TUTORIAL_SAMPLE_IDS=Object.freeze({task:'sample_tutorial_task',drag:'sample_tutorial_drag',team:'sample_tutorial_team',arrow:'sample_tutorial_arrow'});
 function sampleState(forNew=false){
   const s = defaultState();
   if(!forNew)s.meta.title+='（サンプル）';
@@ -894,17 +895,18 @@ function sampleState(forNew=false){
 
   const rBuppin = t('物品の調達');
   const rKenshu = t('職員研修');
+  c.bunsho.id=TUTORIAL_SAMPLE_IDS.task;c.koin.id=TUTORIAL_SAMPLE_IDS.drag;
   const rDx = tm('DX推進係', [t('基幹システムの管理'), t('庁内ネットワークの運用'), t('情報セキュリティ対策'), t('業務のデジタル化推進', 'new')], { status: 'new' });
   s.revised = [
     dp('総務部', [
-      sc('総務課', [tm('総務係', [cp(c.bunsho), cp(c.chogi), cp(c.koin), rBuppin]), tm('人事係', [cp(c.ninyo), cp(c.kyuyo)])]),
+      sc('総務課', [tm('総務係', [cp(c.bunsho), cp(c.chogi), cp(c.koin), rBuppin]), tm('人事係', [cp(c.ninyo), cp(c.kyuyo)], {id:TUTORIAL_SAMPLE_IDS.team})]),
       sc('契約課', [tm('契約係', [cp(c.nyusatsu)])], { status: 'renamed', prevName: '契約管財課' })
     ], { originId: cSoumuB.id }),
     dp('企画部', [sc('企画政策課', [tm('企画係', [cp(c.keikaku), cp(c.gyokaku), rKenshu])])], { originId: cKikakuB.id }),
     dp('DX推進部', [sc('デジタル推進課', [rDx], { status: 'new' })], { status: 'new' })
   ];
   s.links = [
-    { id: uid('link'), fromType: 'task', fromId: c.buppin.id, toType: 'task', toId: rBuppin.id, color: '' },
+    { id: TUTORIAL_SAMPLE_IDS.arrow, fromType: 'task', fromId: c.buppin.id, toType: 'task', toId: rBuppin.id, color: '' },
     { id: uid('link'), fromType: 'task', fromId: c.kenshu.id, toType: 'task', toId: rKenshu.id, color: '' },
     { id: uid('link'), fromType: 'team', fromId: cJoho.id, toType: 'team', toId: rDx.id, color: '' }
   ];
@@ -1596,6 +1598,196 @@ function schema7LinkMeaning(link,index){
   const a=index.get(link.fromId),b=index.get(link.toId);
   if(a?.side!=='current'||b?.side!=='revised')return null;
   return {from:a,to:b,scope:schema7LinkScope(link,index),organizationOnly:link.relation==='organization',coversWork:link.relation==='coverage',individual:link.relation==='individual'};
+}
+
+function schema7Active(entry){
+  return entry&&entry.path.every(n=>n.status!=='abolished');
+}
+
+function schema7ResolveOrganizations(I,links=[]){
+  const pairs=new Map(),reserved=new Set(),pending=new Set(),fresh=new Set(),linked=new Set();
+  const left=[...I.values()].filter(e=>e.side==='current'&&e.layer<=4&&schema7Active(e));
+  const right=[...I.values()].filter(e=>e.side==='revised'&&e.layer<=4&&schema7Active(e));
+  const names=new Map();
+  for(const a of left){
+    const key=JSON.stringify([a.layer,a.node.name.trim()]);
+    if(!names.has(key))names.set(key,[]);
+    names.get(key).push(a);
+  }
+  for(const b of right){
+    const a=I.get(b.node.originId);
+    if(a?.side==='current'&&a.layer<=4){
+      reserved.add(a.node.id);
+      if(schema7Active(a))pairs.set(b.node.id,a.node.id);
+      else pending.add(b.node.id);
+    }
+  }
+  for(const l of links){
+    const a=I.get(l.fromId),b=I.get(l.toId);
+    if((l.relation==='coverage'||l.relation==='organization')&&a?.layer<=4&&b?.layer<=4){
+      reserved.add(a.node.id);linked.add(b.node.id);
+    }
+  }
+  for(let layer=1;layer<=4;layer++){
+    const candidates=new Map(),targets=right.filter(b=>b.layer===layer&&!b.node.originId&&!linked.has(b.node.id)&&['normal','renamed'].includes(b.node.status));
+    for(const b of targets){
+      const name=(b.node.prevName||b.node.name).trim(),all=name?names.get(JSON.stringify([layer,name]))||[]:[];
+      const same=all.filter(a=>b.parentId?pairs.get(b.parentId)===a.parentId:a.parentId===null);
+      candidates.set(b.node.id,{all,same});
+    }
+    // #81：同一所属を優先し、一意な候補が複数の改正後組織に競合する場合は確定しない。
+    for(const local of [true,false]){
+      const proposals=new Map();
+      for(const b of targets){
+        if(pairs.has(b.node.id))continue;
+        const {all,same}=candidates.get(b.node.id),list=local?same:same.length?[]:all;
+        if(list.length!==1)continue;
+        const a=list[0].node.id;
+        if(!proposals.has(a))proposals.set(a,[]);
+        proposals.get(a).push(b);
+      }
+      for(const [a,bs] of proposals)if(bs.length===1&&!reserved.has(a)){
+        pairs.set(bs[0].node.id,a);reserved.add(a);
+      }
+    }
+    for(const b of targets)if(!pairs.has(b.node.id)){
+      if(candidates.get(b.node.id).all.length||b.node.status==='renamed'||!b.node.name.trim())pending.add(b.node.id);
+      else fresh.add(b.node.id);
+    }
+  }
+  return {pairs,pending,fresh};
+}
+
+function schema7PlanAutoMatch(s,random=globalThis.crypto){
+  const next=JSON.parse(JSON.stringify(s)),I=schema7Validate(next),used=schema7UsedIds(next,I);
+  const org=schema7ResolveOrganizations(I,next.links);
+  for(const [id,source] of org.pairs)if(!I.get(id).node.originId)I.get(id).node.originId=source;
+  for(const id of org.fresh)I.get(id).node.status='new';
+  const left=[...I.values()].filter(e=>e.side==='current'&&e.layer>=5&&schema7Active(e));
+  const right=[...I.values()].filter(e=>e.side==='revised'&&e.layer>=5&&schema7Active(e));
+  const reserved=new Set(),linked=new Set(),rowPending=new Set();
+  for(const e of right)if(e.node.originId)reserved.add(e.node.originId);
+  const blockedLeft=new Set(),blockedRight=new Set();
+  for(const l of next.links){
+    if(l.relation==='organization')continue;
+    blockedLeft.add(l.fromId);blockedRight.add(l.toId);
+  }
+  const isBlocked=(e,set)=>e.path.some(n=>set.has(n.id));
+  const samePlace=(a,b)=>{
+    const ap=a.path.slice(0,-1),bp=b.path.slice(0,-1);
+    return ap.length===bp.length&&ap.every((n,i)=>bp[i].originId===n.id);
+  };
+  const key=e=>JSON.stringify([e.layer,normText(e.node.text)]);
+  let cont=0,moved=0;
+  for(const parentOnly of [true,false]){
+    const sources=left.filter(e=>parentOnly?e.layer===5&&e.node.details.length:e.layer===6||!e.node.details.length);
+    const targets=right.filter(e=>(parentOnly?e.layer===5&&e.node.details.length:e.layer===6||!e.node.details.length)&&!e.node.originId&&e.node.status==='normal'&&!isBlocked(e,blockedRight));
+    const names=new Map();
+    for(const a of sources){
+      if(!normText(a.node.text))continue;
+      const k=key(a);if(!names.has(k))names.set(k,[]);names.get(k).push(a);
+    }
+    const choices=new Map();
+    for(const b of targets){
+      const all=names.get(key(b))||[],same=all.filter(a=>samePlace(a,b));
+      choices.set(b.node.id,{all,same});
+    }
+    for(const local of parentOnly?[true]:[true,false]){
+      const proposals=new Map();
+      for(const b of targets){
+        if(b.node.originId||linked.has(b.node.id))continue;
+        const {all,same}=choices.get(b.node.id),list=local?same:same.length?[]:all;
+        if(list.length!==1)continue;
+        const a=list[0];
+        if(!proposals.has(a.node.id))proposals.set(a.node.id,[]);
+        proposals.get(a.node.id).push(b);
+      }
+      for(const [id,bs] of proposals){
+        const a=I.get(id);
+        if(bs.length!==1||reserved.has(id)||isBlocked(a,blockedLeft))continue;
+        const b=bs[0];reserved.add(id);
+        if(local){
+          b.node.originId=id;
+          if(!parentOnly)cont++;
+        }else{
+          next.links.push({id:schema7NewId(used,random),fromId:id,toId:b.node.id,relation:'individual',color:''});
+          linked.add(b.node.id);moved++;
+        }
+      }
+    }
+    for(const b of targets)if(!b.node.originId&&!linked.has(b.node.id)&&choices.get(b.node.id).all.length)rowPending.add(b.node.id);
+  }
+  schema7Validate(next);
+  return {next,cont,moved,orgPending:[...org.pending],rowPending:[...rowPending]};
+}
+
+function schema7ParseImport(text){
+  const fail=error=>({rows:[],warns:[],error});
+  if(typeof text!=='string'||text.length>INPUT_LIMITS.csvChars)return fail('テキストの容量が上限（約800万文字）を超えています。');
+  const lines=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').split('\n');
+  if(lines.length>INPUT_LIMITS.rows+4)return fail('行数が上限（約2万行）を超えています。');
+  const data=lines.map((line,i)=>({line,number:i+1})).filter(x=>x.line.trim()&&!/^```(?:csv|tsv)?\s*$/i.test(x.line.trim()));
+  const header=data.shift(),expected=['L1','L2','L3','L4','L5','L6','状態'];
+  if(!header)return fail('見出しがありません。L1,L2,L3,L4,L5,L6,状態の7列が必要です。');
+  const delimiter=header.line.includes('\t')?'\t':',';
+  const cols=splitLine(header.line,delimiter);
+  if(!cols||cols.length!==7||!expected.every((v,i)=>cols[i]===v))return fail('見出しは L1,L2,L3,L4,L5,L6,状態 の7列にしてください。旧形式は直接取り込めません。');
+  if(data.length>INPUT_LIMITS.rows)return fail('行数が上限（約2万行）を超えています。');
+  const rows=[],warns=[],seen=new Map(),conflicts=new Set();
+  const states=new Map([['通常','normal'],['normal','normal'],['廃止','abolished'],['廃止予定','abolished'],['abolished','abolished'],['新設','new'],['新規','new'],['new','new']]);
+  for(const {line,number} of data){
+    const warn=msg=>warns.push(number+'行目：'+msg);
+    const c=splitLine(line,delimiter);
+    if(!c||c.length!==7){warn('列数または引用符の形式が正しくありません（7列必須）');continue;}
+    try{c.forEach(v=>validateInputText(v,'CSV'));}catch(e){warn('文字の種類または長さが正しくありません');continue;}
+    const fields=c.slice(0,6);
+    if(!fields.slice(0,4).some(Boolean)){warn('所属組織をL1〜L4のいずれかに記載してください');continue;}
+    if(fields[5]&&!fields[4]){warn('詳細の親業務（L5）がありません');continue;}
+    if(c[6]&&!states.has(c[6])){warn('状態の値が正しくありません');continue;}
+    const status=c[6]?states.get(c[6]):null,key=JSON.stringify(fields),prior=seen.get(key);
+    if(prior){
+      if(prior.status&&status&&prior.status!==status){conflicts.add(key);warn('同じ要素の状態が'+prior.number+'行目と矛盾しています。両方の状態指定を保留します');}
+      else if(!prior.status&&status){prior.status=status;prior.number=number;}
+      continue;
+    }
+    const row={fields,status,number};seen.set(key,row);rows.push(row);
+  }
+  // 状態矛盾行は全て保留し、所属・名称を含め当該行は反映しない。
+  return {rows:rows.filter(row=>!conflicts.has(JSON.stringify(row.fields))),warns};
+}
+
+function schema7PlanImport(parsed,side,mode,source,random=globalThis.crypto){
+  if(parsed.error||!Array.isArray(parsed.rows)||!parsed.rows.length||!['current','revised'].includes(side)||!['append','replace'].includes(mode))
+    throw Error('取り込み条件が正しくありません');
+  const original=schema7Validate(source),used=schema7UsedIds(source,original);
+  const next=mode==='replace'&&source[side].length?schema7PlanDelete(source,source[side].map(n=>n.id)).next:JSON.parse(JSON.stringify(source));
+  const touched=new Set(),created=new Set();
+  const warnings=[...parsed.warns];
+  for(const row of parsed.rows){
+    const fields=row.fields;
+    if(!Array.isArray(fields)||fields.length!==6||!fields.slice(0,4).some(Boolean)||fields[5]&&!fields[4])throw Error('取り込み行の所属が正しくありません');
+    let list=next[side],last=null;
+    for(let i=0;i<6;i++){
+      if(!fields[i])continue;
+      const layer=i+1,name=fields[i],matches=list.filter(n=>n.layer===layer&&(layer<=4?n.name:n.text)===name);
+      if(matches.length>1)throw Error(row.number+'行目：同名要素を識別できません。既存図の同名要素を個別に編集してください。');
+      last=matches[0];
+      if(!last){last=schema7Node(layer,name,used,'normal',random);list.push(last);created.add(last.id);}
+      touched.add(last.id);
+      list=layer<=4?last.children:layer===5?last.details:[];
+    }
+    if(row.status){
+      // 標準CSVでは状態は最下位記載要素のみに適用。既存の反対側との参照は黙って削除しない。
+      if(!created.has(last.id)&&last.status!==row.status&&
+        (next.links.some(l=>l.fromId===last.id||l.toId===last.id)||last.originId||
+        [...original.values()].some(e=>e.node.originId===last.id)))
+        throw Error(row.number+'行目：対応関係のある既存要素の状態変更は個別編集してください。');
+      last.status=row.status;
+    }
+  }
+  schema7Validate(next);
+  const match=side==='revised'?schema7PlanAutoMatch(next,random):{next,cont:0,moved:0,orgPending:[],rowPending:[]};
+  return {...match,touched,created,warns:warnings,side,count:[...schema7Index(match.next).values()].filter(e=>e.layer===5&&touched.has(e.node.id)).length};
 }
 
 /* ---------- #94-A schema7 基盤ここまで ---------- */
@@ -3808,7 +4000,8 @@ function deleteNode(info,approved=false){
   const n = info.node, lv = info.level;
   const ids = collectIds(n, lv);
   const nLinks = state.links.filter(l => ids.has(l.fromId) || ids.has(l.toId)).length;
-  const nTasks = [...ids].filter(id => id.startsWith('task')).length;
+  const index=buildIndex();
+  const nTasks = [...ids].filter(id => index.get(id)?.kind==='task').length;
   if((nTasks||nLinks||(lv<2&&n.children.length))&&!approved)return confirmAction('組織を削除しますか？',`対象：${sideName(info.side)}／${n.name}\n含まれる業務 ${nTasks}件・リンク ${nLinks}件、関連する付箋も削除されます。`,'組織を削除する',()=>deleteNode(info,true));
   info.list.splice(info.list.indexOf(n), 1);
   state.links = state.links.filter(l => !ids.has(l.fromId) && !ids.has(l.toId));
@@ -4860,7 +5053,7 @@ const AI_PROMPT = `あなたは自治体の組織・業務の整理を手伝う�
 （ここに事務分掌規則などを貼り付け）`;
 
 /* 1行を区切る（カンマ／タブ／全角カンマ、"..." の囲みに対応） */
-function splitLine(line){
+function splitLine(line,delimiter){
   // 引用符内のカンマ・タブは区切り文字の判定から除外する。
   let quoted=false,tab=false,comma=false,wide=false;
   for(let i=0;i<line.length;i++){
@@ -4868,7 +5061,7 @@ function splitLine(line){
     if(ch==='"'){if(quoted&&line[i+1]==='"'){i++;continue;}quoted=!quoted;}
     else if(!quoted){if(ch==='\t')tab=true;else if(ch===',')comma=true;else if(ch==='，')wide=true;}
   }
-  const delim=tab?'\t':comma?',':wide?'，':',';
+  const delim=delimiter??(tab?'\t':comma?',':wide?'，':',');
   const out=[];let cur='',q=false,closed=false;
   for(let i=0;i<line.length;i++){
     const ch=line[i];
@@ -4880,7 +5073,7 @@ function splitLine(line){
     else if(ch==='"'&&cur.trim()===''){q=true;cur='';}
     else if(ch==='"')return null;
     else cur+=ch;
-    if(out.length>6)return out;
+    if(out.length>7)return out;
   }
   if(q)return null;
   out.push(cur);
@@ -5747,8 +5940,8 @@ function restartTutorial(approved=false){
   dirty=true;persist();renderAll();startTutorial();return true;
 }
 function startTutorial(){
-  const source=state.current[0]?.children[0]?.children[0],target=state.revised[0]?.children[0]?.children[1];
-  tutorial={step:0,arrow:state.links[0]?.id,task:source?.tasks[0]?.id,drag:source?.tasks[2]?.id,team:target?.id};tutorialJumpIndex=0;
+  const I=buildIndex(),ids=TUTORIAL_SAMPLE_IDS;
+  tutorial={step:0,arrow:state.links.some(l=>l.id===ids.arrow)?ids.arrow:undefined,task:I.has(ids.task)?ids.task:undefined,drag:I.has(ids.drag)?ids.drag:undefined,team:I.has(ids.team)?ids.team:undefined};tutorialJumpIndex=0;
   renderTutorial();$('#tutorialNext').focus({preventScroll:true});
 }
 function clearTutorialHighlights(){
