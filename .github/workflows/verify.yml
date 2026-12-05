@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'org-transition-maker.html'
+      - 'org-transition-json-converter.html'
       - 'samples/**'
       - 'tests/**'
       - '.github/workflows/verify.yml'
@@ -11,6 +12,7 @@ on:
     branches: [main]
     paths:
       - 'org-transition-maker.html'
+      - 'org-transition-json-converter.html'
       - 'samples/**'
       - 'tests/**'
       - '.github/workflows/verify.yml'
@@ -45,6 +47,11 @@ jobs:
           set -o pipefail
           mkdir -p artifacts
           node --test tests/*.test.cjs | tee artifacts/unit-test.txt
+      - name: 変換元の正式タグを取得（検証専用）
+        run: git fetch --no-tags origin refs/tags/v1.0.0:refs/tags/v1.0.0 refs/tags/v1.0.1:refs/tags/v1.0.1
+      - name: 配布添付集合の非破壊検証
+        shell: pwsh
+        run: ./tests/release-assets.test.ps1 | Tee-Object -FilePath artifacts/release-assets.txt
       - name: ブラウザ検証専用依存
         run: npm ci --prefix tests/browser --ignore-scripts --no-audit --no-fund
       - name: CI専用依存の既知脆弱性確認
