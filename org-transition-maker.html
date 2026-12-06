@@ -2687,8 +2687,8 @@ function buildSvgLayout(mode, options = {}){
   const groupBy = keyFn => { const m = new Map(); items.forEach(o => { const k = keyFn(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }); return m; };
   const styleKey=o=>o.col+'|'+schema7LinkLegendKey(o.l,I)+(o.l.projected?'|'+o.l.relation:'');
   // 投影で生じた共通端点を、実データの分割・統合と誤認させない。
-  const splitKey=o=>o.l.projected?'projected|'+o.l.id:(o.l.relation==='organization'?'organization|':'')+o.l.fromId;
-  const mergeKey=o=>o.l.projected?'projected|'+o.l.id:o.l.toId+'|'+styleKey(o);
+  const splitKey=o=>compact&&o.l.projected?'projected|'+o.l.id:(o.l.relation==='organization'||o.l.projected?o.l.relation+'|':'')+o.l.fromId;
+  const mergeKey=o=>compact&&o.l.projected?'projected|'+o.l.id:o.l.toId+'|'+styleKey(o);
   // 係移管と個別移管が同じ箱に混在するとき、括弧の端点を近くの空きへ移す。
   const individualRows={current:new Map(),revised:new Map()};
   for(const o of items)for(const [side,type,id,a] of [['current',o.l.fromKind,o.l.fromId,o.a],['revised',o.l.toKind,o.l.toId,o.b]]){
