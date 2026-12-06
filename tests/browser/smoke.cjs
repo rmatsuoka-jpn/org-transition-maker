@@ -1982,8 +1982,7 @@ async function main() {
     const prepareB=async(kind='rename')=>{
       const tsv=await page.evaluate(kind=>{
         const rows=managedParseRows(managedCsvText(state,'current'));
-        if(kind==='empty')for(const row of rows)if(row[8]==='L3')row[0]='廃止';
-        else{} // 下の名称編集は状態編集と分離する
+        if(kind==='empty'){for(const row of rows)if(row[8]==='L3')row[0]='廃止';}
         if(kind==='group')rows[0][3]='修正課';
         if(kind==='rename')rows.find(r=>r[8]==='L5')[5]='修正業務';
         return [MANAGED_HEADER,...rows].map(r=>r.map(v=>/["\t\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v).join('\t')).join('\r\n');
@@ -2040,7 +2039,7 @@ async function main() {
       await click('#managedImportApply');
       const afterImport=await snapshot(),afterFingerprint=await guardB();
       assert.equal(afterImport.current[0].children[0].text,'修正業務');
-      let downloads=0;const onDownload=()=>downloads++;page.on('download',onDownload);
+      let downloads=0;const onDownload=d=>{if(d.suggestedFilename().endsWith('.csv'))downloads++;};page.on('download',onDownload);
       if(failure==='plan'){
         assert.match(await page.locator('#actionTitle').innerText(),/コピーを案内できません/);
         await page.evaluate(()=>{schema7PlanCopy=window.__oldPlanB;delete window.__oldPlanB;});
@@ -2064,6 +2063,7 @@ async function main() {
           const [d]=await Promise.all([page.waitForEvent('download'),copyChoiceB('apply')]);
           await d.saveAs(path.join(out,'88b-focus-copy-save-failed.csv'));
           assert.match(await page.locator('#storageWarning').textContent(),/コピーは確定しましたが自動保存できません/);
+          assert.match(await page.locator('#toast').textContent(),/コピーは確定しましたが自動保存できません/);
           await page.evaluate(()=>{Storage.prototype.setItem=window.__oldSetB;delete window.__oldSetB;});
           assert.equal(await page.evaluate(()=>localStorage.getItem(STORE_KEY)),JSON.parse(afterFingerprint)[5]);
         }else{
