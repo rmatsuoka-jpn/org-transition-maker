@@ -190,7 +190,7 @@ test('#88-B 本体管理入力の厳格解析・全件照合（反映前）',()=
       assert.deepEqual(rows.map(r=>({names:r.names,management:r.management,status:MANAGED_STATUS[r.status]})),independent);
       const tsv=managedParseRows(csv).map(row=>row.map(managedCsvCell).join('\t'));
       tsv.unshift(MANAGED_HEADER.join('\t'));
-      assert.deepEqual(managedParseInput(tsv.join('\r')),rows);
+      assert.deepEqual(managedParseInput(tsv.join('\r'),'\t'),rows);
       assert.equal(managedMatchInput(s,rows.slice().reverse()).side,side);
     }
     const csv=managedCsvText(s,'current'),lines=csv.trimEnd().split('\r\n'),header=lines[0],first=lines[1];
