@@ -868,6 +868,66 @@ async function main() {
       pass('#95 六層実UI切替・業務のみ・全非表示拒否・保存再読込・データ比較');
     }
 
+    // #95 代表的な投影密集・投影不能・一時表示・元リンク操作と出力。
+    {
+      const ids=await page.evaluate(()=>{
+        const s=defaultState(),c=mkNode(1,'架空現行局'),r=mkNode(1,'架空改正後局'),a=mkNode(2,'非表示部'),b=mkNode(2,'非表示部');
+        const t=mkNode(4,'表示係'),u=mkNode(4,'表示係'),p=mkTask('投影業務A'),q=mkTask('投影業務B'),v=mkTask('投影業務C'),w=mkTask('投影業務D');
+        const alone=mkNode(2,'投影不能の現行部'),other=mkNode(2,'投影不能の改正後部');
+        a.children=[p,q,t];b.children=[v,w,u];c.children=[a];r.children=[b];s.current=[c,alone];s.revised=[r,other];
+        const link=(relation,fromId,toId,color)=>({id:newObjectId(),relation,fromId,toId,color});
+        s.links=[link('organization',a.id,b.id,''),link('coverage',a.id,b.id,''),link('individual',p.id,v.id,'#123456'),link('individual',q.id,w.id,'#123456'),link('organization',alone.id,other.id,'')];
+        const note={id:newObjectId(),targetId:p.id,text:'非表示の付箋',color:'yellow'};s.notes=[note];
+        s.meta.title='架空の投影確認';s.meta.settings.visibleLayers=[true,false,false,true,false,true];s.meta.settings.alignLevel=1;
+        setState(s);renderAll();return {p:p.id,note:note.id,members:[s.links[2].id,s.links[3].id],unprojectable:s.links[4].id};
+      });
+      const baseline=await snapshot(),data=await page.evaluate(()=>({rows:transitionRows(),checks:runChecks()}));
+      await fs.writeFile(path.join(out,'95-projection-fixture.json'),JSON.stringify(baseline,null,2));
+      await click('#btnZoomFit');
+      const summary=await page.evaluate(()=>{
+        const layout=buildSvg('edit');return {groups:layout.interactionLinks.map(g=>({relation:g.relation,members:g.members})),unprojectable:layout.visibilityReport.unprojectable,split:layout.legendUsed.has('split'),merge:layout.legendUsed.has('merge')};
+      });
+      assert.equal(summary.groups.length,3);assert(summary.groups.some(g=>g.relation==='individual'&&g.members.length===2));assert.deepEqual(summary.unprojectable,[ids.unprojectable]);assert(!summary.split&&!summary.merge);
+      await snap('95-projection-group');
+      // 透明な当たり判定パスの実座標を使い、集約矢印を実クリックする。
+      const point=await page.evaluate(id=>{
+        const el=[...document.querySelectorAll('#diagram .linkhit')].find(e=>e.dataset.id===id);
+        const total=el.getTotalLength(),m=el.getScreenCTM();
+        for(let i=1;i<40;i++){const p=el.getPointAtLength(total*i/40).matrixTransform(m),target=document.elementFromPoint(p.x,p.y)?.closest('[data-kind="link"]');if(target?.dataset.id===id)return {x:p.x,y:p.y};}
+        return null;
+      },ids.members[0]);
+      assert(point,'集約矢印の操作可能な当たり判定');
+      await page.mouse.click(point.x,point.y);
+      assert((await page.locator('#panel').innerText()).includes('元リンク 2本'));
+      await snap('95-projection-panel');
+      await page.locator('#panel .linklist li > span').last().click();
+      assert.equal(await page.evaluate(()=>ui.selected.id),ids.members[1]);
+      await page.getByRole('button',{name:'選択中の元リンクだけを解除',exact:true}).click();
+      assert.deepEqual((await snapshot()).links,baseline.links.filter(l=>l.id!==ids.members[1]));
+      await click('#btnUndo');assert.deepEqual(await snapshot(),baseline);
+      await menu('mView','#btnSearch');await page.locator('#searchQuery').fill('投影業務A');
+      await page.waitForFunction(id=>!!document.querySelector('#diagram [data-kind="task"][data-id="'+id+'"]'),ids.p);
+      assert(await page.evaluate(id=>!buildSvg('export').anchors.task[id],ids.p));
+      assert.deepEqual(await snapshot(),baseline);await snap('95-projection-search');await page.keyboard.press('Escape');
+      assert(await page.evaluate(id=>!document.querySelector('#diagram [data-kind="task"][data-id="'+id+'"]'),ids.p));
+      const note=page.locator('[data-note-list-id="'+ids.note+'"]'),details=page.locator('#panel details').filter({has:note});
+      if(!(await details.getAttribute('open')!==null))await details.locator('summary').click();
+      await note.click();assert.equal((await snapshot()).meta.settings.visibleLayers[4],true);
+      assert(await page.evaluate(id=>lastNoteIds.includes(id),ids.note));
+      await click('#btnUndo');assert.deepEqual(await snapshot(),baseline);
+      await click('#segPreview');assert(await page.locator('#diagram text').evaluateAll(els=>els.some(e=>e.textContent.includes('表示可能な祖先がない移管リンク'))));await click('#segEdit');
+      const svg95=(await download('mExport','#btnSvg','95-projection.svg')).toString('utf8');
+      assert(svg95.includes('個別集約 2本')&&svg95.includes('表示可能な祖先がない移管リンク')&&!svg95.includes('data-kind='));
+      const png95=await download('mExport','#btnPng','95-projection.png');assert.equal(png95.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+      await menu('mExport','#btnPrint');assert(await page.locator('#printArea .printPage').count()>0);
+      assert(await page.locator('#printArea text').evaluateAll(els=>els.some(e=>e.textContent.includes('表示可能な祖先がない移管リンク'))));
+      await page.evaluate(()=>document.querySelector('#printArea').innerHTML='');
+      assert.deepEqual(await snapshot(),baseline);assert.deepEqual(await page.evaluate(()=>({rows:transitionRows(),checks:runChecks()})),data);
+      await fs.writeFile(path.join(out,'95-projection-result.json'),JSON.stringify({summary,data},null,2));
+      await loadJson(path.join(root,'samples/sample-schema7-quality.json'));await page.waitForFunction(()=>state.meta.settings.visibleLayers.every(Boolean));assert.deepEqual(await snapshot(),mixed);
+      pass('#95 投影の意味別集約・投影不能・元リンク1本の解除とUndo・検索一時表示・付箋再表示・SVG/PNG/印刷DOM');
+    }
+
     assert.deepEqual(await page.evaluate(()=>schema7LayoutColumns(state).layers),[1,2,3,4,5]);
     assert(await page.evaluate(()=>{const o=buildSvg('export');return ['c_direct','c_system','c_receive'].every(id=>o.anchors.task[id])&&o.anchors.org.c_empty&&!/NaN|data-kind=/.test(o.svg);}));
     await rect('node','c_bureau').click();
