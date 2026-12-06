@@ -1255,6 +1255,26 @@ async function main() {
         const saved=await download('mFile','#btnSave','94-c-'+tag+'-resaved.json');assert.deepEqual(JSON.parse(saved),n);
         await loadJson(path.join(out,'94-c-'+tag+'-resaved.json'));assert.deepEqual(await snapshot(),n);
         await snap('94-c-'+tag+'-main');
+        if(tag==='v1.0.1'){
+          const toggle=async layer=>{const button=page.locator('[data-menu="mView"]');if(await button.getAttribute('aria-expanded')!=='true')await button.click();await page.locator('#chkLayer'+layer+' + span').click();if(await button.getAttribute('aria-expanded')==='true')await page.keyboard.press('Escape');};
+          await toggle(5);
+          const hidden=await snapshot(),expected=JSON.parse(JSON.stringify(n));expected.meta.settings.visibleLayers[4]=false;
+          assert.deepEqual(hidden,expected);assert(await page.locator('#chkDetails').isDisabled());
+          assert(await page.evaluate(()=>Object.keys(buildSvg('export').anchors.task).length===0));
+          await click('#btnUndo');assert.deepEqual(await snapshot(),n);
+          await click('#btnRedo');assert.deepEqual(await snapshot(),hidden);
+          await click('#btnZoomFit');await snap('95-converted-hidden-work');
+          const file='95-converted-hidden-work.json',saved95=await download('mFile','#btnSave',file);assert.deepEqual(JSON.parse(saved95),hidden);
+          const hiddenCsv=(await download('mExport','#btnCsv','95-converted-hidden-work.csv')).toString('utf8').trimEnd();
+          assert.equal(hiddenCsv,csv);
+          await loadJson(path.join(out,file));await page.waitForFunction(()=>!state.meta.settings.visibleLayers[4]);
+          assert.deepEqual(await snapshot(),hidden);
+          await toggle(5);assert.deepEqual(await snapshot(),n);
+          assert.equal(await page.locator('#chkDetails').isChecked(),false);
+          const after=await page.evaluate(()=>{const a=schema7Analyze(state);return {leaks:a.leaks,orphans:a.orphans,rows:a.rows.map(r=>({fromId:r.fromId,toId:r.toId,kind:r.kind,unit:r.unit}))};});
+          assert.deepEqual(after,analysis);
+          pass('#95 正式版v1.0.1実保存→変換→本体でL5切替・L6設定維持・Undo/Redo・JSON・CSV・品質');
+        }
         report.converter94C.push({tag,sha,oldHash,outputHash:sha256(await fs.readFile(path.join(out,newName))),oldChecks,analysis,rejection,ids,oldCount:flatten(old,true).length,newCount:flatten(n,false).length});
       }
       pass('#94-C 両正式タグの実保存、独立変換・警告・拒否・原本ハッシュ・本体実読込・CSV・再保存');
