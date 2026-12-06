@@ -165,6 +165,17 @@
   .app-about img{width:48px;height:48px;flex:none;border-radius:8px}
   @media(max-width:1350px){#toolbarVersion{display:none}}
   @media print{#actionDlg{display:none!important}}
+  #managedImportDlg{width:min(900px,calc(100% - 32px));max-height:calc(100% - 32px);padding:0;border:0;color:var(--ink)}
+  #managedImportDlg:not([open]){display:none}
+  #managedImportDlg::backdrop{background:rgba(16,24,40,.45)}
+  #managedImportDlg .dlg-b{overflow:auto;overflow-wrap:anywhere}
+  #managedImportDlg textarea,#managedImportDlg select,#managedImportDlg input[type=text]{width:100%;max-width:100%;box-sizing:border-box}
+  #managedImportDlg .dlg-f{flex-wrap:wrap}
+  #managedImportDlg details{margin:8px 0;border:1px solid var(--line);padding:8px;border-radius:6px}
+  #managedImportDlg summary{cursor:pointer;font-weight:600}
+  #managedImportDlg .managed-row{padding:6px 0;border-bottom:1px solid var(--line);white-space:pre-wrap}
+  #managedImportError{color:#B42318;white-space:pre-wrap}
+  @media print{#managedImportDlg{display:none!important}}
   #nextCurrentDlg{width:min(640px,calc(100% - 32px));max-height:calc(100% - 32px);padding:0;border:0;color:var(--ink)}
   #nextCurrentDlg:not([open]){display:none}
   #nextCurrentDlg::backdrop{background:rgba(16,24,40,.45)}
@@ -481,6 +492,7 @@
         <hr>
         <button class="mi" id="btnOpen"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>開く…<span class="sub">JSON</span></button>
         <button class="mi" id="btnImport"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 15 3 3-3 3"/></svg>テキストで取り込む…<span class="sub">現行／改正後</span></button>
+        <button class="mi" id="btnManagedImport">組織・業務一覧を取り込む…<span class="sub">管理CSV / TSV</span></button>
         <button class="mi" id="btnSave"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>保存<span class="sub">Ctrl+S</span></button>
         <hr>
         <div class="mrow" title="ブラウザ内に自動保存します（共用端末ではOFF推奨）"><span>ブラウザに自動保存</span><label class="switch"><input type="checkbox" id="chkAutosave" aria-label="ブラウザに自動保存"><span></span></label></div>
@@ -568,6 +580,23 @@
   <div class="dlg-h"><span id="actionIcon" aria-hidden="true">!</span><span id="actionTitle"></span><button type="button" class="btn ghost icon" id="actionClose" aria-label="閉じる">✕</button></div>
   <div class="dlg-b" id="actionBody"><p id="actionSummary"></p><ul id="actionItems" hidden></ul><p id="actionNote" class="caution" hidden></p></div>
   <div class="dlg-f" id="actionChoices"></div>
+</dialog>
+<dialog class="dlg" id="managedImportDlg" aria-labelledby="managedImportTitle">
+  <div class="dlg-h"><span id="managedImportTitle">組織・業務一覧を取り込む</span></div>
+  <div class="dlg-b">
+    <p>同じ図から出力した15列の一覧を使用します。管理情報（H〜O列）は編集せず、全行を含めてください。新規行のみ管理情報を空欄にします。</p>
+    <label for="managedImportFile">CSV UTF-8ファイル</label>
+    <input id="managedImportFile" type="file" accept=".csv,text/csv">
+    <p id="managedFileStatus" role="status"></p>
+    <label for="managedImportText">または Excel から一覧を貼り付け（見出しと全15列）</label>
+    <textarea id="managedImportText" rows="4" placeholder="Excelからコピーした一覧を貼り付け"></textarea>
+    <button class="btn" id="managedImportReview" type="button">内容を確認する</button>
+    <p id="managedImportError" role="alert"></p>
+    <p id="managedImportSummary" role="status"></p>
+    <div id="managedImportIssues"></div>
+    <div id="managedImportDiff"></div>
+  </div>
+  <div class="dlg-f"><button class="btn primary" id="managedImportApply" type="button" disabled>確認して一括反映</button><button class="btn" id="managedImportCancel" type="button">キャンセル</button></div>
 </dialog>
 <dialog class="dlg" id="nextCurrentDlg" aria-labelledby="nextCurrentTitle" aria-describedby="nextCurrentSummary nextCurrentNote">
   <div class="dlg-h"><span id="nextCurrentTitle">改正後を次回の現行にする</span></div>
@@ -5872,6 +5901,7 @@ function runImport(approved=false){
     toast(`改正後に業務 ${plan.count}件を取り込みました。継続 ${m.cont}件・移動 ${m.moved}件を自動で対応づけ、未処理は漏れ ${leaks.length}件・出所不明 ${orphans.length}件・組織の対応保留 ${m.orgPending.length}件です`,7000);
   }
   closeImport();$('#impText').value='';
+  if(side==='current'&&JSON.stringify(state)!==initialState)offerManagedCopy();
 }
 async function copyText(text){
   try { await navigator.clipboard.writeText(text); return true; }
@@ -6482,6 +6512,219 @@ function managedPlanInput(source,session){
   return {side,count:rows.length,issues,resolvedKeys,next,changes,removedParents,removedLinks,clearedOrigins,changed:raw!==session.source};
 }
 
+// #88-B 元図、既存のUndo/Redo、自動保存の確認時点を固定する。
+function managedCaptureGuard(storage=localStorage,allowReadFailure=false){
+  const g={source:JSON.stringify(state),lastSnap,dirty,undo:JSON.stringify(undoStack),redo:JSON.stringify(redoStack),autosave:ui.autosave};
+  if(g.autosave){
+    try{g.stored=storage.getItem(STORE_KEY);g.pref=storage.getItem(AUTOSAVE_KEY);g.legacyPref=storage.getItem('otm:autosave:'+location.pathname);}
+    catch(e){if(!allowReadFailure)throw Error('自動保存領域を確認できません。元の図をJSONで保存してください。');g.storageUnreadable=true;}
+  }
+  return g;
+}
+function managedCheckGuard(g){
+  if(JSON.stringify(state)!==g.source||lastSnap!==g.lastSnap||dirty!==g.dirty||
+    JSON.stringify(undoStack)!==g.undo||JSON.stringify(redoStack)!==g.redo||ui.autosave!==g.autosave)
+    throw Error('図・履歴・自動保存設定が変わりました。最初から確認してください。');
+  if(inlineName||panDrag||objectDrag||pendingRename||pendingAction)throw Error('編集中の操作を終了してください。');
+}
+function managedCheckStorage(g,storage){
+  if(g.storageUnreadable||storage.getItem(STORE_KEY)!==g.stored||
+    storage.getItem(AUTOSAVE_KEY)!==g.pref||storage.getItem('otm:autosave:'+location.pathname)!==g.legacyPref)
+    throw Error('ブラウザの保存領域または設定が変更されました。');
+}
+function managedCommit(g,next,strictSave=true,storage=localStorage){
+  managedCheckGuard(g);schema7Validate(next);
+  const raw=JSON.stringify(next);
+  if(utf8InputBytes(raw)>INPUT_LIMITS.jsonBytes)throw Error('保存データの容量が上限を超えています');
+  if(raw===g.source)return false;
+  const wrap=$('#canvasWrap'),prior={state,undoStack,redoStack,lastSnap,dirty,ui:{...ui,foldedDepts:new Set(ui.foldedDepts),multi:[...ui.multi],cursor:{...ui.cursor}},left:wrap.scrollLeft,top:wrap.scrollTop};
+  let attempted=false,switched=false;
+  try{
+    if(g.autosave&&strictSave){
+      managedCheckStorage(g,storage);attempted=true;
+      storage.setItem(STORE_KEY,raw);
+      if(storage.getItem(STORE_KEY)!==raw)throw Error('自動保存の読戻しが一致しません');
+      if(storage.getItem(AUTOSAVE_KEY)!==g.pref||storage.getItem('otm:autosave:'+location.pathname)!==g.legacyPref)throw Error('自動保存設定が変更されました');
+    }
+    switched=true;
+    state=JSON.parse(raw);undoStack=[...undoStack,g.source].slice(-50);redoStack=[];lastSnap=raw;dirty=true;
+    ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null;
+    clearHiddenLayerSelection();validateSelection();renderAll();
+  }catch(e){
+    let restored=true,screen=true;
+    if(attempted){
+      try{
+        const actual=storage.getItem(STORE_KEY);
+        if(actual!==g.stored){
+          if(actual!==raw||storage.getItem(AUTOSAVE_KEY)!==g.pref||storage.getItem('otm:autosave:'+location.pathname)!==g.legacyPref)throw Error('保存領域が変更されました');
+          if(g.stored===null)storage.removeItem(STORE_KEY);else storage.setItem(STORE_KEY,g.stored);
+        }
+        if(storage.getItem(STORE_KEY)!==g.stored)throw Error('復元結果が一致しません');
+      }catch(err){restored=false;}
+    }
+    if(switched){
+      state=prior.state;undoStack=prior.undoStack;redoStack=prior.redoStack;lastSnap=prior.lastSnap;dirty=prior.dirty;
+      for(const key of Object.keys(ui))if(!Object.hasOwn(prior.ui,key))delete ui[key];
+      Object.assign(ui,prior.ui);
+      try{renderAll();wrap.scrollLeft=prior.left;wrap.scrollTop=prior.top;}catch(err){screen=false;}
+    }
+    if(!restored)showStorageWarning('元のブラウザ保存内容を復元できません。元の図をJSONで保存してください。');
+    throw Error(e.message+'\n元の図と履歴を保持しました。'+(!restored?' 保存領域の復元は確認できません。JSONで保存してください。':'')+(!screen?' 再描画に失敗しました。JSONで保存してください。':''));
+  }
+  if(g.autosave){
+    if(strictSave)showStorageWarning(autosavePreferenceWarning);
+    else{
+      try{managedCheckStorage(g,storage);storage.setItem(STORE_KEY,raw);if(storage.getItem(STORE_KEY)!==raw)throw Error('読戻し不一致');showStorageWarning(autosavePreferenceWarning);}
+      catch(e){showStorageWarning('コピーは確定しましたが自動保存できませんでした。［保存］でJSONを保存してください。');}
+    }
+  }
+  return true;
+}
+let managedPending=null,managedFileRaw=null,managedFileSequence=0,managedReading=false;
+function managedResetPreview(){
+  managedPending=null;$('#managedImportApply').disabled=true;$('#managedImportSummary').textContent='';
+  $('#managedImportError').textContent='';$('#managedImportIssues').replaceChildren();$('#managedImportDiff').replaceChildren();
+}
+function closeManagedImport(){
+  managedFileSequence++;managedReading=false;managedFileRaw=null;managedResetPreview();
+  $('#managedImportFile').value='';$('#managedImportText').value='';$('#managedFileStatus').textContent='';
+  if($('#managedImportDlg').open)$('#managedImportDlg').close();
+  $('[data-menu="mFile"]')?.focus({preventScroll:true});
+}
+function openManagedImport(){
+  closeMenus();if(pendingAction||pendingRename||nextCurrentPending||inlineName||panDrag||objectDrag)return;
+  managedResetPreview();managedFileRaw=null;managedReading=false;
+  $('#managedImportFile').value='';$('#managedImportText').value='';$('#managedFileStatus').textContent='';
+  $('#managedImportDlg').showModal();$('#managedImportCancel').focus();
+}
+function managedError(e){
+  $('#managedImportApply').disabled=true;$('#managedImportError').textContent=e.message+' 元の図は変更していません。';
+}
+function managedReview(){
+  managedResetPreview();
+  if(managedReading)return managedError(Error('ファイルの読込が完了していません。'));
+  try{
+    const raw=managedFileRaw??$('#managedImportText').value,separator=managedFileRaw===null?'\t':',';
+    const guard=managedCaptureGuard(),session=managedImportSession(state,raw,separator);
+    managedPending={guard,session,plan:null};
+    managedRecalculate();
+  }catch(e){managedError(e);}
+}
+function managedRecalculate(){
+  const p=managedPending;if(!p)return;
+  try{
+    managedCheckGuard(p.guard);p.plan=managedPlanInput(state,p.session);
+    $('#managedImportError').textContent='';managedRenderReview(p);
+  }catch(e){p.plan=null;managedError(e);}
+}
+// 長い差分・多数の確認事項は1画面内のページ切替で全件確認できる。
+function managedPages(host,items,render,size=40){
+  let page=0;const body=h('div'),info=h('span'),prev=h('button',{class:'btn',type:'button'},'前へ'),next=h('button',{class:'btn',type:'button'},'次へ');
+  const draw=()=>{
+    body.replaceChildren(...items.slice(page*size,(page+1)*size).map(render));
+    info.textContent=(page*size+1)+'〜'+Math.min((page+1)*size,items.length)+' / '+items.length;
+    prev.disabled=page===0;next.disabled=(page+1)*size>=items.length;
+  };
+  prev.onclick=()=>{page--;draw();};next.onclick=()=>{page++;draw();};
+  host.append(body);if(items.length>size)host.append(h('div',{class:'managed-row'},prev,' ',info,' ',next));if(items.length)draw();
+}
+function managedRenderReview(p){
+  const plan=p.plan,issues=$('#managedImportIssues'),diff=$('#managedImportDiff');
+  issues.replaceChildren();diff.replaceChildren();
+  $('#managedImportSummary').textContent='対象：'+sideName(plan.side)+' ／ 読取 '+plan.count+'件 ／ 未解決 '+plan.issues.length+'件';
+  $('#managedImportApply').disabled=!!plan.issues.length||!plan.next||!plan.changed;
+  if(plan.issues.length){
+    const groups=new Map();
+    for(const issue of plan.issues){if(!groups.has(issue.group))groups.set(issue.group,[]);groups.get(issue.group).push(issue);}
+    const selector=(issue,keys)=>{
+      const control=issue.text?h('input',{type:'text','aria-label':issue.message,maxlength:'16384'}):
+        h('select',{'aria-label':issue.message},h('option',{value:''},'選択してください'),...issue.options.map(o=>h('option',{value:o.value},o.label)));
+      return h('div',{class:'managed-row'},control,h('button',{class:'btn',type:'button',onclick:()=>{
+        if(!control.value)return;
+        for(const key of keys)p.session.resolutions.set(key,control.value);
+        managedRecalculate();
+      }},keys.length>1?'まとめて解決':'この項目を解決'));
+    };
+    issues.append(h('p',{class:'caution'},'未解決事項をすべて解決してから反映してください。'));
+    managedPages(issues,[...groups.values()],group=>{
+      const first=group[0],card=h('details',{open:true},h('summary',null,first.message+'（'+group.length+'件）'));
+      const rows=h('div');managedPages(rows,group,item=>h('div',{class:'managed-row'},'入力'+item.line+'行：'+item.label,group.length>1?selector(item,[item.key]):null),20);
+      if(group.length>1)card.append(h('p',null,'共通の解決方法を適用できます。個別解決も可能です。'),selector(first,group.map(x=>x.key)));
+      else card.append(selector(first,[first.key]));
+      card.append(rows);return card;
+    },10);
+    return;
+  }
+  if(!plan.changed){diff.append(h('p',null,'変更はありません。図・履歴・保存領域は変更しません。'));return;}
+  const changes=plan.changes,counts=['added','renamed','moved','status'].map(k=>changes.filter(c=>c[k]).length);
+  diff.append(h('p',null,'新規 '+counts[0]+'件 ／ 名称変更 '+counts[1]+'件 ／ 所属変更 '+counts[2]+'件 ／ 状態変更 '+counts[3]+'件'),
+    h('p',null,'自動整理 '+plan.removedParents.length+'件 ／ リンク解除 '+plan.removedLinks.length+'件 ／ コピー元情報解除 '+plan.clearedOrigins.length+'件 ／ 付箋削除 '+(state.notes.length-plan.next.notes.length)+'件'));
+  const I=schema7Index(state);
+  const label=id=>I.has(id)?managedPathLabel(managedPath(I.get(id))):id;
+  const rows=changes.map(c=>'入力'+c.line+'行：'+(c.before??'（新規）')+' → '+c.after+' ／ '+(MANAGED_STATUS[c.oldStatus]||'なし')+' → '+MANAGED_STATUS[c.newStatus]+(c.oldName?' ／ 旧名称：'+c.oldName:''));
+  for(const p of plan.removedParents)rows.push('自動整理：'+p.name);
+  for(const id of plan.removedLinks){const l=state.links.find(l=>l.id===id);rows.push('リンク解除：'+(l?label(l.fromId)+' → '+label(l.toId):id));}
+  for(const id of plan.clearedOrigins)rows.push('コピー元情報解除：'+label(id));
+  const detail=h('details',{open:true},h('summary',null,'変更前後・影響の詳細（'+rows.length+'件）'));
+  managedPages(detail,rows,row=>h('div',{class:'managed-row'},row));diff.append(detail);
+}
+function managedApply(){
+  const p=managedPending;if(!p?.plan?.next||p.plan.issues.length||!p.plan.changed)return;
+  try{
+    managedCheckGuard(p.guard);
+    const raw=managedFileRaw??$('#managedImportText').value;
+    if(raw!==p.session.raw||(managedFileRaw===null?'\t':',')!==p.session.separator)throw Error('入力内容が変更されました');
+    const plan=managedPlanInput(state,p.session);
+    if(plan.issues.length||JSON.stringify(plan.next)!==JSON.stringify(p.plan.next))throw Error('確認結果が変わりました。再確認してください。');
+    if(!managedCommit(p.guard,plan.next))return;
+    closeManagedImport();toast('組織・業務一覧を一括反映しました');
+    if(plan.side==='current')offerManagedCopy();
+  }catch(e){managedError(e);}
+}
+function offerManagedCopy(){
+  let guard,next;
+  try{guard=managedCaptureGuard(localStorage,true);next=schema7PlanCopy(state);}
+  catch(e){notifyAction('改正後へのコピーを案内できませんでした',e.message,'取り込み結果は保持されています。');return;}
+  const choices=[{id:'copy',label:'改正後へコピーする'}];
+  if(next.revised.length)choices.push({id:'csv',label:'改正後へコピーしてCSVを出力する'});
+  choices.push({id:'none',label:'コピーしない'});
+  requestChoice({title:'現行側の取り込みが完了しました',summary:'取り込んだ現行を改正後側へコピーしますか？',note:next.revised.length?'コピーは別のUndo履歴になります。':'廃止対象を除くと改正後側は空になります。CSVは出力できません。',safe:'none',choices},id=>{
+    if(id==='none')return;
+    const apply=()=>{
+      try{
+        if(!managedCommit(guard,next,false))return;
+        toast('改正後へコピーしました');
+        if(id==='csv')exportManagedCsv('revised');
+      }catch(e){notifyAction('コピーを中止しました',e.message,'取り込み結果は保持されています。');}
+    };
+    if(state.revised.length){
+      const I=schema7Index(state),count=[...I.values()].filter(e=>e.side==='revised').length;
+      confirmAction('改正後側を上書きしますか？','既存の改正後 '+count+'件、リンク '+state.links.length+'件、改正後の付箋 '+(state.notes.length-next.notes.length)+'件が置き換わります。コピー元情報・非表示設定も更新されます。','上書きしてコピー',apply,{note:'取り込み結果は保持されます。コピーだけを元に戻せます。'});
+    }else apply();
+  });
+}
+$('#btnManagedImport').onclick=openManagedImport;
+$('#managedImportReview').onclick=managedReview;
+$('#managedImportApply').onclick=managedApply;
+$('#managedImportCancel').onclick=closeManagedImport;
+$('#managedImportDlg').addEventListener('cancel',e=>{e.preventDefault();closeManagedImport();});
+$('#managedImportText').addEventListener('input',()=>{
+  managedFileSequence++;managedReading=false;managedFileRaw=null;$('#managedImportFile').value='';$('#managedFileStatus').textContent='';managedResetPreview();
+});
+$('#managedImportFile').addEventListener('change',async e=>{
+  const file=e.target.files[0],seq=++managedFileSequence;managedFileRaw=null;managedReading=false;managedResetPreview();
+  $('#managedImportText').value='';$('#managedFileStatus').textContent='';
+  if(!file)return;
+  try{
+    if(file.size>MANAGED_LIMITS.bytes)throw Error('CSVファイルの容量が上限を超えています');
+    managedReading=true;$('#managedFileStatus').textContent='読込中…';
+    const raw=managedDecodeCsvBytes(new Uint8Array(await file.arrayBuffer()));
+    if(seq!==managedFileSequence||!$('#managedImportDlg').open)return;
+    managedFileRaw=raw;$('#managedFileStatus').textContent=file.name+' を読み込みました。';
+  }catch(e){if(seq===managedFileSequence){$('#managedFileStatus').textContent='';managedError(e);}}
+  finally{if(seq===managedFileSequence)managedReading=false;}
+});
+
 function exportManagedCsv(side){
   try{
     // 同期処理中は他の画面操作が割り込まない。正本・履歴・表示設定は変更しない。
@@ -6497,7 +6740,7 @@ function openManagedCsv(){
   const source=JSON.stringify(state);
   choices.push({id:'cancel',label:'閉じる'});
   return requestChoice({title:'組織・業務一覧CSV',summary:'選択した側の全組織・業務を出力します。非表示の要素も含みます。\n'+state.meta.headers.map((v,i)=>'L'+(i+1)+'：'+(v||'（空名称）')).join(' / '),
-    note:'A〜G列が名称・状態、H〜O列は管理情報です。特殊な名称は t: で保護します。一覧からの取り込みはこの開発段階では未対応です。再編集用の完全保存にはJSONを使用してください。',
+    note:'A〜G列が名称・状態、H〜O列は管理情報です。特殊な名称は t: で保護します。編集後は［ファイル］→［組織・業務一覧を取り込む］で確認・反映できます。再編集用の完全保存にはJSONを使用してください。',
     safe:'cancel',choices},id=>{
       if(id==='cancel')return false;
       if(JSON.stringify(state)!==source)return notifyAction('出力を中止しました','図が変更されました。もう一度出力してください。');
@@ -7153,6 +7396,7 @@ document.addEventListener('keydown', e => {
   if(e.defaultPrevented||e.isComposing||e.keyCode===229)return;
   // ネイティブのモーダル内では図のショートカットを実行しない。
   if(pendingAction){if((e.ctrlKey||e.metaKey)&&['s','z','y','f'].includes(e.key.toLowerCase()))e.preventDefault();return;}
+  if($('#managedImportDlg').open||$('#nextCurrentDlg').open){if((e.ctrlKey||e.metaKey)&&['s','z','y','f'].includes(e.key.toLowerCase())&&!isTypingTarget(e.target))e.preventDefault();return;}
   if($('#newProjectDlg').open||pendingRename)return;
   const inField=isTypingTarget(e.target);
   if(panDrag||objectDrag){if(e.key==='Escape'){e.preventDefault();resetPan();}return;}
