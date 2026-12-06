@@ -6520,6 +6520,11 @@ function managedCaptureGuard(storage=localStorage,allowReadFailure=false){
   if(g.autosave){
     try{g.stored=storage.getItem(STORE_KEY);g.pref=storage.getItem(AUTOSAVE_KEY);g.legacyPref=storage.getItem('otm:autosave:'+location.pathname);}
     catch(e){if(!allowReadFailure)throw Error('自動保存領域を確認できません。元の図をJSONで保存してください。');g.storageUnreadable=true;}
+    // 確認開始前の別画面による保存も、既知の保存結果と区別できない場合は上書きしない。
+    if(!g.storageUnreadable&&g.stored!==null&&g.stored!==g.lastSnap){
+      if(!allowReadFailure)throw Error('ブラウザの保存内容が現在の図と一致しません。元の図をJSONで保存してください。');
+      g.storageUnreadable=true;
+    }
   }
   return g;
 }
