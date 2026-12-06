@@ -217,3 +217,58 @@ test('#88-B 本体管理入力の厳格解析・全件照合（反映前）',()=
   };
   new Function('document','location','localStorage','window','assert','parseForTest','performance',code+'\n('+check.toString()+')();')(document,{pathname:'/test'},storage,{addEventListener(){}},assert,parseForTest,performance);
 });
+
+test('#88-B 独立した一括編集候補・所属と状態の解決',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'..','org-transition-maker.html'),'utf8');
+  const code=html.split('<script>')[1].split('</script>')[0].split('/* ---------- 起動 ---------- */')[0];
+  const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(){return {width:10};}};}};
+  const document={querySelector(){return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(){},body:stub};
+  const storage={getItem(){return null;},setItem(){},removeItem(){}};
+  const check=()=>{
+    let n=0;const random={getRandomValues(b){b.fill(0);new DataView(b.buffer).setUint32(0,++n);return b;}};
+    const used=new Set(),s=schema7Blank(used,random),node=(l,v,status)=>schema7Node(l,v,used,status,random);
+    const a=node(2,'架空部'),b=node(4,''),c=node(4,''),w=node(5,'業務'),d=node(6,'詳細','abolished'),e=node(6,'別詳細');
+    a.children=[b,c,w];w.details=[d,e];s.current=[a];s.revised=[node(3,'改正課','new')];
+    const before=JSON.stringify(s),csv=managedCsvText(s,'current');
+    const plan=(raw,side='current')=>{const session=managedImportSession(s,raw,',',random);assert.equal(session.side,side);return [session,managedPlanInput(s,session)];};
+    const table=managedParseRows(csv),encode=rows=>[MANAGED_HEADER,...rows].map(r=>r.map(managedCsvCell).join(',')).join('\r\n');
+    assert.equal(plan(csv)[1].changed,false);
+    assert.equal(plan(encode(table.slice().reverse()))[1].changed,false);
+    const rename=structuredClone(table);rename[0][2]='改名部';
+    let [session,p]=plan(encode(rename));
+    assert(p.issues.length>0);assert.equal(p.next,null);
+    while(p.issues.length){
+      for(const issue of p.issues){
+        const oldId=session.ids.get(issue.key.slice(7));
+        const old=schema7Index(s).get(oldId);
+        assert(old);session.resolutions.set(issue.key,old.parentId??'root:');
+      }
+      p=managedPlanInput(s,session);
+    }
+    assert.equal(p.next.current[0].name,'改名部');
+    assert.deepEqual(p.next.current[0].children.map(x=>x.id),[b.id,c.id,w.id]);
+    assert.equal(p.next.current[0].children[2].details[0].status,'abolished');
+    const moved=structuredClone(table);
+    moved.find(row=>row[7]==='id:'+w.id)[4]='t:';
+    [session,p]=plan(encode(moved));assert(p.issues.some(x=>x.key.startsWith('parent:')));
+    session.resolutions.set(p.issues[0].key,c.id);p=managedPlanInput(s,session);
+    while(p.issues.length){
+      for(const issue of p.issues)session.resolutions.set(issue.key,w.id);
+      p=managedPlanInput(s,session);
+    }
+    assert.equal(schema7Index(p.next).get(w.id).parentId,c.id);
+    assert.equal(schema7Index(p.next).get(d.id).parentId,w.id);
+    const added=structuredClone(table);
+    added.push(['通常','','架空部','新課','','','','','','','','','','','']);
+    added.push(['通常','','架空部','新課','','新業務','','','','','','','','','']);
+    [session,p]=plan(encode(added));assert.equal(p.issues.length,0);
+    const first=p.next.current[0].children.at(-1);
+    assert.equal(first.name,'新課');assert.equal(first.children[0].text,'新業務');
+    assert.equal(managedPlanInput(s,session).next.current[0].children.at(-1).id,first.id);
+    const changed=structuredClone(table);changed.find(row=>row[7]==='id:'+w.id)[0]='廃止';
+    p=plan(encode(changed))[1];assert.equal(p.issues.length,0);
+    assert(p.next.current[0].children[2].details.every(x=>x.status==='abolished'));
+    assert.equal(JSON.stringify(s),before);
+  };
+  new Function('document','location','localStorage','window','assert',code+'\n('+check.toString()+')();')(document,{pathname:'/test'},storage,{addEventListener(){}},assert);
+});

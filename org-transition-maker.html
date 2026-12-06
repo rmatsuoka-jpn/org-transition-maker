@@ -6301,6 +6301,187 @@ function managedMatchInput(source,rows){
   return {side,rows,index};
 }
 
+
+// セッション内の新規IDを固定する。再計算や行の所属選択で発行し直さない。
+function managedImportSession(source,raw,separator=',',random=globalThis.crypto){
+  const {rows,index,side}=managedMatchInput(source,managedParseInput(raw,separator));
+  const used=schema7UsedIds(source,index),ids=new Map();
+  for(const row of rows)ids.set(row.key,row.id??schema7NewId(used,random));
+  return {source:JSON.stringify(source),raw,separator,side,ids,resolutions:new Map()};
+}
+function managedPath(entry,includeSelf=true){
+  const fields=Array(6).fill(null);
+  if(entry)for(const n of includeSelf?entry.path:entry.path.slice(0,-1))fields[n.layer-1]=n.layer<=4?n.name:n.text;
+  return fields;
+}
+function managedPathLabel(fields){
+  return fields.map((v,i)=>v===null?null:'L'+(i+1)+' '+(v||'（空名称）')).filter(v=>v!==null).join(' / ')||'最上位';
+}
+function managedAllowedStatuses(side,layer){
+  return side==='current'?['normal','abolished']:layer<=4?['normal','new','renamed']:['normal','new'];
+}
+function managedPlanInput(source,session){
+  if(JSON.stringify(source)!==session.source)throw Error('図が変更されました。一覧を再確認してください。');
+  const {rows,index,side}=managedMatchInput(source,managedParseInput(session.raw,session.separator));
+  if(side!==session.side||rows.length!==session.ids.size)throw Error('取り込み条件が変更されました');
+  const allIds=schema7UsedIds(source,index),allocated=new Set();
+  const records=rows.map(row=>{
+    const id=session.ids.get(row.key);
+    if(row.id!==null?id!==row.id:allIds.has(id)||allocated.has(id))throw Error('候補の識別情報が正しくありません');
+    schema7Id(id);allocated.add(id);
+    return {...row,id,old:row.id===null?null:index.get(row.id),name:row.names[row.layer-1]};
+  });
+  const recordsById=new Map(records.map(row=>[row.id,row]));
+  const issues=[],resolvedKeys=new Set(),statusById=new Map(),previousName=new Map();
+  const choose=(key,record,message,options,group=key)=>{
+    const value=session.resolutions.get(key);
+    if(options.some(o=>o.value===value)){resolvedKeys.add(key);return value;}
+    issues.push({key,group,line:record.line,label:managedPathLabel(record.names),message,options});
+    return undefined;
+  };
+  const parentById=new Map(),pathById=new Map(),byPath=new Map(),root='root:';
+  // 所属は上位から確定。上位未解決時に別の同名候補を誤って採用しない。
+  for(let layer=1;layer<=6;layer++){
+    const pending=records.filter(r=>r.layer===layer);
+    const eligible=records.filter(r=>pathById.has(r.id)&&(layer===6?r.layer===5:r.layer<layer&&r.layer<=4));
+    const choices=eligible.map(r=>{
+      const old=r.old?managedPathLabel(managedPath(r.old)):'新規行';
+      return {value:r.id,label:managedPathLabel(pathById.get(r.id))+'（'+old+'・入力'+r.line+'行）'};
+    });
+    if(layer<=4)choices.unshift({value:root,label:'最上位の組織'});
+    const validParents=new Set(choices.map(o=>o.value));
+    for(const row of pending){
+      const requested=row.names.slice();requested[layer-1]=null;
+      const key=JSON.stringify(requested),oldKey=JSON.stringify(managedPath(row.old,false));
+      const oldParent=row.old?(row.old.parentId??root):null;
+      const finalOld=oldParent===root?JSON.stringify(Array(6).fill(null)):JSON.stringify(pathById.get(oldParent));
+      const candidates=(byPath.get(key)||[]).filter(id=>validParents.has(id));
+      if(layer<=4&&requested.every(v=>v===null))candidates.push(root);
+      const choiceKey='parent:'+row.key;
+      let parent;
+      const remembered=session.resolutions.get(choiceKey);
+      if(remembered!==undefined&&validParents.has(remembered)){
+        parent=remembered;resolvedKeys.add(choiceKey);
+      }else if(remembered===undefined&&oldParent!==null&&validParents.has(oldParent)&&key===finalOld){
+        parent=oldParent; // 同名・空名称を元親IDで維持。明示した新経路も元親なら維持。
+      }else if(remembered===undefined&&!(row.old&&key===oldKey&&key!==finalOld)&&candidates.length===1){
+        parent=candidates[0];
+      }else{
+        if(!choices.length)throw Error(row.line+'行目：有効な所属先がありません。親要素の行をExcelで明示してください。');
+        const stale=row.old&&key===oldKey&&key!==finalOld;
+        parent=choose(choiceKey,row,stale?'親の名称・所属が変わりました。元の所属を維持するか確認してください。':
+          candidates.length>1?'同名の所属先があります。所属先を選んでください。':'所属先を確認してください。親の登録漏れはExcelで修正してください。',
+          choices,'parent:'+JSON.stringify([layer,key,oldParent]));
+      }
+      if(parent===undefined)continue;
+      parentById.set(row.id,parent===root?null:parent);
+      const finalPath=parent===root?Array(6).fill(null):pathById.get(parent).slice();
+      finalPath[layer-1]=row.name;pathById.set(row.id,finalPath);
+      const pathKey=JSON.stringify(finalPath);
+      if(!byPath.has(pathKey))byPath.set(pathKey,[]);
+      byPath.get(pathKey).push(row.id);
+    }
+    if(pending.some(row=>!pathById.has(row.id)))break;
+  }
+  // 状態欄の未編集例外を保持。明示変更だけ通常の側・レイヤー別制約を適用する。
+  for(const row of records){
+    const old=row.old?.node,allowed=managedAllowedStatuses(side,row.layer);
+    let status=row.status;
+    const renameChoice=side==='revised'&&row.layer<=4&&old&&old.name!==row.name&&old.status==='normal'&&status==='normal';
+    if((!old||old.status!==status)&&!allowed.includes(status)){
+      status=choose('status:'+row.key,row,'指定できない状態です。状態を選び直してください。',
+        allowed.map(value=>({value,label:MANAGED_STATUS[value]})));
+    }else if(renameChoice){
+      status=choose('status:'+row.key,row,'改正後の組織名称を変更します。訂正か名称変更かを選んでください。',
+        [{value:'normal',label:'名称の訂正（通常）'},{value:'renamed',label:'名称変更'}]);
+    }
+    if(status===undefined)continue;
+    statusById.set(row.id,status);
+    if(row.layer<=4&&status==='renamed'&&(!old||old.status!==status||old.name!==row.name)){
+      const known=old?.prevName||(old&&old.name!==row.name?old.name:'')||
+        (old?.originId?index.get(old.originId)?.node.name:'');
+      if(known&&known!==row.name)previousName.set(row.id,known);
+      else{
+        const key='oldName:'+row.key,value=session.resolutions.get(key);
+        if(typeof value==='string'&&value!==''&&value!==row.name){
+          validateInputText(value,'旧名称');previousName.set(row.id,value);resolvedKeys.add(key);
+        }else issues.push({key,group:key,line:row.line,label:managedPathLabel(row.names),message:'名称変更の旧名称を入力してください。',text:true});
+      }
+    }
+  }
+  if(issues.length)return {side,count:rows.length,issues,resolvedKeys,next:null};
+  // 親業務の明示状態変更と詳細の最終状態。未編集の混在状態はそのまま。
+  for(const row of records.filter(r=>r.layer===6)){
+    const parent=recordsById.get(parentById.get(row.id)),parentStatus=statusById.get(parent.id);
+    const parentChanged=parent.old?parent.old.node.status!==parentStatus:parentStatus!=='normal';
+    const childStatus=statusById.get(row.id);
+    if(!parentChanged||childStatus===parentStatus)continue;
+    if(row.old&&row.old.node.status===row.status&&!resolvedKeys.has('status:'+row.key)){
+      statusById.set(row.id,parentStatus);
+    }else{
+      const result=choose('conflict:'+row.key,row,'親業務の状態変更と詳細の指定が矛盾しています。親の状態に合わせるか、Excelで指定を修正してください。',
+        [{value:parentStatus,label:'親業務と同じ「'+MANAGED_STATUS[parentStatus]+'」にする'}]);
+      if(result!==undefined)statusById.set(row.id,result);
+    }
+  }
+  if(issues.length)return {side,count:rows.length,issues,resolvedKeys,next:null};
+  const next=JSON.parse(session.source),copyIndex=schema7Index(next),nodes=new Map(),changes=[];
+  for(const row of records){
+    const node=row.old?copyIndex.get(row.id).node:
+      row.layer<=4?{id:row.id,layer:row.layer,status:'normal',name:row.name,prevName:'',note:'',children:[]}:
+      row.layer===5?{id:row.id,layer:5,status:'normal',text:row.name,details:[]}:{id:row.id,layer:6,status:'normal',text:row.name};
+    const old=row.old?.node,nameKey=row.layer<=4?'name':'text';
+    node[nameKey]=row.name;node.status=statusById.get(row.id);
+    if(previousName.has(row.id))node.prevName=previousName.get(row.id);
+    if(row.layer<=4)node.children=[];
+    else if(row.layer===5){
+      node.details=[];
+      if(old?.autoDetailParent&&(old.text!==node.text||old.status!==node.status))delete node.autoDetailParent;
+    }
+    const flags={added:!old,renamed:!!old&&old[nameKey]!==row.name,moved:!!old&&row.old.parentId!==parentById.get(row.id),
+      status:!!old&&old.status!==node.status};
+    if(Object.values(flags).some(Boolean)||previousName.has(row.id)){
+      changes.push({id:row.id,line:row.line,before:row.old?managedPathLabel(managedPath(row.old)):null,after:managedPathLabel(pathById.get(row.id)),
+        oldStatus:old?.status??null,newStatus:node.status,oldName:node.prevName||'',...flags});
+    }
+    nodes.set(row.id,node);
+  }
+  const groups=new Map();
+  for(const row of records){
+    const parent=parentById.get(row.id);
+    if(!groups.has(parent))groups.set(parent,[]);
+    groups.get(parent).push(row);
+  }
+  next[side]=[];
+  for(const [parent,list] of groups){
+    // 元の所属に残る既存要素は元position、新規・移動要素は入力順。
+    const kept=list.filter(r=>r.old&&r.old.parentId===parent).sort((a,b)=>a.old.position-b.old.position);
+    const appended=list.filter(r=>!r.old||r.old.parentId!==parent);
+    const ordered=[...kept,...appended].map(r=>nodes.get(r.id));
+    if(parent===null)next[side]=ordered;
+    else{const n=nodes.get(parent);if(n.layer<=4)n.children=ordered;else n.details=ordered;}
+  }
+  const removedParents=[];
+  if(side==='revised'){
+    const movedFrom=new Set(records.filter(r=>r.layer===6&&r.old&&r.old.parentId!==parentById.get(r.id)).map(r=>r.old.parentId));
+    const links=new Set(next.links.flatMap(l=>[l.fromId,l.toId])),notes=new Set(next.notes.map(n=>n.targetId));
+    const candidateIndex=schema7Index(next);
+    for(const id of movedFrom){
+      const e=candidateIndex.get(id),n=e?.node,old=index.get(id);
+      // 他変更で無効になるリンクも保守的に保持判定へ含める。
+      if(n?.autoDetailParent&&n.status==='normal'&&!n.details.length&&!links.has(id)&&!notes.has(id)&&old.parentId===e.parentId){
+        e.list.splice(e.list.indexOf(n),1);
+        removedParents.push({id,name:managedPathLabel(managedPath(e))});
+      }
+    }
+  }
+  const {removedLinks,clearedOrigins}=schema7PruneRelations(next,schema7Index(next));
+  schema7Validate(next);
+  const raw=JSON.stringify(next);
+  if(utf8InputBytes(raw)>INPUT_LIMITS.jsonBytes)throw Error('保存データの容量が上限を超えています');
+  return {side,count:rows.length,issues,resolvedKeys,next,changes,removedParents,removedLinks,clearedOrigins,changed:raw!==session.source};
+}
+
 function exportManagedCsv(side){
   try{
     // 同期処理中は他の画面操作が割り込まない。正本・履歴・表示設定は変更しない。
