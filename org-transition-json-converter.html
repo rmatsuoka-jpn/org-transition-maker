@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>組織・業務遷移図メーカー JSON変換</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#F5F6F8;color:#1B1F24;font:16px/1.6 "BIZ UDPGothic","BIZ UDPゴシック","Hiragino Sans",Meiryo,sans-serif}header{border-top:4px solid #E2701F;background:#fff;padding:12px 24px;border-bottom:1px solid #E5E7EB}h1{font-size:22px;margin:0}main{max-width:850px;margin:16px auto;padding:0 16px}section{background:#fff;border:1px solid #E5E7EB;border-radius:8px;padding:16px;margin-bottom:12px}h2{font-size:18px;margin:0 0 12px}p{margin:8px 0}button,input{font:inherit}button{padding:8px 18px;border:1px solid #9CA3AF;border-radius:8px;background:white;color:inherit;cursor:pointer}#save{background:#E2701F;color:#1B1F24;border-color:#E2701F;font-weight:bold}button:disabled{opacity:.45;cursor:default}input:focus-visible,button:focus-visible{outline:3px solid #2F6FEB;outline-offset:3px}#status{padding:12px;border-left:4px solid #6B7280;background:#F5F6F8;overflow-wrap:anywhere}#status.ok{border-color:#12B76A}#status.warn{border-color:#F79009}#status.bad{border-color:#D92D20}table{border-collapse:collapse;width:100%;margin:12px 0}th,td{padding:4px 12px;border-bottom:1px solid #E5E7EB;text-align:left}td:not(:first-child){text-align:right}#result{overflow-wrap:anywhere}label{display:block;margin-bottom:8px}#selectedFile{overflow-wrap:anywhere;color:#6B7280;margin-left:10px}footer{color:#6B7280;font-size:14px}
+</style></head><body><header><h1>組織・業務遷移図メーカー JSON変換</h1><p>正式版 v1.0.0 / v1.0.1 → v2.0.0（スキーマ6 → 7）</p></header>
+<main><section><h2>1. 旧JSONを選択</h2><p>旧版で保存したJSONを選んでください。原本は上書きせず、通信も行いません。</p><button id="choose" type="button">JSONファイルを選択</button><input type="file" id="file" accept=".json,application/json" hidden><span id="selectedFile" aria-live="polite">未選択</span></section>
+<section><h2>2. 入力内容の検証</h2><p id="status" role="status" aria-live="polite">旧版のJSONを選択してください。</p><h2>3. 変換結果を確認</h2><div id="result"></div></section>
+<section><h2>4. 新しいJSONを保存</h2><label><input type="checkbox" id="confirm" disabled> 変換内容を確認しました。通常組織の候補がある場合は実在組織であることを確認しました。</label><button id="save" disabled>新しいJSONを保存</button> <button id="cancel">取消</button></section><footer>変換後のJSONを新版の本体で開いて確認してください。旧版のJSONも保管してください。</footer></main>
+<script>
+'use strict';
+// 現行本体の厳格検証関数を転記（testsで同一性を照合する）。
+const INPUT_LIMITS=Object.freeze({jsonBytes:32*1024*1024,csvChars:8*1024*1024,rows:20000,items:100000,text:16384,id:128});
+const invalidInput=message=>{throw new Error(message);};
+function validateInputText(value,label='文字列'){
+  if(typeof value!=='string'||value.length>INPUT_LIMITS.text||/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/u.test(value))invalidInput(label+'の型・長さ・文字を確認してください');
+}
+function utf8InputBytes(raw){
+  let bytes=0;for(const ch of raw){const n=ch.codePointAt(0);bytes+=n<=127?1:n<=2047?2:n<=65535?3:4;if(bytes>INPUT_LIMITS.jsonBytes)break;}
+  return bytes;
+}
+
+function schema7Record(o,label,allowed){
+  if(!o||typeof o!=='object'||Array.isArray(o))throw Error(label+'の形式が正しくありません');
+  if(allowed&&Object.keys(o).some(k=>!allowed.includes(k)))throw Error(label+'に未対応の項目があります');
+}
+
+function schema7List(v,label){
+  if(!Array.isArray(v)||v.length>INPUT_LIMITS.items)throw Error(label+'の形式または件数が正しくありません');
+}
+
+function schema7Id(v){
+  if(typeof v!=='string'||v.length>INPUT_LIMITS.id||! /^[A-Za-z0-9_-]+$/.test(v)||Object.hasOwn(Object.prototype,v))throw Error('識別子の形式が正しくありません');
+}
+
+function schema7Index(s){
+  const index=new Map();
+  function walk(list,side,parent,path){
+    schema7List(list,'組織・業務');
+    for(let position=0;position<list.length;position++){
+      const node=list[position];
+      schema7Record(node,'要素');schema7Id(node.id);
+      const layer=node.layer;
+      if(!Number.isInteger(layer)||layer<1||layer>6||
+        (!parent?layer>4:parent.layer<=4?layer<=parent.layer||layer>5:parent.layer!==5||layer!==6))
+        throw Error('所属階層が正しくありません');
+      if(index.has(node.id)||index.size>=INPUT_LIMITS.items)throw Error('識別子の重複または件数超過');
+      const ancestry=[...path,node];
+      const entry={node,layer,side,parent,parentId:parent?.id??null,path:ancestry,list,position,
+        kind:layer<=4?'node':layer===5?'task':'detail'};
+      entry.scope=schema7Scope(entry);
+      entry.organization=ancestry.findLast(n=>n.layer<=4);
+      if(layer===6)entry.parentTask=parent;
+      index.set(node.id,entry);
+      if(layer<=4)walk(node.children,side,node,ancestry);
+      else if(layer===5)walk(node.details,side,node,ancestry);
+    }
+  }
+  for(const side of ['current','revised'])walk(s[side],side,null,[]);
+  return index;
+}
+
+function schema7Validate(s){
+  schema7Record(s,'保存データ',['schemaVersion','diagramId','meta','current','revised','links','notes']);
+  if(s.schemaVersion!==7)throw Error('対応していない保存形式です。旧版のJSONは独立変換ツールで変換してください。');
+  schema7Id(s.diagramId);
+  const index=schema7Index(s), ids=new Set(index.keys());
+  const claim=id=>{schema7Id(id);if(ids.has(id)||ids.size>=INPUT_LIMITS.items)throw Error('識別子の重複または件数超過');ids.add(id);};
+  claim(s.diagramId);
+  const field=(o,k)=>validateInputText(o[k],k);
+  const choice=(v,values,label)=>{if(!values.includes(v))throw Error(label+'の値が正しくありません');};
+  const bool=(v,label)=>{if(typeof v!=='boolean')throw Error(label+'の型が正しくありません');};
+  for(const entry of index.values()){
+    const {node:n,layer,side}=entry;
+    const common=['id','layer','status','originId'];
+    const own=layer<=4?['name','prevName','note','children']:layer===5?['text','details','autoDetailParent']:['text'];
+    schema7Record(n,'要素',[...common,...own]);
+    choice(n.status,layer<=4?['normal','new','abolished','renamed']:['normal','new','abolished'],'状態');
+    if(layer<=4){field(n,'name');field(n,'prevName');field(n,'note');}
+    else {field(n,'text');if(Object.hasOwn(n,'autoDetailParent'))bool(n.autoDetailParent,'autoDetailParent');}
+    if(Object.hasOwn(n,'originId')){
+      schema7Id(n.originId);
+      const source=index.get(n.originId);
+      if(side!=='revised'||source?.side!=='current'||(layer<=4?source.layer>4:source.layer!==layer))
+        throw Error('コピー元の参照が正しくありません');
+      if(!schema7OriginAllowed(source,entry))
+        throw Error('状態とコピー元の参照が矛盾しています');
+    }
+  }
+  schema7Record(s.meta,'基本情報',['title','headers','settings']);field(s.meta,'title');
+  const h=s.meta.headers;schema7List(h,'見出し');
+  if(h.length!==6)throw Error('見出しは6件必要です');
+  h.forEach(v=>validateInputText(v,'見出し'));
+  const st=s.meta.settings, flags=['autoTaskWidth','showLegend','showCounts','onlyChanged','collapseUnchanged','omitUnchangedTasks','includeNotes'];
+  schema7Record(st,'表示設定',[...flags,'diagramSize','diagramWidths','centerGap','arrowStyle','hidden','alignLevel','visibleLayers','printPaper']);
+  flags.forEach(k=>bool(st[k],k));
+  choice(st.diagramSize,['small','medium','large'],'文字サイズ');
+  choice(st.arrowStyle,['curve','elbow','straight'],'矢印');
+  choice(st.alignLevel,[1,2,3,4],'行揃え');
+  choice(st.printPaper,['A4','A3'],'用紙');
+  if(!Number.isFinite(st.centerGap)||st.centerGap<80||st.centerGap>420)throw Error('中央幅が正しくありません');
+  if(!Array.isArray(st.diagramWidths)||st.diagramWidths.length!==5||!st.diagramWidths.every(v=>Number.isFinite(v)&&v>=1&&v<=480))throw Error('列幅が正しくありません');
+  if(!Array.isArray(st.visibleLayers)||st.visibleLayers.length!==6||!st.visibleLayers.every(v=>typeof v==='boolean'))throw Error('表示レイヤーが正しくありません');
+  schema7List(st.hidden,'非表示設定');const hidden=new Set();
+  for(const id of st.hidden){schema7Id(id);const entry=index.get(id);if(!entry||entry.layer>4||hidden.has(id))throw Error('非表示組織の参照が正しくありません');hidden.add(id);}
+  schema7List(s.links,'リンク');const relations=new Set();
+  for(const l of s.links){
+    schema7Record(l,'リンク',['id','fromId','toId','relation','color']);claim(l.id);
+    schema7Id(l.fromId);schema7Id(l.toId);
+    const a=index.get(l.fromId),b=index.get(l.toId);
+    if(a?.side!=='current'||b?.side!=='revised')throw Error('リンクの参照が正しくありません');
+    if(!schema7LinkAllowed(l,a,b))throw Error('リンクの関係種別または端点の状態が正しくありません');
+    const key=JSON.stringify([l.fromId,l.toId,l.relation]);if(relations.has(key))throw Error('リンクが重複しています');relations.add(key);
+    if(typeof l.color!=='string'||! /^(?:#[0-9a-fA-F]{6})?$/.test(l.color))throw Error('リンクの色が正しくありません');
+  }
+  schema7List(s.notes,'付箋');
+  for(const n of s.notes){
+    schema7Record(n,'付箋',['id','targetId','text','color']);claim(n.id);
+    schema7Id(n.targetId);if(!index.has(n.targetId))throw Error('付箋の参照が正しくありません');
+    field(n,'text');choice(n.color,['yellow','blue','pink'],'付箋の色');
+  }
+  return index;
+}
+
+function schema7Parse(raw){
+  if(typeof raw!=='string'||raw.length>INPUT_LIMITS.jsonBytes||utf8InputBytes(raw)>INPUT_LIMITS.jsonBytes)throw Error('JSONの容量が上限（32 MiB）を超えています');
+  let s;try{s=JSON.parse(raw.replace(/^\uFEFF/,''));}catch(e){throw Error('JSONの形式が正しくありません');}
+  schema7Validate(s);return s;
+}
+
+function schema7NewId(used,random=globalThis.crypto){
+  let id;
+  for(let attempt=0;attempt<128;attempt++){
+    const bytes=random.getRandomValues(new Uint8Array(16));
+    id=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+    if(!used.has(id)){used.add(id);return id;}
+  }
+  throw Error('新しい識別子を発行できませんでした');
+}
+
+function schema7Blank(used=new Set(),random=globalThis.crypto){
+  return {schemaVersion:7,diagramId:schema7NewId(used,random),meta:{title:'令和○年度 組織改正に伴う業務遷移図',
+    headers:['局','部','課','係','業務','詳細'],
+    settings:{diagramSize:'medium',diagramWidths:[112,112,130,130,236],autoTaskWidth:false,centerGap:170,arrowStyle:'curve',
+      showLegend:true,showCounts:true,onlyChanged:false,hidden:[],alignLevel:3,collapseUnchanged:false,omitUnchangedTasks:false,
+      visibleLayers:[true,true,true,true,true,true],printPaper:'A4',includeNotes:false}},current:[],revised:[],links:[],notes:[]};
+}
+
+function schema7Scope(entry){
+  return entry.path.find(n=>n.layer===2)||entry.path[0];
+}
+
+function schema7Active(entry){
+  return !!entry&&entry.path.every(n=>n.status!=='abolished')&&
+    (entry.layer!==5||!entry.node.details.length||entry.node.details.some(n=>n.status!=='abolished'));
+}
+
+function schema7EmptyOrganization(entry){
+  return !!entry&&entry.layer<=4&&!entry.node.children.length;
+}
+
+function schema7OriginAllowed(source,target){
+  return schema7Active(source)&&schema7Active(target)&&target.node.status!=='new';
+}
+
+function schema7LinkAllowed(link,a,b,creating=false){
+  if(a?.side!=='current'||b?.side!=='revised'||!schema7Active(a)||!schema7Active(b))return false;
+  if(link.relation==='individual')return a.layer>=5&&b.layer>=5&&b.node.status!=='new';
+  if(link.relation==='coverage')return a.layer<=4&&(b.layer<=4||b.layer===5&&b.node.status!=='new');
+  // 追加後に業務が登録されても、既存の組織対応は維持する。
+  return link.relation==='organization'&&a.layer<=4&&b.layer<=4&&b.node.status!=='new'&&
+    (!creating||schema7EmptyOrganization(a)&&schema7EmptyOrganization(b));
+}
+
+/* 旧版の寛容なnormalizeは使わず、入力・参照・省略計画を先に検証する。 */
+function planConversion(raw,random=globalThis.crypto){
+  const fail=m=>{throw Error(m);};
+  if(typeof raw!=='string'||raw.length>INPUT_LIMITS.jsonBytes||utf8InputBytes(raw)>INPUT_LIMITS.jsonBytes)fail('JSONの容量が上限（32 MiB）を超えています');
+  let old;try{old=JSON.parse(raw.replace(/^\uFEFF/,''));}catch(e){fail('JSONの形式が正しくありません');}
+  const record=schema7Record,list=schema7List,id=schema7Id,text=validateInputText;
+  const choice=(v,a,k)=>{if(!a.includes(v))fail(k+'の値が正しくありません');};
+  const bool=(v,k)=>{if(typeof v!=='boolean')fail(k+'の型が正しくありません');};
+  const has=(o,k)=>Object.hasOwn(o,k);
+  const ids=new Set(),index=new Map(),refs=new Set(),warnings=[],removed=[],named=[];
+  const counts={before:{組織:0,業務:0,詳細:0,リンク:0,付箋:0},after:{組織:0,業務:0,詳細:0,リンク:0,付箋:0}};
+  const claim=v=>{id(v);if(ids.has(v)||ids.size>=INPUT_LIMITS.items)fail('識別子の重複または件数超過');ids.add(v);};
+  const defaulted=(o,k,v)=>{if(has(o,k))return o[k];warnings.push('旧版の既定値を補完：'+k);return v;};
+  record(old,'保存データ',['schemaVersion','meta','current','revised','links','notes']);
+  if(old.schemaVersion!==6)fail('正式版 v1.0.0・v1.0.1 のスキーマ6 JSONのみ変換できます');
+  const types=['','','dept','sec','team','task','detail'];
+  function scan(nodes,side,layer,path){
+    list(nodes,'組織・業務・詳細');
+    for(const n of nodes){
+      const org=layer<=4;
+      record(n,'要素',['id','status','originId',...(org?['name','prevName','note','skip',layer===4?'tasks':'children']:layer===5?['text','details','autoDetailParent']:['text'])]);
+      claim(n.id);choice(n.status,org?['normal','new','abolished','renamed']:['normal','new','abolished'],'状態');
+      if(org){text(n.name,'名称');text(n.prevName,'旧名称');text(n.note,'注釈');bool(n.skip,'skip');if(layer===2&&n.skip)fail('部のskipは変換できません');}
+      else{text(n.text,'業務・詳細');if(has(n,'autoDetailParent'))bool(n.autoDetailParent,'autoDetailParent');}
+      if(has(n,'originId')){id(n.originId);refs.add(n.originId);refs.add(n.id);}
+      const e={n,side,layer,path:[...path,n.id]};index.set(n.id,e);
+      counts.before[org?'組織':layer===5?'業務':'詳細']++;
+      if(layer<4)scan(n.children,side,layer+1,e.path);
+      else if(layer===4)scan(n.tasks,side,5,e.path);
+      else if(layer===5)scan(n.details,side,6,e.path);
+    }
+  }
+  for(const side of ['current','revised'])scan(old[side],side,2,[]);
+  for(const e of index.values())if(has(e.n,'originId')){
+    const a=index.get(e.n.originId);
+    if(e.side!=='revised'||a?.side!=='current'||a.layer!==e.layer)fail('コピー元の参照が不正または欠落：'+e.n.id);
+  }
+  record(old.meta,'基本情報',['title','headers','settings']);text(old.meta.title,'題名');
+  list(old.meta.headers,'見出し');if(old.meta.headers.length!==4)fail('旧見出しは4件必要です');
+  old.meta.headers.forEach(v=>text(v,'見出し'));
+  const st=old.meta.settings,flags=['autoTaskWidth','showLegend','showCounts','onlyChanged','collapseUnchanged','omitUnchangedTasks','includeNotes'];
+  const defaults={autoTaskWidth:false,showLegend:true,showCounts:true,onlyChanged:false,collapseUnchanged:false,omitUnchangedTasks:false,includeNotes:false,showDetails:true,diagramSize:'medium',diagramWidths:[112,130,130,236],centerGap:170,arrowStyle:'curve',hidden:[],alignLevel:1,printPaper:'A4'};
+  record(st,'表示設定',Object.keys(defaults));
+  const settings=Object.fromEntries(Object.keys(defaults).map(k=>[k,defaulted(st,k,defaults[k])]));
+  for(const k of [...flags,'showDetails'])bool(settings[k],k);
+  choice(settings.diagramSize,['small','medium','large'],'文字サイズ');choice(settings.arrowStyle,['curve','elbow','straight'],'矢印');choice(settings.alignLevel,[0,1,2],'行揃え');choice(settings.printPaper,['A4','A3'],'用紙');
+  if(!Number.isFinite(settings.centerGap)||settings.centerGap<80||settings.centerGap>420)fail('中央幅が正しくありません');
+  const mins=[96,110,110,200],maxs=[220,260,260,480],w=settings.diagramWidths;
+  if(!Array.isArray(w)||w.length!==4||!w.every((v,i)=>Number.isInteger(v)&&v>=mins[i]&&v<=maxs[i]))fail('旧列幅が正しくありません');
+  list(settings.hidden,'非表示設定');const hidden=new Set();
+  for(const v of settings.hidden){id(v);if(index.get(v)?.layer!==2||hidden.has(v))fail('非表示設定の参照が正しくありません');hidden.add(v);refs.add(v);}
+  list(old.links,'リンク');const relations=new Set();
+  const links=old.links.map(l=>{
+    record(l,'リンク',['id','fromId','fromType','toId','toType','color']);claim(l.id);
+    id(l.fromId);id(l.toId);refs.add(l.fromId);refs.add(l.toId);
+    const a=index.get(l.fromId),b=index.get(l.toId);
+    if(a?.side!=='current'||b?.side!=='revised'||a.layer<4||b.layer<4||types[a.layer]!==l.fromType||types[b.layer]!==l.toType)fail('リンク端点が正しくありません：'+l.id);
+    const relation=a.layer===4&&[4,5].includes(b.layer)?'coverage':a.layer>=5&&b.layer>=5?'individual':null;
+    if(!relation)fail('新形式で表現できないリンク：'+l.id);
+    const key=JSON.stringify([l.fromId,l.toId,relation]);if(relations.has(key))fail('リンクの重複：'+l.id);relations.add(key);
+    const color=defaulted(l,'color','');if(typeof color!=='string'||! /^(?:#[0-9a-fA-F]{6})?$/.test(color))fail('リンクの色が正しくありません');
+    return {id:l.id,fromId:l.fromId,toId:l.toId,relation,color};
+  });
+  list(old.notes,'付箋');
+  const notes=old.notes.map(n=>{
+    record(n,'付箋',['id','targetId','text','color']);claim(n.id);id(n.targetId);refs.add(n.targetId);
+    if(!index.has(n.targetId))fail('付箋の参照が正しくありません：'+n.id);
+    text(n.text,'付箋');choice(n.color,['yellow','blue','pink'],'付箋色');return {...n};
+  });
+  counts.before.リンク=links.length;counts.before.付箋=notes.length;
+  const dropping=new Set();
+  const sideLabel=side=>side==='current'?'現行':'改正後';
+  const pathLabel=path=>path.map(k=>{const e=index.get(k);return e.n.name||'（名称なし・L'+e.layer+'）';}).join(' / ');
+  for(const {n,layer,side} of index.values()){
+    if(layer>4||!n.skip)continue;
+    if(n.name===''){
+      if(n.prevName!==''||n.note!==''||n.status!=='normal'||refs.has(n.id))fail('情報または参照のある無名skip（省略組織）は変換できません：'+sideLabel(side)+' / '+pathLabel(index.get(n.id).path)+'（'+n.id+'）');
+      dropping.add(n.id);
+    }else{
+      if(!n.name.trim())fail('名称の意味が確定できないskip：'+n.id);
+      named.push({id:n.id,name:n.name,side,pathLabel:pathLabel(index.get(n.id).path)});
+    }
+  }
+  for(const v of dropping){
+    const e=index.get(v);
+    const remaining=e.path.slice(0,-1).filter(k=>!dropping.has(k));
+    removed.push({id:v,side:e.side,oldParent:e.path.at(-2),newParent:remaining.at(-1),oldPathLabel:pathLabel(e.path),newPathLabel:pathLabel(remaining)});
+  }
+  function convert(nodes,layer){
+    const out=[];
+    for(const n of nodes){
+      const children=layer<4?convert(n.children,layer+1):layer===4?convert(n.tasks,5):layer===5?convert(n.details,6):null;
+      if(dropping.has(n.id)){for(const child of children)out.push(child);continue;}
+      const base={id:n.id,layer,status:n.status};
+      if(has(n,'originId'))base.originId=n.originId;
+      if(layer<=4)Object.assign(base,{name:n.name,prevName:n.prevName,note:n.note,children});
+      else {base.text=n.text;if(layer===5){base.details=children;if(has(n,'autoDetailParent'))base.autoDetailParent=n.autoDetailParent;}}
+      out.push(base);counts.after[layer<=4?'組織':layer===5?'業務':'詳細']++;
+    }
+    return out;
+  }
+  const {showDetails,diagramWidths,alignLevel,...kept}=settings;
+  const next={schemaVersion:7,diagramId:schema7NewId(ids,random),meta:{title:old.meta.title,headers:['局',...old.meta.headers,'詳細'],settings:{...kept,diagramWidths:[112,...diagramWidths],alignLevel:alignLevel+2,visibleLayers:[true,true,true,true,true,showDetails]}},current:convert(old.current,2),revised:convert(old.revised,2),links,notes};
+  const ni=schema7Validate(next);counts.after.リンク=links.length;counts.after.付箋=notes.length;
+  // 全実在要素の側・順序・経路・属性を照合。包括の端点・配下ID集合も同じ経路で維持。
+  const expected=[...index.values()].filter(e=>!dropping.has(e.n.id));
+  if(ni.size!==expected.length)fail('変換後の件数が一致しません');
+  let pos=0;
+  for(const e of ni.values()){
+    const o=expected[pos++],n=o.n;
+    if(e.node.id!==n.id||e.side!==o.side||e.layer!==o.layer||JSON.stringify(e.path.map(x=>x.id))!==JSON.stringify(o.path.filter(x=>!dropping.has(x))))fail('変換後の所属・順序が一致しません');
+    for(const k of ['name','prevName','note','status','text','originId','autoDetailParent'])if(has(n,k)!==has(e.node,k)||n[k]!==e.node[k])fail('変換後の属性が一致しません：'+n.id);
+  }
+  const json=JSON.stringify(next,null,2);schema7Parse(json);
+  return {json,counts,removed,named,warnings:[...new Set(warnings)]};
+}
+
+
+const $=id=>document.getElementById(id);
+let plan=null,sequence=0,filename='';
+function reset(message='旧版のJSONを選択してください。'){
+  ++sequence;plan=null;filename='';$('confirm').checked=false;$('confirm').disabled=true;$('save').disabled=true;
+  $('selectedFile').textContent='未選択';$('result').replaceChildren();$('status').textContent=message;$('status').className='neutral';
+}
+function error(message){
+  const selected=$('selectedFile').textContent;
+  reset();$('selectedFile').textContent=selected;
+  $('status').className='bad';$('status').textContent='変換不能：'+message+'。選択したファイルを確認してください。旧版で元の図を開き、理由に応じて組織・紐づけ・付箋・表示設定を確認し、必要な情報を残したまま整理してください。［ファイル］→［保存］でJSONを再出力してください。原本は変更されません。';
+}
+function line(parent,tag,content){const e=document.createElement(tag);e.textContent=content;parent.append(e);return e;}
+$('choose').addEventListener('click',()=>$('file').click());
+$('file').addEventListener('click',()=>reset('ファイルを選択してください。'));
+$('file').addEventListener('cancel',()=>reset('ファイル選択を取り消しました。'));
+$('cancel').addEventListener('click',()=>{$('file').value='';reset('変換を取り消しました。');});
+$('file').addEventListener('change',async()=>{
+  reset('検証中…');const f=$('file').files[0],token=sequence;$('file').value='';
+  if(!f){reset();return;}
+  $('selectedFile').textContent=f.name;
+  try{
+    if(f.size>INPUT_LIMITS.jsonBytes)throw Error('JSONの容量が上限（32 MiB）を超えています');
+    const raw=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());if(token!==sequence)return;
+    plan=planConversion(raw);filename=f.name.replace(/\.json$/i,'')+'-schema7.json';
+    const result=$('result');
+    const table=document.createElement('table'),header=document.createElement('tr');table.append(header);
+    for(const k of ['項目','変換前','変換後'])line(header,'th',k);
+    for(const k of Object.keys(plan.counts.before)){const tr=document.createElement('tr');table.append(tr);for(const v of [k,plan.counts.before[k],plan.counts.after[k]])line(tr,'td',String(v));}
+    result.append(table);line(result,'p','既存ID・所属・順序・リンク・付箋・設定を保持し、新しい図IDを発行します。');
+    if(plan.removed.length||plan.named.length||plan.warnings.length){
+      $('status').className='warn';$('status').textContent='要確認：変更内容を確認してください。';
+      const ul=document.createElement('ul');result.append(ul);
+      for(const x of plan.removed)line(ul,'li','情報・参照のない省略用組織を解消：'+(x.side==='current'?'現行':'改正後')+' / '+x.oldPathLabel+'（新しい親：'+x.newPathLabel+'、ID：'+x.id+'）');
+      for(const x of plan.named)line(ul,'li','通常組織の候補：'+(x.side==='current'?'現行':'改正後')+' / '+x.pathLabel+'（'+x.id+'）。旧版で省略表示されていた組織が表示されます。実在する組織であることを確認してください。');
+      for(const x of plan.warnings)line(ul,'li',x);
+    }else{$('status').className='ok';$('status').textContent='正常：変換できます。';}
+    $('confirm').disabled=false;
+  }catch(e){if(token===sequence)error(e.message);}
+});
+$('confirm').addEventListener('change',()=>{$('save').disabled=!plan||!$('confirm').checked;});
+$('save').addEventListener('click',()=>{
+  if(!plan||!$('confirm').checked)return;
+  try{
+    schema7Parse(plan.json);
+    const url=URL.createObjectURL(new Blob([plan.json],{type:'application/json;charset=utf-8'}));
+    const a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);
+    try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    $('status').className='ok';$('status').textContent='新しいJSONのダウンロードを開始しました。保存先を確認してください。';
+  }catch(e){error(e.message);}
+});
+
+</script></body></html>
