@@ -102,7 +102,7 @@ function schema7Validate(s){
   choice(st.printPaper,['A4','A3'],'用紙');
   if(!Number.isFinite(st.centerGap)||st.centerGap<80||st.centerGap>420)throw Error('中央幅が正しくありません');
   if(!Array.isArray(st.diagramWidths)||st.diagramWidths.length!==5||!st.diagramWidths.every(v=>Number.isFinite(v)&&v>=1&&v<=480))throw Error('列幅が正しくありません');
-  if(!Array.isArray(st.visibleLayers)||st.visibleLayers.length!==6||!st.visibleLayers.every(v=>typeof v==='boolean'))throw Error('表示レイヤーが正しくありません');
+  if(!Array.isArray(st.visibleLayers)||st.visibleLayers.length!==6||!st.visibleLayers.every(v=>typeof v==='boolean')||!st.visibleLayers.slice(0,5).some(Boolean))throw Error('表示レイヤーが正しくありません');
   schema7List(st.hidden,'非表示設定');const hidden=new Set();
   for(const id of st.hidden){schema7Id(id);const entry=index.get(id);if(!entry||entry.layer>4||hidden.has(id))throw Error('非表示組織の参照が正しくありません');hidden.add(id);}
   schema7List(s.links,'リンク');const relations=new Set();
