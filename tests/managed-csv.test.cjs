@@ -207,6 +207,10 @@ test('#88-B 本体管理入力の厳格解析・全件照合（反映前）',()=
     for(const value of ['', '総務課','t:ABC','00123','2026/12/01','\\'.repeat(255),'😀'.repeat(127)+'字','引用",\\\t\r\n']){
       assert.equal(managedDecodeName(managedEncodeName(value)),value);
     }
+    // 操作ガイドの入力例が本体の復号規則と一致すること。
+    for(const [cell,name] of [['t:00123','00123'],['t:=1+1','=1+1'],['t:C:\\\\new','C:\\new'],['t:t:ABC','t:ABC'],['t:',''],['t:\\t\\n\\r','\t\n\r']]){
+      assert.equal(managedDecodeName(cell),name);
+    }
     assert.equal(managedDecodeName(''),null);
     assert.equal(JSON.stringify(s),before);
     const big=schema7Blank(used,random);

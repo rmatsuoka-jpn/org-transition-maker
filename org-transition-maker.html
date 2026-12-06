@@ -587,6 +587,12 @@
   <div class="dlg-h"><span id="managedImportTitle">組織・業務一覧を取り込む</span></div>
   <div class="dlg-b">
     <p>同じ図から出力した15列の一覧を使用します。管理情報（H〜O列）は編集せず、全行を含めてください。新規行のみ管理情報を空欄にします。</p>
+    <p class="caution">Excelで並べ替えるときはA〜O列の行全体を対象にしてください。一部の列だけでは対応関係がずれることがあります。反映前に差分を確認してください。</p>
+    <details id="managedNameHelp">
+      <summary>特殊な名称の入力方法</summary>
+      <p>数字・日付・記号等を含む名称は、Excelで入力する前から <code>t:</code> を付けます（例：<code>t:00123</code>、<code>t:=1+1</code>）。既に変換された値は復元できない場合があります。</p>
+      <p>名称中のバックスラッシュは <code>\\</code>、タブは <code>\t</code>、改行（LF）は <code>\n</code>、CRは <code>\r</code> と入力します（例：C:\new → <code>t:C:\\new</code>）。元の名称が t:ABC なら <code>t:t:ABC</code>、実在する空名称なら <code>t:</code>、省略階層なら空欄です。</p>
+    </details>
     <label for="managedImportFile">CSV UTF-8ファイル</label>
     <input id="managedImportFile" type="file" accept=".csv,text/csv">
     <p id="managedFileStatus" role="status"></p>
@@ -4007,6 +4013,7 @@ function panelHome(){
         '予測と警告を確認して［取り込む］。'),
       h('p',null,'同名組織は所属も考慮して対応づけます。組織の対応済み／新設／未対応を確認。曖昧な対応は確定しません。'),
       guideNote('置き換え前にJSONを保存。警告行は取り込まれません。'),
+      guideTopic('Excelで既存の一覧を一括編集',h('p',null,'［組織・業務一覧CSV］を編集し、［組織・業務一覧を取り込む］で差分を確認。H〜O列は変更せず、並べ替えはA〜O列の行全体で行います。特殊な名称は入力前に t: を付け、取り込み画面の入力例を参照してください。')),
       guideTopic('AIで表を作る',h('p',null,'［AI用プロンプト］をコピーし、所属団体が認めたAIで表を作成。非公開資料の取扱いに注意し、原文と照合してください。'))),
     guideSec('edit','組織・業務の編集',
       guideList('クリック：右パネルで編集。右クリック：追加・削除など。',
@@ -6760,7 +6767,7 @@ function openManagedCsv(){
   const source=JSON.stringify(state);
   choices.push({id:'cancel',label:'閉じる'});
   return requestChoice({title:'組織・業務一覧CSV',summary:'選択した側の全組織・業務を出力します。非表示の要素も含みます。\n'+state.meta.headers.map((v,i)=>'L'+(i+1)+'：'+(v||'（空名称）')).join(' / '),
-    note:'A〜G列が名称・状態、H〜O列は管理情報です。特殊な名称は t: で保護します。編集後は［ファイル］→［組織・業務一覧を取り込む］で確認・反映できます。再編集用の完全保存にはJSONを使用してください。',
+    note:'A〜G列が名称・状態、H〜O列は管理情報です。Excelで並べ替える場合はA〜O列の行全体を対象にしてください。特殊な名称は入力前に t: を付け、取り込み画面の入力例を参照してください。編集後は［ファイル］→［組織・業務一覧を取り込む］で確認・反映できます。再編集用の完全保存にはJSONを使用してください。',
     safe:'cancel',choices},id=>{
       if(id==='cancel')return false;
       if(JSON.stringify(state)!==source)return notifyAction('出力を中止しました','図が変更されました。もう一度出力してください。');
