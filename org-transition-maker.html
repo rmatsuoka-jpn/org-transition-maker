@@ -1143,14 +1143,14 @@ function undo(){
   if (!undoStack.length) return;
   redoStack.push(JSON.stringify(state)); state = JSON.parse(undoStack.pop()); lastSnap = JSON.stringify(state);
   ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null;
-  validateSelection(); persist(); renderAll();
+  clearHiddenLayerSelection(); validateSelection(); persist(); renderAll();
 }
 function redo(){
   finishInlineName(false);
   if (!redoStack.length) return;
   undoStack.push(JSON.stringify(state)); state = JSON.parse(redoStack.pop()); lastSnap = JSON.stringify(state);
   ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null;
-  validateSelection(); persist(); renderAll();
+  clearHiddenLayerSelection(); validateSelection(); persist(); renderAll();
 }
 function validateSelection(){
   const I0 = buildIndex();
@@ -2627,7 +2627,8 @@ function buildSvgLayout(mode, options = {}){
   const folded=editing&&!options.print&&!ui.linkMode?new Set([...ui.foldedDepts].filter(id=>id!==reveal?.scope.id&&visible(I.get(id))&&showWork)):new Set();
   ctx.folded=folded;ctx.index=I;
   const hasVisible=[...I.values()].some(e=>includes(e.node.id)&&visible(e));
-  const bands = options.bands || (hasVisible?foldDeptBands(makeBands(state.meta.settings.alignLevel,I,vis),folded,I):[]);
+  const rawBands = options.bands || (hasVisible?foldDeptBands(makeBands(state.meta.settings.alignLevel,I,vis),folded,I):[]);
+  const bands=compact?schema7CompactBands(rawBands,I,visible):rawBands;
   const L=layoutSide('current',XL,1,ctx),R=layoutSide('revised',XR,-1,ctx);
   const backgrounds=[],bandBounds=[],deptRows={current:[],revised:[]};
   const headerTop=options.print?12:LY.margin;
@@ -2638,7 +2639,7 @@ function buildSvgLayout(mode, options = {}){
   let y=colsTop+colsH+8;
   bands.forEach((b,i)=>{
     const containsReveal=reveal&&[...b.current,...b.revised].some(u=>reveal.path.some(n=>n.id===u.n.id)||u.parents.some(n=>n.id===search.id));
-    const collapsed=!compact&&!containsReveal&&!b.noCollapse&&state.meta.settings.collapseUnchanged&&unchangedBand(b.unchangedSource||b,ctx.unchanged);
+    const collapsed=(!compact||[...b.current,...b.revised].every(u=>visible(I.get(u.n.id))&&!u.directOnly))&&!containsReveal&&!b.noCollapse&&state.meta.settings.collapseUnchanged&&unchangedBand(b.unchangedSource||b,ctx.unchanged);
     L.measureBand(b.current,collapsed);R.measureBand(b.revised,collapsed);
     const rows=bandRows(b), placed={current:[],revised:[]};
     const topPad=options.notePlan?.padding.get(b)||12;
@@ -2927,7 +2928,7 @@ function buildSvgLayout(mode, options = {}){
     const messages=[];
     if(!hasVisible)messages.push('表示対象がありません。表示設定でレイヤーまたは組織を再表示してください。');
     if(visibilityReport.unprojectable.length)messages.push('※ 表示可能な祖先がない移管リンク：'+visibilityReport.unprojectable.length+'本（図では非表示）');
-    if(compact&&state.meta.settings.collapseUnchanged)messages.push('※ レイヤー非表示中は変更なしの帯を展開しています。');
+    if(compact&&state.meta.settings.collapseUnchanged)messages.push('※ レイヤー非表示中は、表示対象のない組織を含む一部の帯を展開する場合があります。');
     for(const msg of messages){
       const lines=wrap(msg,LY.nfs,totalW-margin*2,false);
       lines.forEach((line,i)=>legend.push(txt(margin,bottom+6+i*18,18,line,{fs:LY.nfs,fill:COL.muted})));
@@ -2973,6 +2974,29 @@ function badge(x, y, label, col){
   return rectS(x, y, w, 14, { fill: col, stroke: 'none' }) + txt(x + w / 2, y, 14, label, { fs: 9.5, bold: true, fill: '#fff', anchor: 'middle' });
 }
 
+// レイヤー非表示によって空になった描画行だけを省く。保存・帯の対応は変えない。
+function schema7CompactBands(bands,I,visible){
+  const seen=new Set(),out=[];
+  const has=n=>visible(I.get(n.id))||(n.layer<=4&&n.children.some(has));
+  for(const b of bands){
+    const rows=bandRows(b);let changed=false;
+    const editRows=rows.map(row=>{
+      const result={...row};
+      for(const side of ['current','revised']){
+        const u=row[side];if(!u)continue;
+        const parents=u.parents.filter(n=>visible(I.get(n.id)));
+        if(!u.nodes.some(has)&&!parents.some(n=>!seen.has(n.id))){result[side]=null;changed=true;continue;}
+        parents.forEach(n=>seen.add(n.id));if(visible(I.get(u.n.id)))seen.add(u.n.id);
+      }
+      return result;
+    }).filter(row=>row.current||row.revised);
+    if(!editRows.length)continue;
+    if(!changed){out.push(b);continue;}
+    const current=editRows.flatMap(row=>row.current?[row.current]:[]),revised=editRows.flatMap(row=>row.revised?[row.revised]:[]);
+    out.push({...b,current,revised,editRows,filtered:{current:b.filtered?.current||(!current.length&&!!b.current.length),revised:b.filtered?.revised||(!revised.length&&!!b.revised.length)}});
+  }
+  return out;
+}
 function layoutSide(side, X, dir, ctx){
   const LY=ctx.dimensions;
   const {workCol,columnByLayer}=ctx, col=n=>columnByLayer.get(n.layer);
@@ -3025,7 +3049,7 @@ function layoutSide(side, X, dir, ctx){
   };
   const size=n=>{
     const me=measureOrg(n,col(n));M.set(n.id,me);
-    me.blocks=blocks(n).map(item=>item===n?{tm:measureTasks(n)}:{node:item,height:size(item)});
+    me.blocks=blocks(n).map(item=>item===n?{tm:measureTasks(n)}:{node:item,height:size(item)}).filter(b=>!ctx.compact||b.tm||b.height>0);
     me.kidsH=me.blocks.reduce((total,b)=>total+(b.tm?.boxH||b.height),0)+8*Math.max(0,me.blocks.length-1);
     me.H=Math.max(me.ownH,me.kidsH);
     return me.H;
@@ -4072,8 +4096,8 @@ function orderEdges(layout){
   const a=layout.anchors;
   return layout.interactionLinks.map(l=>({
     id:l.id,fromId:l.fromId,toId:l.toId,
-    from:(l.fromKind==='team'?a.box:a.task)[l.fromId]?.y,
-    to:(l.toKind==='team'?a.box:a.task)[l.toId]?.y
+    from:(l.fromKind==='organization'?a.org:l.fromKind==='team'?a.box:a.task)[l.fromId]?.y,
+    to:(l.toKind==='organization'?a.org:l.toKind==='team'?a.box:a.task)[l.toId]?.y
   })).filter(e=>Number.isFinite(e.from)&&Number.isFinite(e.to));
 }
 // 上下順の逆転を数える。共有端点・同じ高さは交差に数えない。
@@ -4253,7 +4277,7 @@ function toggleDeptFold(id){
 function addChild(n,layer,side){
   if(layer<=n.layer||layer>4)return;
   const child=mkNode(layer,'新しい'+lvName(layer),side==='revised'?'new':'normal');
-  n.children.push(child);ui.foldedDepts.delete(buildIndex().get(n.id).scope.id);
+  n.children.push(child);state.meta.settings.visibleLayers[layer-1]=true;ui.foldedDepts.delete(buildIndex().get(n.id).scope.id);
   ui.selected={kind:'node',id:child.id};setPanelOpen(true);commit();
 }
 function addSibling(info){
@@ -4263,7 +4287,7 @@ function addSibling(info){
 }
 function addRoot(side,layer){
   const child=mkNode(layer,'新しい'+lvName(layer),side==='revised'?'new':'normal');
-  state[side].push(child);ui.selected={kind:'node',id:child.id};setPanelOpen(true);commit();
+  state[side].push(child);state.meta.settings.visibleLayers[layer-1]=true;ui.selected={kind:'node',id:child.id};setPanelOpen(true);commit();
 }
 function deleteNode(info,approved=false){
   const plan=schema7PlanDelete(state,[info.node.id]),I=buildIndex();
@@ -5019,7 +5043,7 @@ function ctxForTask(x){
     { label: '上へ', fn: () => moveIn(x.list, k, -1), disabled: x.list.indexOf(k) === 0 },
     { label: '下へ', fn: () => moveIn(x.list, k, 1), disabled: x.list.indexOf(k) === x.list.length - 1 },
     { label: 'この下に'+(detail?'詳細':'業務')+'を追加', fn: () => { const nk = (detail?mkDetail:mkTask)('', side === 'revised' ? 'new' : 'normal'); x.list.splice(x.list.indexOf(k) + 1, 0, nk); ui.selected = detail?{kind:'task',id:x.parentTask.id}:{ kind: 'node', id: x.organization.id }; ui.multi = []; ui.focusTask = nk.id; setPanelOpen(true); commit(); } });
-  if(!detail)items.push({label:'詳細を追加',fn:()=>{const v=mkDetail('',side==='revised'?'new':'normal');k.details.push(v);ui.selected={kind:'task',id:k.id};ui.focusTask=v.id;setPanelOpen(true);commit();}});
+  if(!detail)items.push({label:'詳細を追加',fn:()=>{const v=mkDetail('',side==='revised'?'new':'normal');k.details.push(v);state.meta.settings.visibleLayers[4]=state.meta.settings.visibleLayers[5]=true;ui.selected={kind:'task',id:k.id};ui.focusTask=v.id;setPanelOpen(true);commit();}});
   const ls = linksOf(k.id);
   if (ls.length) items.push('-', { label: `つながりを解除（${ls.length}本）`, fn: () => { const ids = new Set(ls.map(l => l.id)); state.links = state.links.filter(l => !ids.has(l.id)); commit(); } });
   items.push('-', { label: '削除', danger: true, fn: () => { removeTasks([k.id]); ui.selected = null; ui.multi = []; commit(); } });
@@ -5046,7 +5070,7 @@ function ctxForNode(x){
   if(side==='current'&&lv>1&&lv!==4&&hasOrganizationTransferContent(x))
     items.push({label:'改正後へ移管…',fn:()=>startLink({type:'team',id:n.id})});
   {
-    items.push({ label: '業務を追加', fn: () => { const nk = mkTask('', side === 'revised' ? 'new' : 'normal'); n.children.push(nk); ui.selected = { kind: 'node', id: n.id }; ui.multi = []; ui.focusTask = nk.id; setPanelOpen(true); commit(); } });
+    items.push({ label: '業務を追加', fn: () => { const nk = mkTask('', side === 'revised' ? 'new' : 'normal'); n.children.push(nk); state.meta.settings.visibleLayers[4]=true; ui.selected = { kind: 'node', id: n.id }; ui.multi = []; ui.focusTask = nk.id; setPanelOpen(true); commit(); } });
     if (side === 'current'&&lv===4) items.push({ label: '係ごと改正後へ移す…', fn: () => startLink({ type: 'team', id: n.id }) });
     else if(side==='revised')items.push({ label: '現行から業務を移す…', fn: () => startAddFrom(n.id) });
     if (directWork(n).length) items.push({ label: `業務をすべて選択（${directWork(n).length}件）`, fn: () => { ui.multi = directWork(n).map(k => k.id); ui.anchor = ui.multi[0]; ui.selected = ui.multi.length > 1 ? { kind: 'multi' } : { kind: 'task', id: ui.multi[0] }; renderAll(); } });
@@ -6389,15 +6413,20 @@ $('#btnCsv').onclick = exportCsv;
 $('#btnPrint').onclick = doPrint;
 document.querySelectorAll('#alignLevel input').forEach(e=>e.onchange=()=>{if(e.checked){state.meta.settings.alignLevel=Number(e.value);commit({panel:false});}});
 $('#chkCollapse').onchange = e => { state.meta.settings.collapseUnchanged = e.target.checked; commit({panel:false}); };
+function clearHiddenLayerSelection(){
+  const I=buildIndex(),mask=state.meta.settings.visibleLayers;
+  const visible=id=>schema7LayerEnabled(mask,I.get(id)?.layer);
+  const selected=I.get(ui.selected?.id);
+  if(selected&&!visible(selected.node.id)&&!(ui.selected.kind==='taskbox'&&mask[4])){ui.selected=null;ui.multi=[];ui.anchor=null;}
+  ui.multi=ui.multi.filter(visible);
+  if(ui.anchor&&!visible(ui.anchor))ui.anchor=null;
+}
 function setLayerVisibility(layer,value){
   const next=schema7NextLayerMask(state.meta.settings.visibleLayers,layer,value);
   if(!next){renderToolbar();toast('少なくとも1つのレイヤーを表示してください');return false;}
   state.meta.settings.visibleLayers=next;
   ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null;
-  const I=buildIndex(),selected=I.get(ui.selected?.id);
-  if(selected&&!schema7LayerEnabled(next,selected.layer)){ui.selected=null;ui.multi=[];ui.anchor=null;}
-  ui.multi=ui.multi.filter(id=>schema7LayerEnabled(next,I.get(id)?.layer));
-  if(ui.anchor&&!schema7LayerEnabled(next,I.get(ui.anchor)?.layer))ui.anchor=null;
+  clearHiddenLayerSelection();
   return commit();
 }
 for(let layer=1;layer<=6;layer++)$(layer===6?'#chkDetails':'#chkLayer'+layer).onchange=e=>setLayerVisibility(layer,e.target.checked);
