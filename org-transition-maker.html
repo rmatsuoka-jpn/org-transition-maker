@@ -451,7 +451,14 @@
         <div class="mlabel">揃える単位</div><div class="mrow"><div class="choices" id="alignLevel" role="group" aria-label="揃える単位"><label><input type="radio" name="alignLevel" value="1">局</label><label><input type="radio" name="alignLevel" value="2">部</label><label><input type="radio" name="alignLevel" value="3">課</label><label><input type="radio" name="alignLevel" value="4">係</label></div></div>
         <div class="mrow"><span>変化のない帯をたたむ</span><label class="switch"><input type="checkbox" id="chkCollapse" aria-label="変化のない帯をたたむ"><span></span></label></div>
         <div class="mrow"><span>変化のない業務を省く</span><label class="switch"><input type="checkbox" id="chkOmitTasks" aria-label="変化のない業務を省く"><span></span></label></div>
-        <div class="mrow"><span>詳細を表示する</span><label class="switch"><input type="checkbox" id="chkDetails" aria-label="詳細を表示する"><span></span></label></div>
+        <div class="mlabel">表示するレイヤー（左右共通）</div>
+        <div class="mrow"><span id="layerLabel1">局</span><label class="switch"><input type="checkbox" id="chkLayer1" aria-labelledby="layerLabel1"><span></span></label></div>
+        <div class="mrow"><span id="layerLabel2">部</span><label class="switch"><input type="checkbox" id="chkLayer2" aria-labelledby="layerLabel2"><span></span></label></div>
+        <div class="mrow"><span id="layerLabel3">課</span><label class="switch"><input type="checkbox" id="chkLayer3" aria-labelledby="layerLabel3"><span></span></label></div>
+        <div class="mrow"><span id="layerLabel4">係</span><label class="switch"><input type="checkbox" id="chkLayer4" aria-labelledby="layerLabel4"><span></span></label></div>
+        <div class="mrow"><span id="layerLabel5">業務</span><label class="switch"><input type="checkbox" id="chkLayer5" aria-labelledby="layerLabel5"><span></span></label></div>
+        <div class="mrow"><span id="layerLabel6">詳細</span><label class="switch"><input type="checkbox" id="chkDetails" aria-labelledby="layerLabel6"><span></span></label></div>
+        <div class="mlabel" id="layerVisibilityHint" hidden>業務を非表示にすると詳細も隠れます（詳細の設定は保持）。</div>
         <div class="mlabel">表示する部（出力にも反映）</div>
         <div id="deptList" style="max-height:220px;overflow:auto;padding:0 6px"></div>
         <hr>
@@ -886,23 +893,46 @@ function walkAllRows(side,fn,s=state){
 function pathOf(e){
   return e.path.slice(0,isRow(e)?-1:e.path.length).map(n=>n.layer<=4?n.name:n.text).filter(Boolean).join(' / ');
 }
-const linkScope=schema7LinkScope;
+const linkScope=(l,I)=>l.displayScope??schema7LinkScope(l,I);
 function linkColor(l, I){ const sc = linkScope(l, I); return l.color || (sc === 'inner' ? COL.red : COL.blue); }
 
 /* ハイライトはリンクから毎回算出（保存しない） */
-// 非表示の詳細は描画上だけ親業務に投影する。同一端点の矢印は1本にする。
-function displayLinks(I,showDetail=x=>state.meta.settings.visibleLayers[5],includes=()=>true){
+// 表示レイヤーと実在階層を分離。L6の希望値はL5非表示時も保持する。
+function schema7LayerEnabled(mask,layer){
+  return !!mask[layer-1]&&(layer!==6||!!mask[4]);
+}
+function schema7VisibleMask(s,reveal=null){
+  const mask=s.meta.settings.visibleLayers.slice();
+  if(reveal){mask[reveal.layer-1]=true;if(reveal.layer===6)mask[4]=true;}
+  return mask;
+}
+function schema7NextLayerMask(mask,layer,value){
+  const next=mask.slice();next[layer-1]=!!value;
+  return next.slice(0,5).some(Boolean)?next:null;
+}
+function schema7VisibleAncestor(I,id,visible){
+  let e=I.get(id);
+  while(e&&!visible(e))e=I.get(e.parentId);
+  return e||null;
+}
+// 元リンク・区分を保持し、描画端点のみ投影する。集約単位は元リンクの本数。
+function displayLinks(I,showDetail=x=>schema7LayerEnabled(state.meta.settings.visibleLayers,6),includes=()=>true,visible=e=>e.layer===6?showDetail(e):schema7LayerEnabled(state.meta.settings.visibleLayers,e.layer),report=null){
   const groups=new Map();
   state.links.forEach((l,i)=>{
     if(!includes(l.fromId)||!includes(l.toId))return;
     const project=id=>{
-      const x=I.get(id);
-      return x?.kind==='detail' && !showDetail(x) ? [x.parentTask.id,'task'] : [id,x.layer<=4?(l.relation==='organization'?'organization':'team'):rowType(x)];
+      const original=I.get(id),x=schema7VisibleAncestor(I,id,visible);
+      if(!x)return null;
+      const kind=x.layer<=4?(x!==original||l.relation==='organization'||!schema7LayerEnabled(state.meta.settings.visibleLayers,5)?'organization':'team'):rowType(x);
+      return [x.node.id,kind];
     };
-    const [fromId,fromKind]=project(l.fromId),[toId,toKind]=project(l.toId);
-    const key=JSON.stringify([fromId,toId,l.relation,linkScope(l,I),l.color]);
-    if(!groups.has(key))groups.set(key,{...l,fromId,fromKind,toId,toKind,number:i+1,members:[]});
-    groups.get(key).members.push(l.id);
+    const from=project(l.fromId),to=project(l.toId);
+    if(!from||!to){if(report)report.unprojectable.push(l.id);return;}
+    const [fromId,fromKind]=from,[toId,toKind]=to;
+    const displayScope=schema7LinkScope(l,I),projected=fromId!==l.fromId||toId!==l.toId;
+    const key=JSON.stringify([fromId,toId,fromKind,toKind,l.relation,displayScope,l.color]);
+    if(!groups.has(key))groups.set(key,{...l,fromId,fromKind,toId,toKind,displayScope,projected,number:i+1,members:[]});
+    const group=groups.get(key);group.projected||=projected;group.members.push(l.id);
   });
   return [...groups.values()];
 }
@@ -1255,7 +1285,7 @@ function schema7Validate(s){
   choice(st.printPaper,['A4','A3'],'用紙');
   if(!Number.isFinite(st.centerGap)||st.centerGap<80||st.centerGap>420)throw Error('中央幅が正しくありません');
   if(!Array.isArray(st.diagramWidths)||st.diagramWidths.length!==5||!st.diagramWidths.every(v=>Number.isFinite(v)&&v>=1&&v<=480))throw Error('列幅が正しくありません');
-  if(!Array.isArray(st.visibleLayers)||st.visibleLayers.length!==6||!st.visibleLayers.every(v=>typeof v==='boolean'))throw Error('表示レイヤーが正しくありません');
+  if(!Array.isArray(st.visibleLayers)||st.visibleLayers.length!==6||!st.visibleLayers.every(v=>typeof v==='boolean')||!st.visibleLayers.slice(0,5).some(Boolean))throw Error('表示レイヤーが正しくありません');
   schema7List(st.hidden,'非表示設定');const hidden=new Set();
   for(const id of st.hidden){schema7Id(id);const entry=index.get(id);if(!entry||entry.layer>4||hidden.has(id))throw Error('非表示組織の参照が正しくありません');hidden.add(id);}
   schema7List(s.links,'リンク');const relations=new Set();
@@ -1892,13 +1922,15 @@ function schema7SummaryCounts(analysis,focusId=null,unit='work'){
   return counts;
 }
 
-function schema7LayoutColumns(s,I=schema7Index(s)){
+function schema7LayoutColumns(s,I=schema7Index(s),mask=s.meta.settings.visibleLayers){
   const present=new Set();
   for(const e of I.values())if(e.layer<=4)present.add(e.layer);
   // 両側共通の列。空図では追加先を選べるよう組織列の既定構成を用いる。
-  const layers=(present.size?[...present].sort((a,b)=>a-b):[1,2,3,4]).concat(5);
+  const layers=(present.size?[...present].sort((a,b)=>a-b):[1,2,3,4]).concat(5).filter(layer=>schema7LayerEnabled(mask,layer));
+  // 実データが全て非表示でも案内と表示設定を操作できる最小の描画領域を確保。
+  if(!layers.length)layers.push(mask.findIndex((v,i)=>v&&i<5)+1||5);
   const columnByLayer=new Map(layers.map((layer,i)=>[layer,i]));
-  columnByLayer.set(6,columnByLayer.get(5));
+  if(columnByLayer.has(5))columnByLayer.set(6,columnByLayer.get(5));
   return {layers,columnByLayer,widths:layers.map(layer=>s.meta.settings.diagramWidths[layer-1]),headers:layers.map(layer=>s.meta.headers[layer-1])};
 }
 
@@ -1944,12 +1976,17 @@ function schema7LayoutUnits(s,level=s.meta.settings.alignLevel,I=schema7Index(s)
   return {units,owner,byNode,byId};
 }
 
-function schema7StructureEdges(I){
+function schema7StructureEdges(I,visible=()=>true,showWork=true){
   const edges=[],boxes=new Set();
   for(const e of I.values()){
-    if(e.layer<=4&&e.parentId)edges.push({fromId:e.parentId,toId:e.node.id,toKind:'organization'});
-    if(e.layer===5&&!boxes.has(e.parentId)){
-      boxes.add(e.parentId);edges.push({fromId:e.parentId,toId:e.parentId,toKind:'work'});
+    if(e.layer<=4&&visible(e)&&e.parentId){
+      const parent=schema7VisibleAncestor(I,e.parentId,visible);
+      if(parent)edges.push({fromId:parent.node.id,toId:e.node.id,toKind:'organization'});
+    }
+    if(showWork&&e.layer===5&&!boxes.has(e.parentId)){
+      boxes.add(e.parentId);
+      const parent=schema7VisibleAncestor(I,e.parentId,visible);
+      if(parent)edges.push({fromId:parent.node.id,toId:e.parentId,toKind:'work'});
     }
   }
   return edges;
@@ -2545,7 +2582,10 @@ function buildSvgLayout(mode, options = {}){
   const LY=options.dimensions||diagramMetrics(state,!!options.print);
   const editing = mode === 'edit', interactive = editing || mode === 'preview';
   const I=buildIndex(), search=interactive&&!options.print?options.search:null, reveal=search&&I.get(search.id);
-  const showDetail=x=>state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id);
+  const mask=schema7VisibleMask(state,reveal),showWork=schema7LayerEnabled(mask,5);
+  const showDetail=x=>showWork&&(schema7LayerEnabled(state.meta.settings.visibleLayers,6)||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id));
+  const visible=e=>!!e&&(e.layer===6?showDetail(e):schema7LayerEnabled(mask,e.layer));
+  const compact=mask.slice(0,5).some(v=>!v);
   const chk=schema7Analyze(state);
   const changed = state.meta.settings.onlyChanged ? changedDepts() : new Set();
   const scope=mode==='export'&&!options.print?options.deptScope:null;
@@ -2562,15 +2602,18 @@ function buildSvgLayout(mode, options = {}){
     const e=I.get(id);
     return !!e&&((!scope&&!(e.side==='current'?omitC:omitR))||allowed[e.side].has(e.scope.id));
   };
-  const links=displayLinks(I,showDetail,includes);
+  const visibilityReport={unprojectable:[]};
+  const links=displayLinks(I,showDetail,includes,visible,visibilityReport);
   const ctx = { legendUsed: new Set(), vis, includes, lines: [], shapes: [], emptyBandBackgrounds: [], overlay: [], anchors: { task: Object.create(null), box: Object.create(null), org: Object.create(null) }, noteAnchors:Object.create(null), decor:deriveDecor(I,links), editing, interactive,
     leak: new Set(chk.leaks), orphan: new Set(chk.orphans), unchanged: unchangedTaskIds(I,chk), partial:partialTaskIds(I,includes) };
   // 印刷時は列幅・列間を詰め、業務名12.5pxの物理的な文字サイズを確保する。
   // A4横約7.5pt、A3横約10.8pt（8mm余白）。
-  const columns=schema7LayoutColumns(state,I),W=columns.layers.map(layer=>LY.colW[layer-1]);
+  const columns=schema7LayoutColumns(state,I,mask),W=columns.layers.map(layer=>LY.colW[layer-1]);
   const workCol=W.length-1,g=options.print?20:LY.colGap;
   const G=options.centerGap??(options.print?PRINT_CENTER_GAP:state.meta.settings.centerGap), margin=options.print?16:LY.margin;
-  ctx.colW=W;ctx.workCol=workCol;ctx.columnByLayer=columns.columnByLayer;ctx.structureEdges=schema7StructureEdges(I);ctx.dimensions=LY;ctx.showDetail=showDetail;ctx.reveal=reveal;ctx.search=search;
+  ctx.colW=W;ctx.workCol=workCol;ctx.columnByLayer=columns.columnByLayer;ctx.structureEdges=schema7StructureEdges(I,visible,showWork);ctx.visible=visible;ctx.showWork=showWork;ctx.compact=compact;
+  // 非表示の警告対象を実在祖先に投影する（品質チェック自体は全データ）。
+  for(const ids of [ctx.leak,ctx.orphan])for(const id of [...ids]){const e=schema7VisibleAncestor(I,id,visible);if(e)ids.add(e.node.id);}ctx.dimensions=LY;ctx.showDetail=showDetail;ctx.reveal=reveal;ctx.search=search;
   ctx.searchMark=(id,x,y,w,h)=>{if(search?.hits.has(id))ctx.overlay.push(rectS(x,y,w,h,{fill:'none',stroke:COL.orange,sw:search.id===id?3:1.5,dash:search.id===id?null:'4 2',cls:'search-hit'}));};
   ctx.printRefRows=options.printRefRows;ctx.printRefs=options.printRefs;
   const widths=options.noteWidths||{current:[16,g,g,g,g],revised:[16,g,g,g,g]};
@@ -2582,9 +2625,10 @@ function buildSvgLayout(mode, options = {}){
   const totalW = XR[0] + W[0] + margin;
 
   // 検索の対象部とリンク作成中は一時展開。プレビュー・出力では折りたたまない。
-  const folded=editing&&!options.print&&!ui.linkMode?new Set([...ui.foldedDepts].filter(id=>id!==reveal?.scope.id)):new Set();
+  const folded=editing&&!options.print&&!ui.linkMode?new Set([...ui.foldedDepts].filter(id=>id!==reveal?.scope.id&&visible(I.get(id))&&showWork)):new Set();
   ctx.folded=folded;ctx.index=I;
-  const bands = options.bands || foldDeptBands(makeBands(state.meta.settings.alignLevel,I,vis),folded,I);
+  const hasVisible=[...I.values()].some(e=>includes(e.node.id)&&visible(e));
+  const bands = options.bands || (hasVisible?foldDeptBands(makeBands(state.meta.settings.alignLevel,I,vis),folded,I):[]);
   const L=layoutSide('current',XL,1,ctx),R=layoutSide('revised',XR,-1,ctx);
   const backgrounds=[],bandBounds=[],deptRows={current:[],revised:[]};
   const headerTop=options.print?12:LY.margin;
@@ -2595,7 +2639,7 @@ function buildSvgLayout(mode, options = {}){
   let y=colsTop+colsH+8;
   bands.forEach((b,i)=>{
     const containsReveal=reveal&&[...b.current,...b.revised].some(u=>reveal.path.some(n=>n.id===u.n.id)||u.parents.some(n=>n.id===search.id));
-    const collapsed=!containsReveal&&!b.noCollapse&&state.meta.settings.collapseUnchanged&&unchangedBand(b.unchangedSource||b,ctx.unchanged);
+    const collapsed=!compact&&!containsReveal&&!b.noCollapse&&state.meta.settings.collapseUnchanged&&unchangedBand(b.unchangedSource||b,ctx.unchanged);
     L.measureBand(b.current,collapsed);R.measureBand(b.revised,collapsed);
     const rows=bandRows(b), placed={current:[],revised:[]};
     const topPad=options.notePlan?.padding.get(b)||12;
@@ -2642,8 +2686,8 @@ function buildSvgLayout(mode, options = {}){
   const anchorOf=(type,id)=>type==='organization'?ctx.anchors.org[id]:type==='team'?ctx.anchors.box[id]||ctx.anchors.org[id]:ctx.anchors.task[id];
   const items = links.map(l => ({ l, a: anchorOf(l.fromKind, l.fromId), b: anchorOf(l.toKind, l.toId), col: linkColor(l, I) })).filter(o => o.a && o.b);
   const groupBy = keyFn => { const m = new Map(); items.forEach(o => { const k = keyFn(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }); return m; };
-  const styleKey=o=>o.col+'|'+schema7LinkLegendKey(o.l,I);
-  const splitKey=o=>(o.l.relation==='organization'?'organization|':'')+o.l.fromId;
+  const styleKey=o=>o.col+'|'+schema7LinkLegendKey(o.l,I)+(o.l.projected?'|'+o.l.relation:'');
+  const splitKey=o=>(o.l.relation==='organization'||o.l.projected?o.l.relation+'|':'')+o.l.fromId;
   const mergeKey=o=>o.l.toId+'|'+styleKey(o);
   // 係移管と個別移管が同じ箱に混在するとき、括弧の端点を近くの空きへ移す。
   const individualRows={current:new Map(),revised:new Map()};
@@ -2753,6 +2797,11 @@ function buildSvgLayout(mode, options = {}){
     }
     else if(l.fromKind==='team')addTeamBracket(a,o);
     if (l.toKind === 'team') addTeamBracket(b, o);
+    if(l.projected){
+      const label=({organization:'組織自体',coverage:'業務包括',individual:'個別集約'})[l.relation]+' '+l.members.length+'本';
+      const lx=(sx+ex)/2,ly=(sy+ey)/2-13;
+      arrows.push(txt(lx,ly,14,label,{fs:LY.nfs,fill:COL.muted,anchor:'middle'}));
+    }
     // 密集した折れ線では隣の縦レーンを当たり判定で覆わない（交点では従来どおり描画順を優先）。
     const hitWidth=elbow?Math.min(16,lanes.spacing,lanes.trackSpacing):16;
     if (interactive) arrowPart([o],false,`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="${hitWidth}" data-kind="link" data-id="${esc(l.id)}"/>`);
@@ -2874,6 +2923,17 @@ function buildSvgLayout(mode, options = {}){
       lines.forEach((v,i)=>legend.push(txt(margin,bottom+8+i*lh,lh,v,{fs:LY.nfs})));bottom+=lines.length*lh+10;
     }
   }
+  if(options.lastPage!==false){
+    const messages=[];
+    if(!hasVisible)messages.push('表示対象がありません。表示設定でレイヤーまたは組織を再表示してください。');
+    if(visibilityReport.unprojectable.length)messages.push('※ 表示可能な祖先がない移管リンク：'+visibilityReport.unprojectable.length+'本（図では非表示）');
+    if(compact&&state.meta.settings.collapseUnchanged)messages.push('※ レイヤー非表示中は変更なしの帯を展開しています。');
+    for(const msg of messages){
+      const lines=wrap(msg,LY.nfs,totalW-margin*2,false);
+      lines.forEach((line,i)=>legend.push(txt(margin,bottom+6+i*18,18,line,{fs:LY.nfs,fill:COL.muted})));
+      bottom+=lines.length*18+10;
+    }
+  }
   if ((omitC || omitR) && options.lastPage !== false){
     const parts = []; if (omitC) parts.push(`現行 ${omitC}組織`); if (omitR) parts.push(`改正後 ${omitR}組織`);
     legend.push(txt(margin, bottom + 6, 18, `※ 表示を絞り込んでいます（${parts.join('・')}を省略）`, { fs: LY.nfs, fill: COL.muted }));
@@ -2889,7 +2949,7 @@ const contentH=Math.ceil(bottom+(options.print?20:LY.margin));
   out.push(`<rect x="${-notes.left}" y="0" width="${svgW}" height="${totalH}" fill="#FFFFFF"/>`);
   out.push(...head, ...backgrounds, ...ctx.emptyBandBackgrounds, ...notes.leaders, ...ctx.lines, ...ctx.shapes, ...arrows, ...ctx.overlay, ...notes.boxes, ...legend);
   out.push('</svg>');
-  return { svg: out.join(''), W: svgW, H: totalH, contentH, bands, bandBounds, deptRuns, anchors:ctx.anchors, legendUsed:ctx.legendUsed,noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,structureWidths,structureRequired:mergeStructureWidths(structureWidths,ctx.structureNeeded),elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:G+lanes.extraWidth, ...(interactive?{interactionLinks:items.map(o=>o.l)}:{}), ...(options.print?{printLinks:links}:{}) };
+  return { svg: out.join(''), W: svgW, H: totalH, contentH, visibilityReport, bands, bandBounds, deptRuns, anchors:ctx.anchors, legendUsed:ctx.legendUsed,noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,structureWidths,structureRequired:mergeStructureWidths(structureWidths,ctx.structureNeeded),elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:G+lanes.extraWidth, ...(interactive?{interactionLinks:items.map(o=>o.l)}:{}), ...(options.print?{printLinks:links}:{}) };
 }
 function rot(cx, cy, dx, dy, a){ const c = Math.cos(a), s = Math.sin(a); return [+(cx + dx * c - dy * s).toFixed(2), +(cy + dx * s + dy * c).toFixed(2)]; }
 function wrapRelation(parts,start,interactive,kind,id){
@@ -2929,16 +2989,19 @@ function layoutSide(side, X, dir, ctx){
   const outer = c => dir > 0 ? X[c] : X[c] + W[c];
   const orgY=new Map(),workY=new Map();
 
+  const hiddenPath=n=>ctx.index.get(n.id).path.slice(0,-1).filter(v=>!ctx.visible(ctx.index.get(v.id))).map(v=>v.name||'（名称未入力）').join(' / ');
   const measureOrg = (n, lv) => {
+    if(!ctx.visible(ctx.index.get(n.id)))return {ownH:0,boxH:0};
     const iw = W[lv] - LY.padX * 2;
     const name = wrap(n.name || '（名称未入力）', LY.fs, iw, true);
     const prev = (n.status === 'renamed' && n.prevName) ? wrap('（旧：' + n.prevName + '）', LY.nfs, iw, false) : [];
-    const textH=Math.max(36,LY.padY*2+name.length*LY.lh)+prev.length*LY.nlh;
-    const printRefRows=(!directWork(n).length&&n.layer!==4||ctx.printRefs?.get(n.id)?.type==='organization')?ctx.printRefRows?.get(n.id)||0:0;
+    const context=hiddenPath(n)?wrap('所属：'+hiddenPath(n),LY.nfs,iw,false):[];
+    const textH=Math.max(36,LY.padY*2+name.length*LY.lh)+ (prev.length+context.length)*LY.nlh;
+    const printRefRows=(!ctx.showWork||!directWork(n).length&&n.layer!==4||ctx.printRefs?.get(n.id)?.type==='organization')?ctx.printRefRows?.get(n.id)||0:0;
     const boxH=textH+printRefRows*PRINT_REF_LINE_H;
     const note = n.note ? wrap(n.note, LY.nfs, W[lv], false) : [];
     const noteH = note.length ? 4 + note.length * LY.nlh : 0;
-    return {name,prev,note,boxH,textH,printRefRows,noteH,ownH:boxH+noteH};
+    return {name,prev,context,note,boxH,textH,printRefRows,noteH,ownH:boxH+noteH};
   };
   const measureTasks = team => {
     const tasks=directWork(team);
@@ -2952,11 +3015,13 @@ function layoutSide(side, X, dir, ctx){
       const refRows = ctx.printRefRows?.get(k.id) || 0;
       return { k, lines, bodyH, indent, partial, refRows, h: bodyH + refRows * PRINT_REF_LINE_H };
     });
-    const bodyH = rows.length || omitted ? LY.padY * 2 + rows.reduce((a, r) => a + r.h, 0) + (omitted?20:0) : 30;
+    const context=ctx.compact?ctx.index.get(team.id).path.filter(n=>n.layer<=4).map(n=>n.name||'（名称未入力）').join(' / '):'';
+    const contextLines=context?wrap('所属：'+context,LY.nfs,W[workCol]-LY.padX*2,false):[];
+    const bodyH = (rows.length || omitted ? LY.padY * 2 + rows.reduce((a, r) => a + r.h, 0) + (omitted?20:0) : 30)+contextLines.length*LY.nlh;
     // 係ごとの移管番号は、業務の参照番号と重ならないよう箱の末尾に置く。
     const teamRefRows = ctx.printRefRows?.get(team.id) || 0;
     const boxH = bodyH + (teamRefRows ? 20 + (teamRefRows - 1) * PRINT_REF_LINE_H : 0);
-    return { rows, bodyH, boxH, teamRefRows, omitted };
+    return { rows, bodyH, boxH, teamRefRows, omitted, contextLines };
   };
   const size=n=>{
     const me=measureOrg(n,col(n));M.set(n.id,me);
@@ -2967,11 +3032,12 @@ function layoutSide(side, X, dir, ctx){
   };
   // 直轄業務を最初の業務の位置にまとめ、下位組織との保存順を保つ。
   const blocks=n=>{
-    const work=n.children.find(k=>k.layer===5);
+    const work=ctx.showWork?n.children.find(k=>k.layer===5):null;
     return n.children.filter(k=>k.layer<=4||k===work).map(k=>k===work?n:k)
-      .concat(!work&&n.layer===4?[n]:[]);
+      .concat(ctx.showWork&&!work&&n.layer===4&&ctx.visible(ctx.index.get(n.id))?[n]:[]);
   };
   const drawOrgBox = (n, lv, me, bt) => {
+    if(!ctx.visible(ctx.index.get(n.id)))return;
     const start=ctx.shapes.length;
     if(['new','abolished','renamed'].includes(n.status))ctx.legendUsed.add(n.status);
     const x = X[lv], w = W[lv];
@@ -2988,10 +3054,11 @@ function layoutSide(side, X, dir, ctx){
     if (editing) ctx.shapes.push(rectS(x - 8, bt - 4, w + 16, me.boxH + 8, { fill: 'rgba(255,255,255,.01)', stroke: 'none', cls: 'hitpad', tip, data: { kind: 'node', id: n.id } }));
     ctx.shapes.push(rectS(x, bt, w, me.boxH, { fill, stroke: COL.gray, tip, data: interactive ? { kind: 'node', id: n.id } : null }));
     if (sel('node', n.id) || src) ctx.overlay.push(rectS(x - 3, bt - 3, w + 6, me.boxH + 6, { fill: 'none', stroke: src ? COL.orange : COL.sel, sw: 2.5, dash: src ? '5 3' : null, rx: 3 }));
-    const blockH = me.name.length * LY.lh + me.prev.length * LY.nlh;
+    const blockH = me.name.length * LY.lh + (me.prev.length+me.context.length) * LY.nlh;
     let ty = bt + (me.textH - blockH) / 2;
     me.name.forEach(ln => { ctx.shapes.push(txt(x + w / 2, ty, LY.lh, ln, { fs: LY.fs, bold: true, fill: tc, anchor: 'middle' })); ty += LY.lh; });
     me.prev.forEach(ln => { ctx.shapes.push(txt(x + w / 2, ty, LY.nlh, ln, { fs: LY.nfs, fill: COL.muted, anchor: 'middle' })); ty += LY.nlh; });
+    me.context.forEach(ln=>{ctx.shapes.push(txt(x+w/2,ty,LY.nlh,ln,{fs:LY.nfs,fill:COL.muted,anchor:'middle'}));ty+=LY.nlh;});
     if (n.status === 'new') ctx.shapes.push(badge(x + w - 32, bt - 7, 'NEW', COL.newBadge));
     if (n.status === 'renamed') ctx.shapes.push(badge(x + w - 52, bt - 7, '名称変更', COL.renamed));
     if (n.status === 'abolished') ctx.shapes.push(badge(x + w - 32, bt - 7, '廃止', '#757575'));
@@ -3015,6 +3082,7 @@ function layoutSide(side, X, dir, ctx){
     wrapRelation(ctx.shapes,start,interactive,'box',team.id);
     const boxCol = ctx.decor.boxText.get(team.id);
     let y = top + LY.padY;
+    for(const line of tm.contextLines){ctx.shapes.push(txt(x+LY.padX,y,LY.nlh,line,{fs:LY.nfs,fill:COL.muted}));y+=LY.nlh;}
     tm.rows.forEach(r => {
       const start=ctx.shapes.length;
       const k = r.k;
@@ -3096,7 +3164,7 @@ function layoutSide(side, X, dir, ctx){
     for(const u of units){
       for(const n of u.parents)if(!M.has(n.id))M.set(n.id,measureOrg(n,col(n)));
       if(u.folded)M.set(u.n.id,measureOrg(u.n,col(u.n)));
-      else if(!collapsed&&u.directOnly)unitWork.set(u,measureTasks(u.n));
+      else if(!collapsed&&u.directOnly&&ctx.showWork)unitWork.set(u,measureTasks(u.n));
       else if(!collapsed)size(u.n);
     }
     return units.reduce((h,u)=>h+unitHeight(u,collapsed),0)+16*Math.max(0,units.length-1);
@@ -3141,7 +3209,7 @@ function layoutSide(side, X, dir, ctx){
         if(!orgY.has(u.n.id))orgY.set(u.n.id,y+18);
         continue;
       }
-      if(u.directOnly)drawTaskBox(u.n,unitWork.get(u),y);else place(u.n,y);
+      if(u.directOnly){if(ctx.showWork)drawTaskBox(u.n,unitWork.get(u),y);}else place(u.n,y);
 
     }
   };
@@ -3149,7 +3217,7 @@ function layoutSide(side, X, dir, ctx){
     const groups=new Map();
     const add=(fromId,toY,toCol)=>{
       const from=ctx.index.get(fromId),fromCol=col(from.node),anchor=orgY.get(fromId);
-      if(fromCol>=toCol||anchor===undefined||toY===undefined)return;
+      if(fromCol===undefined||toCol===undefined||fromCol>=toCol||anchor===undefined||toY===undefined)return;
       const pair=fromCol+':'+toCol;
       if(!groups.has(pair))groups.set(pair,{fromCol,toCol,items:new Map()});
       const items=groups.get(pair).items;
@@ -3162,7 +3230,7 @@ function layoutSide(side, X, dir, ctx){
       if(e.toKind==='work')add(e.fromId,workY.get(e.toId),workCol);
       else add(e.fromId,orgY.get(e.toId),col(to.node));
     }
-    for(const [id,y] of workY)if(!directWork(ctx.index.get(id).node).length)add(id,y,workCol);
+    for(const [id,y] of workY)if(!directWork(ctx.index.get(id).node).length){const e=schema7VisibleAncestor(ctx.index,id,ctx.visible);if(e)add(e.node.id,y,workCol);}
     for(const {fromCol,toCol,items} of groups.values()){
       const plan=structurePaths([...items.values()],inner(fromCol),outer(toCol),ctx.noteWidths[side][toCol],ctx.structureWidths[side][toCol]);
       ctx.structureNeeded[side][toCol]=Math.max(plan.required,ctx.structureNeeded[side][toCol]);
@@ -3371,7 +3439,13 @@ function renderToolbar(){
   document.querySelectorAll('#alignLevel input').forEach(e=>e.checked=Number(e.value)===state.meta.settings.alignLevel);
   $('#chkCollapse').checked = state.meta.settings.collapseUnchanged;
   $('#chkOmitTasks').checked = state.meta.settings.omitUnchangedTasks;
-  $('#chkDetails').checked = state.meta.settings.visibleLayers[5];
+  for(let layer=1;layer<=6;layer++){
+    const input=$(layer===6?'#chkDetails':'#chkLayer'+layer);
+    input.checked=schema7LayerEnabled(state.meta.settings.visibleLayers,layer);
+    input.disabled=layer===6&&!state.meta.settings.visibleLayers[4];
+    $('#layerLabel'+layer).textContent=lvName(layer);
+  }
+  $('#layerVisibilityHint').hidden=state.meta.settings.visibleLayers[4];
   $('#chkIncludeNotes').checked=state.meta.settings.includeNotes;
   $('#chkSlideFrame').checked=!!ui.slideFrame;$('#chkSlideExport').checked=!!ui.slideExport;
   $('#btnDeptZip').disabled=!!ui.zipBusy;
@@ -3550,6 +3624,7 @@ function revealNote(id){
   if(wasPreview||expanded)renderDiagram();
   if(!lastNoteIds.includes(id)){
     const st=state.meta.settings;
+    st.visibleLayers[info.layer-1]=true;if(info.layer===6)st.visibleLayers[4]=true;
     st.hidden=st.hidden.filter(v=>v!==info.scope.id);
     st.onlyChanged=false;st.collapseUnchanged=false;st.omitUnchangedTasks=false;
     commit();
@@ -3956,18 +4031,18 @@ function panelLink(l){
   const I = buildIndex(); const f = I.get(l.fromId), t = I.get(l.toId);
   const sc = linkScope(l, I);
   const reveal=I.get(ui.search?.ids[ui.search.index]);
-  const group=displayLinks(I,x=>state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id)).find(g=>g.members.includes(l.id));
+  const group=displayLinks(I,x=>schema7LayerEnabled(schema7VisibleMask(state,reveal),5)&&(state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id)),()=>true,e=>e.layer===6?(schema7LayerEnabled(schema7VisibleMask(state,reveal),5)&&(state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&e.parentTask?.id===reveal.parentTask.id))):schema7LayerEnabled(schema7VisibleMask(state,reveal),e.layer)).find(g=>g.members.includes(l.id));
   const desc = x => isRow(x) ? `「${x.node.text}」（${pathOf(x)}）` :
     pathOf(x)+(l.relation==='organization'?'（組織自体）':' の業務すべて');
   return [
     h('div', { class: 'p-head' }, '遷移リンク'),
-    group?.members.length>1?h('div',{class:'hint'},'詳細を非表示にしたため、複数のリンクを1本にまとめています。個別のリンクを選択して編集できます。'):null,
+    group?.members.length>1?h('div',{class:'hint'},'非表示の端点をまとめた矢印です（元リンク '+group.members.length+'本）。元リンクを個別に確認してください。'):null,
     group?.members.length>1?linkList(state.links.filter(v=>group.members.includes(v.id)),I):null,
     infoField('移行元（現行）', h('div', null, desc(f))),
     infoField('移行先（改正後）', h('div', null, desc(t))),
     infoField('区分',h('div',null,({organization:'組織自体',coverage:'業務包括',individual:'個別業務・詳細'})[l.relation]+'・'+schema7ScopeLabels(I)[sc])),
     choiceField('色', choices(l.id,linkColorChoices(l).map(([v,lab])=>[v,lab,v|| (sc==='inner'?COL.red:COL.blue)]),l.color||'',v=>{l.color=v;commit();})),
-    h('div', { class: 'btns' }, btn('リンクを解除', () => removeLink(l.id), 'danger'), btn('閉じる', () => { ui.selected = null; renderAll(); }))
+    h('div', { class: 'btns' }, group?.members.length>1?null:btn('リンクを解除', () => removeLink(l.id), 'danger'), btn('閉じる', () => { ui.selected = null; renderAll(); }))
   ];
 }
 
@@ -4986,7 +5061,7 @@ function ctxForNode(x){
 }
 function ctxForLink(l){
   const I=buildIndex(),reveal=I.get(ui.search?.ids[ui.search.index]);
-  const group=displayLinks(I,x=>state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id)).find(g=>g.members.includes(l.id));
+  const group=displayLinks(I,x=>schema7LayerEnabled(schema7VisibleMask(state,reveal),5)&&(state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id)),()=>true,e=>e.layer===6?(schema7LayerEnabled(schema7VisibleMask(state,reveal),5)&&(state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&e.parentTask?.id===reveal.parentTask.id))):schema7LayerEnabled(schema7VisibleMask(state,reveal),e.layer)).find(g=>g.members.includes(l.id));
   if(group?.members.length>1)return [{label:'まとめられた'+group.members.length+'本の個別リンクを編集',fn:()=>{ui.selected={kind:'link',id:l.id};setPanelOpen(true);renderAll();}}];
   return [
     {label:'編集パネルで開く',fn:()=>{ui.selected={kind:'link',id:l.id};setPanelOpen(true);renderAll();}},
@@ -5422,7 +5497,7 @@ $('#canvasWrap').addEventListener('click', e => {
 function selectAndReveal(kind, id, openPanel=false){
   const info=buildIndex().get(id);if(info)ui.foldedDepts.delete(info.scope.id);
   if(openPanel)setPanelOpen(true);
-  if(buildIndex().get(id)?.kind==='detail'&&!state.meta.settings.visibleLayers[5]){state.meta.settings.visibleLayers[5]=true;commit({panel:false});}
+  if(info&&!schema7LayerEnabled(state.meta.settings.visibleLayers,info.layer)){state.meta.settings.visibleLayers[info.layer-1]=true;if(info.layer===6)state.meta.settings.visibleLayers[4]=true;commit({panel:false});}
   ui.selected = { kind, id }; ui.multi = kind === 'task' ? [id] : []; ui.anchor = kind === 'task' ? id : null; renderAll();
   const el = document.querySelector(`#diagram [data-id="${CSS.escape(id)}"]`);
   if (el) el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
@@ -6310,7 +6385,18 @@ $('#btnCsv').onclick = exportCsv;
 $('#btnPrint').onclick = doPrint;
 document.querySelectorAll('#alignLevel input').forEach(e=>e.onchange=()=>{if(e.checked){state.meta.settings.alignLevel=Number(e.value);commit({panel:false});}});
 $('#chkCollapse').onchange = e => { state.meta.settings.collapseUnchanged = e.target.checked; commit({panel:false}); };
-$('#chkDetails').onchange = e => { state.meta.settings.visibleLayers[5] = e.target.checked; ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null; commit(); };
+function setLayerVisibility(layer,value){
+  const next=schema7NextLayerMask(state.meta.settings.visibleLayers,layer,value);
+  if(!next){renderToolbar();toast('少なくとも1つのレイヤーを表示してください');return false;}
+  state.meta.settings.visibleLayers=next;
+  ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null;
+  const I=buildIndex(),selected=I.get(ui.selected?.id);
+  if(selected&&!schema7LayerEnabled(next,selected.layer)){ui.selected=null;ui.multi=[];ui.anchor=null;}
+  ui.multi=ui.multi.filter(id=>schema7LayerEnabled(next,I.get(id)?.layer));
+  if(ui.anchor&&!schema7LayerEnabled(next,I.get(ui.anchor)?.layer))ui.anchor=null;
+  return commit();
+}
+for(let layer=1;layer<=6;layer++)$(layer===6?'#chkDetails':'#chkLayer'+layer).onchange=e=>setLayerVisibility(layer,e.target.checked);
 $('#chkOmitTasks').onchange = e => { state.meta.settings.omitUnchangedTasks = e.target.checked; commit({panel:false}); };
 $('#chkIncludeNotes').onchange=e=>{state.meta.settings.includeNotes=e.target.checked;commit();};
 document.querySelectorAll('#printPaper input').forEach(e=>e.onchange=()=>{if(e.checked){state.meta.settings.printPaper=e.value;commit({panel:false});}});
