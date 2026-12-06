@@ -451,7 +451,14 @@
         <div class="mlabel">揃える単位</div><div class="mrow"><div class="choices" id="alignLevel" role="group" aria-label="揃える単位"><label><input type="radio" name="alignLevel" value="1">局</label><label><input type="radio" name="alignLevel" value="2">部</label><label><input type="radio" name="alignLevel" value="3">課</label><label><input type="radio" name="alignLevel" value="4">係</label></div></div>
         <div class="mrow"><span>変化のない帯をたたむ</span><label class="switch"><input type="checkbox" id="chkCollapse" aria-label="変化のない帯をたたむ"><span></span></label></div>
         <div class="mrow"><span>変化のない業務を省く</span><label class="switch"><input type="checkbox" id="chkOmitTasks" aria-label="変化のない業務を省く"><span></span></label></div>
-        <div class="mrow"><span>詳細を表示する</span><label class="switch"><input type="checkbox" id="chkDetails" aria-label="詳細を表示する"><span></span></label></div>
+        <div class="mlabel">表示するレイヤー（左右共通）</div>
+        <div class="mrow"><span id="layerLabel1">局</span><label class="switch"><input type="checkbox" id="chkLayer1" aria-labelledby="layerLabel1"><span></span></label></div>
+        <div class="mrow"><span id="layerLabel2">部</span><label class="switch"><input type="checkbox" id="chkLayer2" aria-labelledby="layerLabel2"><span></span></label></div>
+        <div class="mrow"><span id="layerLabel3">課</span><label class="switch"><input type="checkbox" id="chkLayer3" aria-labelledby="layerLabel3"><span></span></label></div>
+        <div class="mrow"><span id="layerLabel4">係</span><label class="switch"><input type="checkbox" id="chkLayer4" aria-labelledby="layerLabel4"><span></span></label></div>
+        <div class="mrow"><span id="layerLabel5">業務</span><label class="switch"><input type="checkbox" id="chkLayer5" aria-labelledby="layerLabel5"><span></span></label></div>
+        <div class="mrow"><span id="layerLabel6">詳細</span><label class="switch"><input type="checkbox" id="chkDetails" aria-labelledby="layerLabel6"><span></span></label></div>
+        <div class="mlabel" id="layerVisibilityHint" hidden>業務を非表示にすると詳細も隠れます（詳細の設定は保持）。</div>
         <div class="mlabel">表示する部（出力にも反映）</div>
         <div id="deptList" style="max-height:220px;overflow:auto;padding:0 6px"></div>
         <hr>
@@ -886,25 +893,61 @@ function walkAllRows(side,fn,s=state){
 function pathOf(e){
   return e.path.slice(0,isRow(e)?-1:e.path.length).map(n=>n.layer<=4?n.name:n.text).filter(Boolean).join(' / ');
 }
-const linkScope=schema7LinkScope;
+const linkScope=(l,I)=>l.displayScope??schema7LinkScope(l,I);
 function linkColor(l, I){ const sc = linkScope(l, I); return l.color || (sc === 'inner' ? COL.red : COL.blue); }
 
 /* ハイライトはリンクから毎回算出（保存しない） */
-// 非表示の詳細は描画上だけ親業務に投影する。同一端点の矢印は1本にする。
-function displayLinks(I,showDetail=x=>state.meta.settings.visibleLayers[5],includes=()=>true){
-  const groups=new Map();
+// 表示レイヤーと実在階層を分離。L6の希望値はL5非表示時も保持する。
+function schema7LayerEnabled(mask,layer){
+  return !!mask[layer-1]&&(layer!==6||!!mask[4]);
+}
+function schema7VisibleMask(s,reveal=null){
+  const mask=s.meta.settings.visibleLayers.slice();
+  if(reveal){mask[reveal.layer-1]=true;if(reveal.layer===6)mask[4]=true;}
+  return mask;
+}
+function schema7NextLayerMask(mask,layer,value){
+  const next=mask.slice();next[layer-1]=!!value;
+  return next.slice(0,5).some(Boolean)?next:null;
+}
+function schema7VisibleAncestor(I,id,visible){
+  let e=I.get(id);
+  while(e&&!visible(e))e=I.get(e.parentId);
+  return e||null;
+}
+// 元リンク・区分を保持し、描画端点のみ投影する。集約単位は元リンクの本数。
+function displayLinks(I,showDetail=x=>schema7LayerEnabled(state.meta.settings.visibleLayers,6),includes=()=>true,visible=e=>e.layer===6?showDetail(e):schema7LayerEnabled(state.meta.settings.visibleLayers,e.layer),report=null){
+  const groups=new Map(),fromTargets=new Map(),toSources=new Map();
+  // 投影前の実端点で分割・統合を判定する。色や表示設定では意味を変えない。
+  const originGroup=(l,side)=>JSON.stringify([l.relation,l[side+'Id']]);
+  const add=(map,key,id)=>{if(!map.has(key))map.set(key,new Set());map.get(key).add(id);};
+  for(const l of state.links){
+    add(fromTargets,originGroup(l,'from'),l.toId);add(toSources,originGroup(l,'to'),l.fromId);
+  }
   state.links.forEach((l,i)=>{
     if(!includes(l.fromId)||!includes(l.toId))return;
     const project=id=>{
-      const x=I.get(id);
-      return x?.kind==='detail' && !showDetail(x) ? [x.parentTask.id,'task'] : [id,x.layer<=4?(l.relation==='organization'?'organization':'team'):rowType(x)];
+      const original=I.get(id),x=schema7VisibleAncestor(I,id,visible);
+      if(!x)return null;
+      const kind=x.layer<=4?(x!==original||l.relation==='organization'||!schema7LayerEnabled(state.meta.settings.visibleLayers,5)?'organization':'team'):rowType(x);
+      return [x.node.id,kind];
     };
-    const [fromId,fromKind]=project(l.fromId),[toId,toKind]=project(l.toId);
-    const key=JSON.stringify([fromId,toId,l.relation,linkScope(l,I),l.color]);
-    if(!groups.has(key))groups.set(key,{...l,fromId,fromKind,toId,toKind,number:i+1,members:[]});
-    groups.get(key).members.push(l.id);
+    const from=project(l.fromId),to=project(l.toId);
+    if(!from||!to){if(report)report.unprojectable.push(l.id);return;}
+    const [fromId,fromKind]=from,[toId,toKind]=to;
+    const displayScope=schema7LinkScope(l,I),projected=fromId!==l.fromId||toId!==l.toId;
+    const key=JSON.stringify([fromId,toId,fromKind,toKind,l.relation,displayScope,l.color]);
+    if(!groups.has(key))groups.set(key,{...l,fromId,fromKind,toId,toKind,displayScope,projected,number:i+1,members:[],fromOrigins:new Set(),toOrigins:new Set()});
+    const group=groups.get(key);group.projected||=projected;group.members.push(l.id);group.fromOrigins.add(l.fromId);group.toOrigins.add(l.toId);
+    group.realSplit=!!group.realSplit||fromTargets.get(originGroup(l,'from')).size>1;
+    group.realMerge=!!group.realMerge||toSources.get(originGroup(l,'to')).size>1;
   });
   return [...groups.values()];
+}
+// 共通幹を描けない実際の分割・統合は、投影ラベルに文字で補足する。
+function projectionLabelText(l,splitShown=false,mergeShown=false){
+  const kinds=[l.realSplit&&!splitShown?'分割':'',l.realMerge&&!mergeShown?'統合':''].filter(Boolean);
+  return ({organization:'組織自体',coverage:'業務包括',individual:'個別集約'})[l.relation]+' '+l.members.length+'本'+(kinds.length?'（'+kinds.join('・')+'）':'');
 }
 function partialTaskIds(I,includes=()=>true){
   const workLinks=state.links.filter(l=>includes(l.fromId)&&includes(l.toId)&&!schema7LinkMeaning(l,I)?.organizationOnly);
@@ -1113,14 +1156,14 @@ function undo(){
   if (!undoStack.length) return;
   redoStack.push(JSON.stringify(state)); state = JSON.parse(undoStack.pop()); lastSnap = JSON.stringify(state);
   ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null;
-  validateSelection(); persist(); renderAll();
+  clearHiddenLayerSelection(); validateSelection(); persist(); renderAll();
 }
 function redo(){
   finishInlineName(false);
   if (!redoStack.length) return;
   undoStack.push(JSON.stringify(state)); state = JSON.parse(redoStack.pop()); lastSnap = JSON.stringify(state);
   ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null;
-  validateSelection(); persist(); renderAll();
+  clearHiddenLayerSelection(); validateSelection(); persist(); renderAll();
 }
 function validateSelection(){
   const I0 = buildIndex();
@@ -1255,7 +1298,7 @@ function schema7Validate(s){
   choice(st.printPaper,['A4','A3'],'用紙');
   if(!Number.isFinite(st.centerGap)||st.centerGap<80||st.centerGap>420)throw Error('中央幅が正しくありません');
   if(!Array.isArray(st.diagramWidths)||st.diagramWidths.length!==5||!st.diagramWidths.every(v=>Number.isFinite(v)&&v>=1&&v<=480))throw Error('列幅が正しくありません');
-  if(!Array.isArray(st.visibleLayers)||st.visibleLayers.length!==6||!st.visibleLayers.every(v=>typeof v==='boolean'))throw Error('表示レイヤーが正しくありません');
+  if(!Array.isArray(st.visibleLayers)||st.visibleLayers.length!==6||!st.visibleLayers.every(v=>typeof v==='boolean')||!st.visibleLayers.slice(0,5).some(Boolean))throw Error('表示レイヤーが正しくありません');
   schema7List(st.hidden,'非表示設定');const hidden=new Set();
   for(const id of st.hidden){schema7Id(id);const entry=index.get(id);if(!entry||entry.layer>4||hidden.has(id))throw Error('非表示組織の参照が正しくありません');hidden.add(id);}
   schema7List(s.links,'リンク');const relations=new Set();
@@ -1892,13 +1935,15 @@ function schema7SummaryCounts(analysis,focusId=null,unit='work'){
   return counts;
 }
 
-function schema7LayoutColumns(s,I=schema7Index(s)){
+function schema7LayoutColumns(s,I=schema7Index(s),mask=s.meta.settings.visibleLayers){
   const present=new Set();
   for(const e of I.values())if(e.layer<=4)present.add(e.layer);
   // 両側共通の列。空図では追加先を選べるよう組織列の既定構成を用いる。
-  const layers=(present.size?[...present].sort((a,b)=>a-b):[1,2,3,4]).concat(5);
+  const layers=(present.size?[...present].sort((a,b)=>a-b):[1,2,3,4]).concat(5).filter(layer=>schema7LayerEnabled(mask,layer));
+  // 実データが全て非表示でも案内と表示設定を操作できる最小の描画領域を確保。
+  if(!layers.length)layers.push(mask.findIndex((v,i)=>v&&i<5)+1||5);
   const columnByLayer=new Map(layers.map((layer,i)=>[layer,i]));
-  columnByLayer.set(6,columnByLayer.get(5));
+  if(columnByLayer.has(5))columnByLayer.set(6,columnByLayer.get(5));
   return {layers,columnByLayer,widths:layers.map(layer=>s.meta.settings.diagramWidths[layer-1]),headers:layers.map(layer=>s.meta.headers[layer-1])};
 }
 
@@ -1944,12 +1989,17 @@ function schema7LayoutUnits(s,level=s.meta.settings.alignLevel,I=schema7Index(s)
   return {units,owner,byNode,byId};
 }
 
-function schema7StructureEdges(I){
+function schema7StructureEdges(I,visible=()=>true,showWork=true){
   const edges=[],boxes=new Set();
   for(const e of I.values()){
-    if(e.layer<=4&&e.parentId)edges.push({fromId:e.parentId,toId:e.node.id,toKind:'organization'});
-    if(e.layer===5&&!boxes.has(e.parentId)){
-      boxes.add(e.parentId);edges.push({fromId:e.parentId,toId:e.parentId,toKind:'work'});
+    if(e.layer<=4&&visible(e)&&e.parentId){
+      const parent=schema7VisibleAncestor(I,e.parentId,visible);
+      if(parent)edges.push({fromId:parent.node.id,toId:e.node.id,toKind:'organization'});
+    }
+    if(showWork&&e.layer===5&&!boxes.has(e.parentId)){
+      boxes.add(e.parentId);
+      const parent=schema7VisibleAncestor(I,e.parentId,visible);
+      if(parent)edges.push({fromId:parent.node.id,toId:e.parentId,toKind:'work'});
     }
   }
   return edges;
@@ -2240,32 +2290,52 @@ function unitSummary(u){
   return name+'　変更なし（'+u.nodes.reduce((total,n)=>total+count(n),0)+'業務）';
 }
 
+// 組織名の箱と同じIDの業務箱を別端点として扱う。
+function printAnchorKey(type,id){return JSON.stringify([type,id]);}
 function printReferences(linkPages,links){
   const groups=new Map(),I=buildIndex();
-  const add=(id,type,outgoing,link,index,page)=>{
-    if(!groups.has(id))groups.set(id,{type,outgoing,styles:new Map(),rows:0});
-    const group=groups.get(id),key=linkColor(link,I)+'|'+schema7LinkLegendKey(link,I);
+  const add=(id,type,outgoing,link,index,page,ownPage)=>{
+    const endpoint=printAnchorKey(type,id);
+    if(!groups.has(endpoint))groups.set(endpoint,{id,type,outgoing,ownPage,styles:new Map(),rows:0});
+    const group=groups.get(endpoint),key=JSON.stringify([linkColor(link,I),schema7LinkLegendKey(link,I),link.relation]);
     if(!group.styles.has(key))group.styles.set(key,{link,refs:[],lines:[]});
-    group.styles.get(key).refs.push({index,page});
+    group.styles.get(key).refs.push({index,page,label:link.projected?projectionLabelText(link):''});
   };
   links.forEach(link=>{
-    const fromPage=linkPages.get(link.fromId),toPage=linkPages.get(link.toId);
-    if(!fromPage||!toPage||fromPage===toPage)return;
-    add(link.fromId,link.fromKind,true,link,link.number,toPage);
-    add(link.toId,link.toKind,false,link,link.number,fromPage);
+    const fromPages=linkPages.get(printAnchorKey(link.fromKind,link.fromId))||[],toPages=linkPages.get(printAnchorKey(link.toKind,link.toId))||[];
+    // 再掲される祖先は同一ページに両端があればページ間参照にしない。
+    if(!fromPages.length||!toPages.length||fromPages.some(p=>toPages.includes(p)))return;
+    const fromPage=fromPages[0],toPage=toPages[0];
+    add(link.fromId,link.fromKind,true,link,link.number,toPage,fromPage);
+    add(link.toId,link.toKind,false,link,link.number,fromPage,toPage);
   });
-  const maxWidth=PRINT_CENTER_GAP/2-28;
+  const maxWidth=PRINT_CENTER_GAP/2-28,printWidths=diagramMetrics(state,true).colW;
   for(const group of groups.values())for(const style of group.styles.values()){
-    const {refs,lines}=style,single=refs[0].page+'頁#'+refs[0].index;
-    if(refs.length===1&&textW(single,PRINT_REF_FONT,false)<=maxWidth)lines.push(single);
-    else{
-      let line='';
-      for(const {index} of refs){
-        const token='#'+index,next=line?line+','+token:token;
-        if(line&&textW(next,PRINT_REF_FONT,false)>maxWidth){lines.push(line);line=token;}
-        else line=next;
+    const {refs,lines}=style,layer=group.type==='team'?5:Math.min(5,I.get(group.id)?.layer||5);
+    const width=Math.max(20,printWidths[layer-1]-32);
+    style.continuations=new Set();
+    // 投影リンクは番号ごとに種類・元本数を記載。箱幅に合わせた追加行を改ページ前に予約する。
+    // 異なる集約の番号と本数を一つの行に混ぜない。通常の参照番号は既存のまとめ方を維持する。
+    const normal=refs.filter(ref=>!ref.label);
+    if(normal.length){
+      const single=normal[0].page+'頁#'+normal[0].index;
+      if(normal.length===1&&textW(single,PRINT_REF_FONT,false)<=maxWidth)lines.push(single);
+      else{
+        let line='';
+        for(const {index} of normal){
+          const token='#'+index,next=line?line+','+token:token;
+          if(line&&textW(next,PRINT_REF_FONT,false)>maxWidth){lines.push(line);line=token;}
+          else line=next;
+        }
+        lines.push(line);
       }
-      lines.push(line);
+    }
+    for(const ref of refs.filter(ref=>ref.label)){
+      const number=ref.page+'頁#'+ref.index;
+      lines.push(textW(number,PRINT_REF_FONT,false)<=width?number:'#'+ref.index);
+      for(const line of wrap(ref.label,PRINT_REF_FONT,width,false,true)){
+        style.continuations.add(lines.length);lines.push(line);
+      }
     }
     group.rows+=lines.length;
   }
@@ -2303,12 +2373,11 @@ function layoutNotes(ctx,I,enabled,options,totalW,margin,bandBounds,baseGap,widt
   const groups={current:[],revised:[]};
   for(const n of state.notes){
     if(allowed&&!allowed.has(n.id))continue;
-    const info=I.get(n.targetId);if(!info||!ctx.includes(n.targetId))continue;
-    const projected=info.kind==='detail'&&!ctx.showDetail(info);
-    const a=ctx.noteAnchors[projected?info.parentTask.id:n.targetId];if(!a)continue;
+    const info=I.get(n.targetId);if(!info||!ctx.includes(n.targetId)||!ctx.visible(info))continue;
+    const a=ctx.noteAnchors[n.targetId];if(!a)continue;
     const band=bandBounds.find(b=>a.y>=b.top&&a.y<b.bottom);
     if(!band)continue;
-    const content=cleanNoteText((projected?'詳細：'+info.node.text+'\n':'')+(n.text||'（メモ未入力）'));
+    const content=cleanNoteText(n.text||'（メモ未入力）');
     const lines=wrap(content,fs,noteW-pad*2-fs,false);
     groups[info.side].push({n,a,band,lines});
   }
@@ -2505,8 +2574,8 @@ function buildSvg(mode, options = {}){
       opts={...opts,bands:first.bands,notePlan:first.notePlan,noteWidths:opts.noteWidths||first.notePlan.widths};
       first=buildSvgLayout(mode,opts);
     }
-    while(JSON.stringify(first.structureWidths)!==JSON.stringify(first.structureRequired)){
-      opts={...opts,bands:first.bands,structureWidths:first.structureRequired};
+    while(JSON.stringify(first.structureWidths)!==JSON.stringify(first.structureRequired)||JSON.stringify(opts.projectionPadding||[])!==JSON.stringify(first.projectionPadding)){
+      opts={...opts,bands:first.bands,structureWidths:first.structureRequired,projectionPadding:first.projectionPadding};
       first=buildSvgLayout(mode,opts);
     }
     return first;
@@ -2541,11 +2610,74 @@ function drawDeptBackgrounds(runs,x,w){
   for(const y of edges)parts.push(`<line class="dept-boundary" x1="${x}" y1="${y}" x2="${x+w}" y2="${y}" stroke="#C8C8C8" stroke-width="1"/>`);
   return parts;
 }
+// #95: 描画専用の集約ラベル。中央領域で実経路に沿う候補を比較する。
+// 矢印・保存データは動かさず、ラベルの重複、他の線の遮蔽、経路からの距離の順に抑える。
+function projectionLabelLayout(labels,paths,left,right,top,bottom){
+  const placed=[];
+  const overlap=(a,b)=>Math.max(0,Math.min(a.x+a.w+2,b.x+b.w+2)-Math.max(a.x-2,b.x-2))*Math.max(0,Math.min(a.y+a.h+2,b.y+b.h+2)-Math.max(a.y-2,b.y-2));
+  // 線分と矩形の交差（境界を含む）。急勾配の線も端点だけで判定しない。
+  const crosses=(a,b,r)=>{
+    let lo=0,hi=1;
+    for(let k=0;k<2;k++){
+      const start=k?r.y-1:r.x-1,end=k?r.y+r.h+1:r.x+r.w+1,d=b[k]-a[k];
+      if(!d){if(a[k]<start||a[k]>end)return false;continue;}
+      const p=(start-a[k])/d,q=(end-a[k])/d;
+      lo=Math.max(lo,Math.min(p,q));hi=Math.min(hi,Math.max(p,q));
+      if(lo>hi)return false;
+    }
+    return true;
+  };
+  const segments=paths.flatMap(({id,d})=>d.split(/(?=M)/).flatMap(part=>{
+    const pts=hoverPathPoints(part);return pts.slice(1).map((b,i)=>({id,a:pts[i],b}));
+  })).filter(({a,b})=>Math.max(a[0],b[0])>=left&&Math.min(a[0],b[0])<=right);
+  for(const l of labels){
+    const w=l.w,h=l.h,minX=left+w/2,maxX=right-w/2;
+    const pts=hoverPathPoints(l.d),samples=[];
+    // 縦の折れ線も含め、実際の線分上を一定間隔で候補化。中央を優先する。
+    for(let i=1;i<pts.length;i++){
+      const a=pts[i-1],b=pts[i],n=Math.max(1,Math.min(32,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/12)));
+      for(let j=0;j<=n;j++){
+        const x=a[0]+(b[0]-a[0])*j/n,y=a[1]+(b[1]-a[1])*j/n;
+        if(x>=minX&&x<=maxX)samples.push([x,y]);
+      }
+    }
+    if(!samples.length){
+      const x=(left+right)/2;
+      samples.push([x,l.oldY+7]);
+    }
+    const minY=samples.reduce((min,p)=>Math.min(min,p[1]),Infinity)-3*h-8,maxY=samples.reduce((max,p)=>Math.max(max,p[1]),-Infinity)+3*h+8;
+    const nearby=segments.filter(({a,b,id})=>id!==l.id&&Math.max(a[1],b[1])>=minY&&Math.min(a[1],b[1])<=maxY);
+    let best=null;
+    // 密集時は短い引出線を用いて上下へ分散する。図の箱や帯の寸法は変更しない。
+    for(const [ax,ay] of samples)for(const offset of [0,-h-4,h+4,-2*h-8,2*h+8]){
+      const x=ax-w/2,y=ay+offset-h/2;
+      if(y<top||y+h>bottom)continue;
+      const box={x,y,w,h},collisions=placed.reduce((sum,p)=>sum+overlap(box,p),0);
+      if(best&&collisions*10000>best.score)continue;
+      const other=new Set(),leaderCross=new Set();
+      const leader=offset?{x:ax,y:Math.min(ay,ay+offset-Math.sign(offset)*h/2),w:0,h:Math.abs(offset)-h/2}:null;
+      for(const seg of nearby){
+        if(crosses(seg.a,seg.b,box))other.add(seg.id);
+        if(leader&&crosses(seg.a,seg.b,leader))leaderCross.add(seg.id);
+      }
+      const leaderLabels=leader?placed.filter(p=>overlap(leader,p)>0).length:0;
+      const score=collisions*10000+other.size*1000+leaderLabels*1500+leaderCross.size*250+Math.abs(offset)*5+Math.abs(ax-(left+right)/2)+Math.abs(ay-l.oldY-7)*.05;
+      if(!best||score<best.score)best={...box,ax,ay,offset,score};
+    }
+    if(!best){const [ax,ay]=samples[0];best={x:ax-w/2,y:Math.max(top,Math.min(bottom-h,ay-h/2)),w,h,ax,ay,offset:0,score:Infinity};}
+    placed.push({...best,...l});
+  }
+  return placed;
+}
+
 function buildSvgLayout(mode, options = {}){
   const LY=options.dimensions||diagramMetrics(state,!!options.print);
   const editing = mode === 'edit', interactive = editing || mode === 'preview';
   const I=buildIndex(), search=interactive&&!options.print?options.search:null, reveal=search&&I.get(search.id);
-  const showDetail=x=>state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id);
+  const mask=schema7VisibleMask(state,reveal),showWork=schema7LayerEnabled(mask,5);
+  const showDetail=x=>showWork&&(schema7LayerEnabled(state.meta.settings.visibleLayers,6)||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id));
+  const visible=e=>!!e&&(e.layer===6?showDetail(e):schema7LayerEnabled(mask,e.layer));
+  const compact=mask.slice(0,5).some(v=>!v);
   const chk=schema7Analyze(state);
   const changed = state.meta.settings.onlyChanged ? changedDepts() : new Set();
   const scope=mode==='export'&&!options.print?options.deptScope:null;
@@ -2562,15 +2694,18 @@ function buildSvgLayout(mode, options = {}){
     const e=I.get(id);
     return !!e&&((!scope&&!(e.side==='current'?omitC:omitR))||allowed[e.side].has(e.scope.id));
   };
-  const links=displayLinks(I,showDetail,includes);
+  const visibilityReport={unprojectable:[]};
+  const links=displayLinks(I,showDetail,includes,visible,visibilityReport);
   const ctx = { legendUsed: new Set(), vis, includes, lines: [], shapes: [], emptyBandBackgrounds: [], overlay: [], anchors: { task: Object.create(null), box: Object.create(null), org: Object.create(null) }, noteAnchors:Object.create(null), decor:deriveDecor(I,links), editing, interactive,
     leak: new Set(chk.leaks), orphan: new Set(chk.orphans), unchanged: unchangedTaskIds(I,chk), partial:partialTaskIds(I,includes) };
   // 印刷時は列幅・列間を詰め、業務名12.5pxの物理的な文字サイズを確保する。
   // A4横約7.5pt、A3横約10.8pt（8mm余白）。
-  const columns=schema7LayoutColumns(state,I),W=columns.layers.map(layer=>LY.colW[layer-1]);
+  const columns=schema7LayoutColumns(state,I,mask),W=columns.layers.map(layer=>LY.colW[layer-1]);
   const workCol=W.length-1,g=options.print?20:LY.colGap;
   const G=options.centerGap??(options.print?PRINT_CENTER_GAP:state.meta.settings.centerGap), margin=options.print?16:LY.margin;
-  ctx.colW=W;ctx.workCol=workCol;ctx.columnByLayer=columns.columnByLayer;ctx.structureEdges=schema7StructureEdges(I);ctx.dimensions=LY;ctx.showDetail=showDetail;ctx.reveal=reveal;ctx.search=search;
+  ctx.colW=W;ctx.workCol=workCol;ctx.columnByLayer=columns.columnByLayer;ctx.structureEdges=schema7StructureEdges(I,visible,showWork);ctx.visible=visible;ctx.showWork=showWork;ctx.compact=compact;
+  // 非表示の警告対象を実在祖先に投影する（品質チェック自体は全データ）。
+  for(const ids of [ctx.leak,ctx.orphan])for(const id of [...ids]){const e=schema7VisibleAncestor(I,id,visible);if(e)ids.add(e.node.id);}ctx.dimensions=LY;ctx.showDetail=showDetail;ctx.reveal=reveal;ctx.search=search;
   ctx.searchMark=(id,x,y,w,h)=>{if(search?.hits.has(id))ctx.overlay.push(rectS(x,y,w,h,{fill:'none',stroke:COL.orange,sw:search.id===id?3:1.5,dash:search.id===id?null:'4 2',cls:'search-hit'}));};
   ctx.printRefRows=options.printRefRows;ctx.printRefs=options.printRefs;
   const widths=options.noteWidths||{current:[16,g,g,g,g],revised:[16,g,g,g,g]};
@@ -2582,9 +2717,11 @@ function buildSvgLayout(mode, options = {}){
   const totalW = XR[0] + W[0] + margin;
 
   // 検索の対象部とリンク作成中は一時展開。プレビュー・出力では折りたたまない。
-  const folded=editing&&!options.print&&!ui.linkMode?new Set([...ui.foldedDepts].filter(id=>id!==reveal?.scope.id)):new Set();
+  const folded=editing&&!options.print&&!ui.linkMode?new Set([...ui.foldedDepts].filter(id=>id!==reveal?.scope.id&&visible(I.get(id))&&showWork)):new Set();
   ctx.folded=folded;ctx.index=I;
-  const bands = options.bands || foldDeptBands(makeBands(state.meta.settings.alignLevel,I,vis),folded,I);
+  const hasVisible=[...I.values()].some(e=>includes(e.node.id)&&visible(e));
+  const rawBands = options.bands || (hasVisible?foldDeptBands(makeBands(state.meta.settings.alignLevel,I,vis),folded,I):[]);
+  const bands=compact?schema7CompactBands(rawBands,I,visible):rawBands;
   const L=layoutSide('current',XL,1,ctx),R=layoutSide('revised',XR,-1,ctx);
   const backgrounds=[],bandBounds=[],deptRows={current:[],revised:[]};
   const headerTop=options.print?12:LY.margin;
@@ -2595,10 +2732,10 @@ function buildSvgLayout(mode, options = {}){
   let y=colsTop+colsH+8;
   bands.forEach((b,i)=>{
     const containsReveal=reveal&&[...b.current,...b.revised].some(u=>reveal.path.some(n=>n.id===u.n.id)||u.parents.some(n=>n.id===search.id));
-    const collapsed=!containsReveal&&!b.noCollapse&&state.meta.settings.collapseUnchanged&&unchangedBand(b.unchangedSource||b,ctx.unchanged);
+    const collapsed=(!compact||[...b.current,...b.revised].every(u=>visible(I.get(u.n.id))&&!u.directOnly))&&!containsReveal&&!b.noCollapse&&state.meta.settings.collapseUnchanged&&unchangedBand(b.unchangedSource||b,ctx.unchanged);
     L.measureBand(b.current,collapsed);R.measureBand(b.revised,collapsed);
     const rows=bandRows(b), placed={current:[],revised:[]};
-    const topPad=options.notePlan?.padding.get(b)||12;
+    const topPad=(options.notePlan?.padding.get(b)||12)+(options.projectionPadding?.[i]||0);
     let offset=0;
     const rowGap=[24,24,16,8][state.meta.settings.alignLevel-1]||16;
     for(const [j,row] of rows.entries()){
@@ -2636,15 +2773,42 @@ function buildSvgLayout(mode, options = {}){
   if(interactive)head.push(rectS(margin,headerTop-4,totalW-margin*2,titleLH*titleLines.length+4,{fill:'transparent',stroke:'none',data:{kind:'title'}}));
 
   // 遷移矢印（同じ先へ向かう複数の矢印は合流、同じ元から出る複数の矢印は分岐）
-  const arrows = [];
+  const arrows = [], labelRequests=[], labelPaths=[];
   const curve = state.meta.settings.arrowStyle === 'curve', elbow = state.meta.settings.arrowStyle === 'elbow';
   const ah = ARROW_HEAD;
-  const anchorOf=(type,id)=>type==='organization'?ctx.anchors.org[id]:type==='team'?ctx.anchors.box[id]||ctx.anchors.org[id]:ctx.anchors.task[id];
+  const anchorOf=(type,id)=>type==='organization'?ctx.anchors.org[id]:type==='team'?ctx.anchors.box[id]||(!options.printTeamBoxIds?.has(id)?ctx.anchors.org[id]:undefined):ctx.anchors.task[id];
   const items = links.map(l => ({ l, a: anchorOf(l.fromKind, l.fromId), b: anchorOf(l.toKind, l.toId), col: linkColor(l, I) })).filter(o => o.a && o.b);
+  // 異なる元区分・色を同じ表示端点へ投影した場合、独立した端子と経路にする。
+  const pairGroups=new Map();
+  for(const o of items){const key=JSON.stringify([o.l.fromKind,o.l.fromId,o.l.toKind,o.l.toId]);if(!pairGroups.has(key))pairGroups.set(key,[]);pairGroups.get(key).push(o);}
+  for(const group of pairGroups.values())if(group.length>1&&group.some(o=>o.l.projected))group.forEach((o,i)=>{
+    o.parallel=true;
+    for(const end of ['a','b']){const a=o[end],span=Math.max(0,(a.bottom??a.y+7)-(a.top??a.y-7)-10),step=Math.min(14,span/(group.length-1));o[end]={...a,y:a.y+(i-(group.length-1)/2)*step};}
+  });
+  // 上位の組織箱から中央へ直接引くと下位の箱を横切る。帯の上に専用の横経路を確保し、隣の列間を通す。
+  const projectionPadding=[],routeSlots=new Map(),columnSlots=new Map();
+  for(const o of items)for(const [end,side,type] of [['a','current',o.l.fromKind],['b','revised',o.l.toKind]]){
+    const a=o[end],dir=side==='current'?1:-1,center=dir>0?leftEnd:XR[workCol];
+    if(!compact||type!=='organization'||a.col===undefined||a.col>=workCol)continue;
+    const bandIndex=bandBounds.findIndex(b=>a.y>=b.bodyTop&&a.y<b.bottom);if(bandIndex<0)continue;
+    const key=side+'|'+bandIndex,slot=routeSlots.get(key)||0;routeSlots.set(key,slot+1);
+    projectionPadding[bandIndex]=Math.max(projectionPadding[bandIndex]||0,(slot+1)*24);
+    const colKey=key+'|'+a.col,jogSlot=columnSlots.get(colKey)||0;columnSlots.set(colKey,jogSlot+1);
+    const distance=16+jogSlot*4,nextCol=a.col+1;
+    ctx.structureNeeded[side][nextCol]=Math.max(ctx.structureNeeded[side][nextCol],distance+4-widths[side][nextCol]);
+    const y=bandBounds[bandIndex].bodyTop-5-slot*24;
+    o[end+'Access']={actual:a,jog:a.x+dir*distance};o[end]={...a,x:center,y};
+  }
+  const requiredProjectionPadding=Array.from({length:projectionPadding.length},(_,i)=>projectionPadding[i]||0);
   const groupBy = keyFn => { const m = new Map(); items.forEach(o => { const k = keyFn(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }); return m; };
-  const styleKey=o=>o.col+'|'+schema7LinkLegendKey(o.l,I);
-  const splitKey=o=>(o.l.relation==='organization'?'organization|':'')+o.l.fromId;
-  const mergeKey=o=>o.l.toId+'|'+styleKey(o);
+  const styleKey=o=>o.col+'|'+schema7LinkLegendKey(o.l,I)+(o.l.projected?'|'+o.l.relation:'');
+  // 投影で生じた共通端点を、実データの分割・統合と誤認させない。
+  // 同じ実端点・表示端点の共通幹はレイヤー切替後も維持する。
+  // 迂回や並行線は無理に接合せず、実関係をラベルで補足する。
+  const independent=o=>o.parallel||o.aAccess||o.bAccess;
+  const originKey=(l,side)=>{const origins=l[side+'Origins'];return origins.size===1?JSON.stringify([l[side+'Kind'],l[side+'Id'],[...origins][0]]):'group|'+l.id;};
+  const splitKey=o=>independent(o)?'projected|'+o.l.id:(o.l.relation==='organization'||o.l.projected?o.l.relation+'|':'')+originKey(o.l,'from');
+  const mergeKey=o=>independent(o)?'projected|'+o.l.id:originKey(o.l,'to')+'|'+styleKey(o);
   // 係移管と個別移管が同じ箱に混在するとき、括弧の端点を近くの空きへ移す。
   const individualRows={current:new Map(),revised:new Map()};
   for(const o of items)for(const [side,type,id,a] of [['current',o.l.fromKind,o.l.fromId,o.a],['revised',o.l.toKind,o.l.toId,o.b]]){
@@ -2676,7 +2840,7 @@ function buildSvgLayout(mode, options = {}){
     const x1=o.a.x+3+(splits.get(splitKey(o)).length>1?splitGap:0),x2=o.b.x-3-(isMerged(o)?mergeGap:ah);
     // 個別始点が係括弧を横切るときは、短い迂回を括弧より中央側に置く。
     const mixed=o.l.fromKind!=='team'&&teamSources.has(I.get(o.l.fromId)?.organization.id);
-    return {from:o.l.fromId,to:o.l.toId,style:styleKey(o),x1,y1:o.a.y,x2,y2:o.b.y,startJog:mixed?Math.max(x1+2,o.a.x+11):x1+2};
+    return {from:independent(o)?o.l.id:originKey(o.l,'from'),to:independent(o)?o.l.id:originKey(o.l,'to'),style:styleKey(o),x1,y1:o.a.y,x2,y2:o.b.y,startJog:mixed?Math.max(x1+2,o.a.x+11):x1+2};
   });
   // 水平経路にも迂回が発生し得るので、全枝の端点を使って中央のレーン範囲を決める。
   if(elbow)for(const b of branches){minX=Math.max(minX,b.startJog+2);maxX=Math.min(maxX,b.x2-4);}
@@ -2709,7 +2873,10 @@ function buildSvgLayout(mode, options = {}){
     if (!scopes.has(scope)) scopes.set(scope, []);
     scopes.get(scope).push(item);
   };
-  const trunkDone = new Set();
+  // 実端点が可視の組織リンクでも、取り付きの迂回で共通幹を失う場合は補足する。
+  // 単独の非投影リンクには新しいラベルを付けない。
+  const needsProjectionLabel=o=>o.l.projected||o.parallel||((o.aAccess||o.bAccess)&&(o.l.realSplit||o.l.realMerge));
+  const trunkDone = new Set(), hasProjectionLabels=items.some(needsProjectionLabel);
   items.forEach((o,i) => {
     const { l, a, b, col } = o;
     const sel = ui.selected && ui.selected.kind === 'link' && l.members.includes(ui.selected.id) && editing;
@@ -2742,38 +2909,62 @@ function buildSvgLayout(mode, options = {}){
     else {
       if (curve || elbow){ d = seg(sx, sy, x2 - ah, y2, lanes.xs[i]); ang = 0; }
       else { ang = Math.atan2(y2 - sy, x2 - sx); d = `M${sx},${sy} L${x2 - ah * Math.cos(ang)},${y2 - ah * Math.sin(ang)}`; }
-      arrowPart([o],false,arrowHead(x2, y2, ang, col));
+      const target=o.bAccess?.actual;arrowPart([o],false,arrowHead(target?target.x-3:x2,target?target.y:y2,target?0:ang,col));
     }
     // 折れ線の非接続交点は見た目だけ切る。矢じり・操作用経路は同じ端点。
-    if(elbow&&!isMerge)arrowPart([o],false,arrowHead(x2,y2,0,col));
-    arrowPart([o],false,`<path d="${elbow?visiblePaths[i]:d}" fill="none" stroke="${col}" stroke-width="${sw}"${dash}/>`);
+    // 中央部分の線種は設定を維持し、組織箱への取り付きだけを直角に迂回する。
+    const start=o.aAccess,end=o.bAccess;
+    if(elbow&&!isMerge){const target=end?.actual;arrowPart([o],false,arrowHead(target?target.x-3:x2,target?target.y:y2,0,col));}
+    const accessStart=start?`M${start.actual.x+3},${start.actual.y} L${start.jog},${start.actual.y} L${start.jog},${sy} L${sx},${sy} `:'';
+    const accessEnd=end?` M${x2-ah*(elbow||curve?1:Math.cos(ang))},${y2-ah*(elbow||curve?0:Math.sin(ang))} L${end.jog},${y2-ah*(elbow||curve?0:Math.sin(ang))} L${end.jog},${end.actual.y} L${end.actual.x-3-ah},${end.actual.y}`:'';
+    const visual=accessStart+(elbow?visiblePaths[i]:d)+accessEnd;
+    d=accessStart+d+accessEnd;
+    arrowPart([o],false,`<path d="${visual}" fill="none" stroke="${col}" stroke-width="${sw}"${dash}/>`);
     if (l.fromKind !== 'team'){
       const k='start'+splitKey(o);
-      if(!trunkDone.has(k)){trunkDone.add(k);arrowPart(splitGroup,true,`<circle cx="${x1}" cy="${y1}" r="2.8" fill="${trunkStyle(splitGroup).col}"/>`);}
+      if(!trunkDone.has(k)){trunkDone.add(k);const start=o.aAccess?.actual;arrowPart(splitGroup,true,`<circle cx="${start?start.x+3:x1}" cy="${start?start.y:y1}" r="2.8" fill="${trunkStyle(splitGroup).col}"/>`);}
     }
     else if(l.fromKind==='team')addTeamBracket(a,o);
     if (l.toKind === 'team') addTeamBracket(b, o);
+    if(needsProjectionLabel(o)){
+      const label=projectionLabelText(l,isSplit,isMerge);
+      const fs=o.parallel?Math.min(10,LY.nfs):LY.nfs;
+      labelRequests.push({o,id:l.id,label,fs,w:Math.ceil(textW(label,fs))+8,h:Math.max(16,Math.ceil((fs+4)/4)*4),d:elbow?elbowRoutePath(lanes.routes[i].points):d.slice(accessStart.length,d.length-accessEnd.length),oldX:(sx+ex)/2,oldY:(sy+ey)/2-13});
+    }
+    if(hasProjectionLabels)labelPaths.push({id:l.id,d:visual});
     // 密集した折れ線では隣の縦レーンを当たり判定で覆わない（交点では従来どおり描画順を優先）。
     const hitWidth=elbow?Math.min(16,lanes.spacing,lanes.trackSpacing):16;
     if (interactive) arrowPart([o],false,`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="${hitWidth}" data-kind="link" data-id="${esc(l.id)}"/>`);
   });
 
+  // ラベルを透明な線の当たり判定より後に描画し、クリック・強調を元リンクへ直接結び付ける。
+  const labelGap=labelRequests.reduce((max,l)=>Math.max(max,l.w+12),0);
+  const projectionLabels=projectionLabelLayout(labelRequests,labelPaths,leftEnd+5,XR[workCol]-5,colsTop+colsH+2,bottom-4);
+  for(const p of projectionLabels){
+    const col=p.o.col,cx=p.x+p.w/2,cy=p.y+p.h/2;
+    const leader=p.ay<p.y||p.ay>p.y+p.h?'<path d="M'+p.ax+','+p.ay+' L'+cx+','+(p.ay<cy?p.y:p.y+p.h)+'" fill="none" stroke="'+col+'" stroke-width="1" class="projection-label-leader"/>':'';
+    const hit=interactive?{kind:'link',id:p.id}:null;
+    arrowPart([p.o],false,'<g class="projection-label">',leader,rectS(p.x,p.y,p.w,p.h,{fill:'#fff',stroke:col,sw:1,data:hit}),txt(cx,p.y,p.h,p.label,{fs:p.fs,fill:col,anchor:'middle'}),'</g>');
+  }
+
   // #35: ページ間参照番号は中央の矢印領域ではなく、箱内の専用行に置く。
   // 改ページ計算でも全参照行の高さを予約する。分岐幹・合流線・矢じりと文字が重ならない。
-  for(const [id,{type,outgoing,styles}] of options.printRefs||[]){
+  for(const {id,type,outgoing,styles} of (options.printRefs||new Map()).values()){
     const anchor=anchorOf(type,id);if(!anchor||anchor.printRefY===undefined)continue;
     const sign=outgoing?1:-1,edge=type==='team'?anchor.edge:anchor.x;
     const startY=anchor.printRefY,iconX=outgoing?edge-22:edge+6;
     let offset=0;
-    for(const {link,lines} of styles.values()){
+    for(const {link,lines,continuations} of styles.values()){
       const col=linkColor(link,I),dash=linkScope(link,I)==='outer'?' stroke-dasharray="6 4"':'';
       ctx.legendUsed.add(schema7LinkLegendKey(link,I));ctx.legendUsed.add('reference');
       if(type==='team')addTeamBracket(anchor,{l:link,col});
       lines.forEach((line,i)=>{
         const y=startY+(offset+i)*PRINT_REF_LINE_H;
-        arrows.push('<g class="print-reference">',
-          `<path d="M${iconX},${y} L${iconX+10},${y}" fill="none" stroke="${col}" stroke-width="1.5"${dash}/>`,
-          `<polygon points="${iconX+16},${y} ${iconX+10},${y-3} ${iconX+10},${y+3}" fill="${col}"/>`,
+        const continuation=continuations?.has(i);
+        arrows.push('<g class="print-reference'+(continuation?' print-reference-detail':'')+'">',
+          ...(continuation?[]:[
+            `<path d="M${iconX},${y} L${iconX+10},${y}" fill="none" stroke="${col}" stroke-width="1.5"${dash}/>`,
+            `<polygon points="${iconX+16},${y} ${iconX+10},${y-3} ${iconX+10},${y+3}" fill="${col}"/>`]),
           txt(edge-sign*26,y-7,14,line,{fs:PRINT_REF_FONT,fill:col,anchor:outgoing?'end':'start'}),'</g>');
       });
       offset+=lines.length;
@@ -2874,6 +3065,17 @@ function buildSvgLayout(mode, options = {}){
       lines.forEach((v,i)=>legend.push(txt(margin,bottom+8+i*lh,lh,v,{fs:LY.nfs})));bottom+=lines.length*lh+10;
     }
   }
+  if(options.lastPage!==false){
+    const messages=[];
+    if(!hasVisible)messages.push('表示対象がありません。表示設定でレイヤーまたは組織を再表示してください。');
+    if(visibilityReport.unprojectable.length)messages.push('※ 表示可能な祖先がない移管リンク：'+visibilityReport.unprojectable.length+'本（図では非表示）');
+    if(compact&&state.meta.settings.collapseUnchanged)messages.push('※ レイヤー非表示中は、表示対象のない組織を含む一部の帯を展開する場合があります。');
+    for(const msg of messages){
+      const lines=wrap(msg,LY.nfs,totalW-margin*2,false);
+      lines.forEach((line,i)=>legend.push(txt(margin,bottom+6+i*18,18,line,{fs:LY.nfs,fill:COL.muted})));
+      bottom+=lines.length*18+10;
+    }
+  }
   if ((omitC || omitR) && options.lastPage !== false){
     const parts = []; if (omitC) parts.push(`現行 ${omitC}組織`); if (omitR) parts.push(`改正後 ${omitR}組織`);
     legend.push(txt(margin, bottom + 6, 18, `※ 表示を絞り込んでいます（${parts.join('・')}を省略）`, { fs: LY.nfs, fill: COL.muted }));
@@ -2889,7 +3091,7 @@ const contentH=Math.ceil(bottom+(options.print?20:LY.margin));
   out.push(`<rect x="${-notes.left}" y="0" width="${svgW}" height="${totalH}" fill="#FFFFFF"/>`);
   out.push(...head, ...backgrounds, ...ctx.emptyBandBackgrounds, ...notes.leaders, ...ctx.lines, ...ctx.shapes, ...arrows, ...ctx.overlay, ...notes.boxes, ...legend);
   out.push('</svg>');
-  return { svg: out.join(''), W: svgW, H: totalH, contentH, bands, bandBounds, deptRuns, anchors:ctx.anchors, legendUsed:ctx.legendUsed,noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,structureWidths,structureRequired:mergeStructureWidths(structureWidths,ctx.structureNeeded),elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:G+lanes.extraWidth, ...(interactive?{interactionLinks:items.map(o=>o.l)}:{}), ...(options.print?{printLinks:links}:{}) };
+  return { svg: out.join(''), W: svgW, H: totalH, contentH, visibilityReport, projectionPadding:requiredProjectionPadding, bands, bandBounds, deptRuns, anchors:ctx.anchors, legendUsed:ctx.legendUsed,noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,structureWidths,structureRequired:mergeStructureWidths(structureWidths,ctx.structureNeeded),elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:Math.max(G+lanes.extraWidth,labelGap),projectionLabels, ...(interactive?{interactionLinks:items.map(o=>o.l)}:{}), ...(options.print?{printLinks:links}:{}) };
 }
 function rot(cx, cy, dx, dy, a){ const c = Math.cos(a), s = Math.sin(a); return [+(cx + dx * c - dy * s).toFixed(2), +(cy + dx * s + dy * c).toFixed(2)]; }
 function wrapRelation(parts,start,interactive,kind,id){
@@ -2913,6 +3115,29 @@ function badge(x, y, label, col){
   return rectS(x, y, w, 14, { fill: col, stroke: 'none' }) + txt(x + w / 2, y, 14, label, { fs: 9.5, bold: true, fill: '#fff', anchor: 'middle' });
 }
 
+// レイヤー非表示によって空になった描画行だけを省く。保存・帯の対応は変えない。
+function schema7CompactBands(bands,I,visible){
+  const seen=new Set(),out=[];
+  const has=n=>visible(I.get(n.id))||(n.layer<=4&&n.children.some(has));
+  for(const b of bands){
+    const rows=bandRows(b);let changed=false;
+    const editRows=rows.map(row=>{
+      const result={...row};
+      for(const side of ['current','revised']){
+        const u=row[side];if(!u)continue;
+        const parents=u.parents.filter(n=>visible(I.get(n.id)));
+        if(!u.nodes.some(has)&&!parents.some(n=>!seen.has(n.id))){result[side]=null;changed=true;continue;}
+        parents.forEach(n=>seen.add(n.id));if(visible(I.get(u.n.id)))seen.add(u.n.id);
+      }
+      return result;
+    }).filter(row=>row.current||row.revised);
+    if(!editRows.length)continue;
+    if(!changed){out.push(b);continue;}
+    const current=editRows.flatMap(row=>row.current?[row.current]:[]),revised=editRows.flatMap(row=>row.revised?[row.revised]:[]);
+    out.push({...b,current,revised,editRows,filtered:{current:b.filtered?.current||(!current.length&&!!b.current.length),revised:b.filtered?.revised||(!revised.length&&!!b.revised.length)}});
+  }
+  return out;
+}
 function layoutSide(side, X, dir, ctx){
   const LY=ctx.dimensions;
   const {workCol,columnByLayer}=ctx, col=n=>columnByLayer.get(n.layer);
@@ -2929,16 +3154,19 @@ function layoutSide(side, X, dir, ctx){
   const outer = c => dir > 0 ? X[c] : X[c] + W[c];
   const orgY=new Map(),workY=new Map();
 
+  const hiddenPath=n=>ctx.index.get(n.id).path.slice(0,-1).filter(v=>!ctx.visible(ctx.index.get(v.id))).map(v=>v.name||'（名称未入力）').join(' / ');
   const measureOrg = (n, lv) => {
+    if(!ctx.visible(ctx.index.get(n.id)))return {ownH:0,boxH:0};
     const iw = W[lv] - LY.padX * 2;
     const name = wrap(n.name || '（名称未入力）', LY.fs, iw, true);
     const prev = (n.status === 'renamed' && n.prevName) ? wrap('（旧：' + n.prevName + '）', LY.nfs, iw, false) : [];
-    const textH=Math.max(36,LY.padY*2+name.length*LY.lh)+prev.length*LY.nlh;
-    const printRefRows=(!directWork(n).length&&n.layer!==4||ctx.printRefs?.get(n.id)?.type==='organization')?ctx.printRefRows?.get(n.id)||0:0;
+    const context=hiddenPath(n)?wrap('所属：'+hiddenPath(n),LY.nfs,iw,false):[];
+    const textH=Math.max(36,LY.padY*2+name.length*LY.lh)+ (prev.length+context.length)*LY.nlh;
+    const printRefRows=ctx.printRefRows?.get(printAnchorKey('organization',n.id))||0;
     const boxH=textH+printRefRows*PRINT_REF_LINE_H;
     const note = n.note ? wrap(n.note, LY.nfs, W[lv], false) : [];
     const noteH = note.length ? 4 + note.length * LY.nlh : 0;
-    return {name,prev,note,boxH,textH,printRefRows,noteH,ownH:boxH+noteH};
+    return {name,prev,context,note,boxH,textH,printRefRows,noteH,ownH:boxH+noteH};
   };
   const measureTasks = team => {
     const tasks=directWork(team);
@@ -2949,36 +3177,39 @@ function layoutSide(side, X, dir, ctx){
       const partial=!ctx.showDetail({parentTask:k})&&ctx.partial.has(k.id);
       const lines = wrap(k.text || '（未入力）', LY.tfs, iw - indent - (k.status === 'new' ? 34 : 0) - (partial?32:0), true, k.status === 'new' || partial);
       const bodyH = Math.max(LY.tlh,lines.length * LY.tlh + LY.rowPad * 2);
-      const refRows = ctx.printRefRows?.get(k.id) || 0;
+      const refRows = ctx.printRefRows?.get(printAnchorKey(rowType(ctx.index.get(k.id)),k.id)) || 0;
       return { k, lines, bodyH, indent, partial, refRows, h: bodyH + refRows * PRINT_REF_LINE_H };
     });
-    const bodyH = rows.length || omitted ? LY.padY * 2 + rows.reduce((a, r) => a + r.h, 0) + (omitted?20:0) : 30;
+    const context=ctx.compact?ctx.index.get(team.id).path.filter(n=>n.layer<=4).map(n=>n.name||'（名称未入力）').join(' / '):'';
+    const contextLines=context?wrap('所属：'+context,LY.nfs,W[workCol]-LY.padX*2,false):[];
+    const bodyH = (rows.length || omitted ? LY.padY * 2 + rows.reduce((a, r) => a + r.h, 0) + (omitted?20:0) : 30)+contextLines.length*LY.nlh;
     // 係ごとの移管番号は、業務の参照番号と重ならないよう箱の末尾に置く。
-    const teamRefRows = ctx.printRefRows?.get(team.id) || 0;
+    const teamRefRows = ctx.printRefRows?.get(printAnchorKey('team',team.id)) || 0;
     const boxH = bodyH + (teamRefRows ? 20 + (teamRefRows - 1) * PRINT_REF_LINE_H : 0);
-    return { rows, bodyH, boxH, teamRefRows, omitted };
+    return { rows, bodyH, boxH, teamRefRows, omitted, contextLines };
   };
   const size=n=>{
     const me=measureOrg(n,col(n));M.set(n.id,me);
-    me.blocks=blocks(n).map(item=>item===n?{tm:measureTasks(n)}:{node:item,height:size(item)});
+    me.blocks=blocks(n).map(item=>item===n?{tm:measureTasks(n)}:{node:item,height:size(item)}).filter(b=>!ctx.compact||b.tm||b.height>0);
     me.kidsH=me.blocks.reduce((total,b)=>total+(b.tm?.boxH||b.height),0)+8*Math.max(0,me.blocks.length-1);
     me.H=Math.max(me.ownH,me.kidsH);
     return me.H;
   };
   // 直轄業務を最初の業務の位置にまとめ、下位組織との保存順を保つ。
   const blocks=n=>{
-    const work=n.children.find(k=>k.layer===5);
+    const work=ctx.showWork?n.children.find(k=>k.layer===5):null;
     return n.children.filter(k=>k.layer<=4||k===work).map(k=>k===work?n:k)
-      .concat(!work&&n.layer===4?[n]:[]);
+      .concat(ctx.showWork&&!work&&n.layer===4&&ctx.visible(ctx.index.get(n.id))?[n]:[]);
   };
   const drawOrgBox = (n, lv, me, bt) => {
+    if(!ctx.visible(ctx.index.get(n.id)))return;
     const start=ctx.shapes.length;
     if(['new','abolished','renamed'].includes(n.status))ctx.legendUsed.add(n.status);
     const x = X[lv], w = W[lv];
     ctx.noteAnchors[n.id]={x:outer(lv),y:bt+me.boxH/2,col:lv};
     orgY.set(n.id,bt+me.boxH/2);
     const edge=inner(lv);
-    ctx.anchors.org[n.id]={x:edge,y:bt+me.boxH/2,edge,dir,top:bt,bottom:bt+me.boxH,printRefY:me.printRefRows?bt+me.textH+PRINT_REF_LINE_H/2:undefined};
+    ctx.anchors.org[n.id]={x:edge,y:bt+me.boxH/2,edge,dir,col:lv,top:bt,bottom:bt+me.boxH,printRefY:me.printRefRows?bt+me.textH+PRINT_REF_LINE_H/2:undefined};
     let fill = '#fff', tc = COL.ink;
     if (n.status === 'abolished'){ fill = COL.grayBg; tc = COL.gray; }
     if (n.status === 'new') fill = COL.newBg;
@@ -2988,10 +3219,11 @@ function layoutSide(side, X, dir, ctx){
     if (editing) ctx.shapes.push(rectS(x - 8, bt - 4, w + 16, me.boxH + 8, { fill: 'rgba(255,255,255,.01)', stroke: 'none', cls: 'hitpad', tip, data: { kind: 'node', id: n.id } }));
     ctx.shapes.push(rectS(x, bt, w, me.boxH, { fill, stroke: COL.gray, tip, data: interactive ? { kind: 'node', id: n.id } : null }));
     if (sel('node', n.id) || src) ctx.overlay.push(rectS(x - 3, bt - 3, w + 6, me.boxH + 6, { fill: 'none', stroke: src ? COL.orange : COL.sel, sw: 2.5, dash: src ? '5 3' : null, rx: 3 }));
-    const blockH = me.name.length * LY.lh + me.prev.length * LY.nlh;
+    const blockH = me.name.length * LY.lh + (me.prev.length+me.context.length) * LY.nlh;
     let ty = bt + (me.textH - blockH) / 2;
     me.name.forEach(ln => { ctx.shapes.push(txt(x + w / 2, ty, LY.lh, ln, { fs: LY.fs, bold: true, fill: tc, anchor: 'middle' })); ty += LY.lh; });
     me.prev.forEach(ln => { ctx.shapes.push(txt(x + w / 2, ty, LY.nlh, ln, { fs: LY.nfs, fill: COL.muted, anchor: 'middle' })); ty += LY.nlh; });
+    me.context.forEach(ln=>{ctx.shapes.push(txt(x+w/2,ty,LY.nlh,ln,{fs:LY.nfs,fill:COL.muted,anchor:'middle'}));ty+=LY.nlh;});
     if (n.status === 'new') ctx.shapes.push(badge(x + w - 32, bt - 7, 'NEW', COL.newBadge));
     if (n.status === 'renamed') ctx.shapes.push(badge(x + w - 52, bt - 7, '名称変更', COL.renamed));
     if (n.status === 'abolished') ctx.shapes.push(badge(x + w - 32, bt - 7, '廃止', '#757575'));
@@ -3015,6 +3247,7 @@ function layoutSide(side, X, dir, ctx){
     wrapRelation(ctx.shapes,start,interactive,'box',team.id);
     const boxCol = ctx.decor.boxText.get(team.id);
     let y = top + LY.padY;
+    for(const line of tm.contextLines){ctx.shapes.push(txt(x+LY.padX,y,LY.nlh,line,{fs:LY.nfs,fill:COL.muted}));y+=LY.nlh;}
     tm.rows.forEach(r => {
       const start=ctx.shapes.length;
       const k = r.k;
@@ -3042,7 +3275,7 @@ function layoutSide(side, X, dir, ctx){
       });
       if (k.status === 'new') ctx.shapes.push(badge(x + w - LY.padX - 30, y + (r.bodyH - 14) / 2, 'NEW', COL.newBadge));
       if(r.partial){const last=r.lines[r.lines.length-1];const bx=Math.min(tx+textW(last,LY.tfs,bold)+4,x+w-LY.padX-(k.status==='new'?62:30));ctx.shapes.push(badge(bx,y+LY.rowPad+(r.lines.length-1)*LY.tlh+2,'一部','#6B6B6B'));}
-      ctx.anchors.task[k.id] = { x: inner(workCol), y: y + r.bodyH / 2, ...(r.refRows?{printRefY:y+r.bodyH+PRINT_REF_LINE_H/2}:{}) };
+      ctx.anchors.task[k.id] = { x: inner(workCol), y: y + r.bodyH / 2, top:y,bottom:y+r.bodyH, ...(r.refRows?{printRefY:y+r.bodyH+PRINT_REF_LINE_H/2}:{}) };
       ctx.noteAnchors[k.id]={x:outer(workCol),y:y+r.bodyH/2,col:workCol};
       ctx.searchMark(k.id,x+2,y,w-4,r.h);
       wrapRelation(ctx.shapes,start,interactive,'row',k.id);
@@ -3096,7 +3329,7 @@ function layoutSide(side, X, dir, ctx){
     for(const u of units){
       for(const n of u.parents)if(!M.has(n.id))M.set(n.id,measureOrg(n,col(n)));
       if(u.folded)M.set(u.n.id,measureOrg(u.n,col(u.n)));
-      else if(!collapsed&&u.directOnly)unitWork.set(u,measureTasks(u.n));
+      else if(!collapsed&&u.directOnly&&ctx.showWork)unitWork.set(u,measureTasks(u.n));
       else if(!collapsed)size(u.n);
     }
     return units.reduce((h,u)=>h+unitHeight(u,collapsed),0)+16*Math.max(0,units.length-1);
@@ -3141,7 +3374,7 @@ function layoutSide(side, X, dir, ctx){
         if(!orgY.has(u.n.id))orgY.set(u.n.id,y+18);
         continue;
       }
-      if(u.directOnly)drawTaskBox(u.n,unitWork.get(u),y);else place(u.n,y);
+      if(u.directOnly){if(ctx.showWork)drawTaskBox(u.n,unitWork.get(u),y);}else place(u.n,y);
 
     }
   };
@@ -3149,7 +3382,7 @@ function layoutSide(side, X, dir, ctx){
     const groups=new Map();
     const add=(fromId,toY,toCol)=>{
       const from=ctx.index.get(fromId),fromCol=col(from.node),anchor=orgY.get(fromId);
-      if(fromCol>=toCol||anchor===undefined||toY===undefined)return;
+      if(fromCol===undefined||toCol===undefined||fromCol>=toCol||anchor===undefined||toY===undefined)return;
       const pair=fromCol+':'+toCol;
       if(!groups.has(pair))groups.set(pair,{fromCol,toCol,items:new Map()});
       const items=groups.get(pair).items;
@@ -3162,7 +3395,7 @@ function layoutSide(side, X, dir, ctx){
       if(e.toKind==='work')add(e.fromId,workY.get(e.toId),workCol);
       else add(e.fromId,orgY.get(e.toId),col(to.node));
     }
-    for(const [id,y] of workY)if(!directWork(ctx.index.get(id).node).length)add(id,y,workCol);
+    for(const [id,y] of workY)if(!directWork(ctx.index.get(id).node).length){const e=schema7VisibleAncestor(ctx.index,id,ctx.visible);if(e)add(e.node.id,y,workCol);}
     for(const {fromCol,toCol,items} of groups.values()){
       const plan=structurePaths([...items.values()],inner(fromCol),outer(toCol),ctx.noteWidths[side][toCol],ctx.structureWidths[side][toCol]);
       ctx.structureNeeded[side][toCol]=Math.max(plan.required,ctx.structureNeeded[side][toCol]);
@@ -3274,7 +3507,7 @@ function collectArrowHoverShapes(groups){
   for(const g of groups){
     if(g.kind!=='arrow')continue;
     // 透明なクリック用パスは距離計算に含めない。実際に描いた図形だけを使う。
-    for(const el of g.el.querySelectorAll('path:not(.linkhit):not(.rel-trunk-hit),circle,polygon')){
+    for(const el of g.el.querySelectorAll('path:not(.linkhit):not(.rel-trunk-hit):not(.projection-label-leader),circle,polygon')){
       const attr=k=>el.getAttribute(k),kind=el.localName;
       // 折れ線の切れ目をまたいだ仮の線を、強調用の距離判定に含めない。
       const parts=kind==='path'?attr('d').split(/(?=M)/).map(hoverPathPoints):[
@@ -3312,7 +3545,7 @@ function nearestArrowLinks(shapes,x,y,fallback){
 }
 function arrowHoverLinks(v,arrow,event){
   const fallback=JSON.parse(arrow.dataset.relLinks);
-  if(!event||!Number.isFinite(event.clientX)||!Number.isFinite(event.clientY))return fallback;
+  if(event?.target?.closest('.projection-label')||!event||!Number.isFinite(event.clientX)||!Number.isFinite(event.clientY))return fallback;
   const matrix=v.root.getScreenCTM();if(!matrix)return fallback;
   const m=matrix.inverse(),x=m.a*event.clientX+m.c*event.clientY+m.e,y=m.b*event.clientX+m.d*event.clientY+m.f;
   return Number.isFinite(x)&&Number.isFinite(y)?nearestArrowLinks(v.arrowShapes,x,y,fallback):fallback;
@@ -3324,7 +3557,7 @@ function bindDiagramInteraction(el,layout){
   const groups=[...el.querySelectorAll('[data-rel-kind]')].map(el=>({
     el,kind:el.dataset.relKind,id:el.dataset.relId,links:JSON.parse(el.dataset.relLinks||'[]')
   }));
-  diagramInteraction={index,key:null,root:el,groups,arrowShapes:collectArrowHoverShapes(groups),buttons:[...el.querySelectorAll('[data-add-owner]')]};
+  diagramInteraction={index,links:layout.interactionLinks||[],key:null,root:el,groups,arrowShapes:collectArrowHoverShapes(groups),buttons:[...el.querySelectorAll('[data-add-owner]')]};
 }
 function updateDiagramInteraction(target,event){
   const v=diagramInteraction;if(!v||objectDrag?.active)return;
@@ -3371,7 +3604,13 @@ function renderToolbar(){
   document.querySelectorAll('#alignLevel input').forEach(e=>e.checked=Number(e.value)===state.meta.settings.alignLevel);
   $('#chkCollapse').checked = state.meta.settings.collapseUnchanged;
   $('#chkOmitTasks').checked = state.meta.settings.omitUnchangedTasks;
-  $('#chkDetails').checked = state.meta.settings.visibleLayers[5];
+  for(let layer=1;layer<=6;layer++){
+    const input=$(layer===6?'#chkDetails':'#chkLayer'+layer);
+    input.checked=schema7LayerEnabled(state.meta.settings.visibleLayers,layer);
+    input.disabled=layer===6&&!state.meta.settings.visibleLayers[4];
+    $('#layerLabel'+layer).textContent=lvName(layer);
+  }
+  $('#layerVisibilityHint').hidden=state.meta.settings.visibleLayers[4];
   $('#chkIncludeNotes').checked=state.meta.settings.includeNotes;
   $('#chkSlideFrame').checked=!!ui.slideFrame;$('#chkSlideExport').checked=!!ui.slideExport;
   $('#btnDeptZip').disabled=!!ui.zipBusy;
@@ -3550,6 +3789,7 @@ function revealNote(id){
   if(wasPreview||expanded)renderDiagram();
   if(!lastNoteIds.includes(id)){
     const st=state.meta.settings;
+    st.visibleLayers[info.layer-1]=true;if(info.layer===6)st.visibleLayers[4]=true;
     st.hidden=st.hidden.filter(v=>v!==info.scope.id);
     st.onlyChanged=false;st.collapseUnchanged=false;st.omitUnchangedTasks=false;
     commit();
@@ -3777,8 +4017,8 @@ function linkList(links, I){
       `${x.node.name}（${l.relation==='organization'?'組織自体':x.layer===4?'係全体':'業務包括'}）`;
     return h('li', null,
       h('span', { style: 'cursor:pointer', onclick: () => { ui.selected = { kind: 'link', id: l.id }; renderAll(); } },
-        h('span', { class: 'dot', style: `background:${linkColor(l, I)}` }), `${lbl(f)} → ${lbl(t)}`),
-      h('button', { class: 'icon-btn', title: 'リンクを解除', onclick: () => removeLink(l.id) }, '×'));
+        h('span', { class: 'dot', style: `background:${linkColor(l, I)}` }), `${lbl(f)}（${pathOf(f)}） → ${lbl(t)}（${pathOf(t)}）`),
+      h('button', { class: 'icon-btn', title: 'この元リンクだけを解除', onclick: () => removeLink(l.id) }, '×'));
   }));
 }
 
@@ -3955,19 +4195,18 @@ function panelTask(info, I){
 function panelLink(l){
   const I = buildIndex(); const f = I.get(l.fromId), t = I.get(l.toId);
   const sc = linkScope(l, I);
-  const reveal=I.get(ui.search?.ids[ui.search.index]);
-  const group=displayLinks(I,x=>state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id)).find(g=>g.members.includes(l.id));
-  const desc = x => isRow(x) ? `「${x.node.text}」（${pathOf(x)}）` :
+  const group=diagramInteraction?.links.find(g=>g.members.includes(l.id));
+  const desc = x => isRow(x) ? `「${x.kind==='detail'?x.parentTask.text+' / ':''}${x.node.text}」（${pathOf(x)}）` :
     pathOf(x)+(l.relation==='organization'?'（組織自体）':' の業務すべて');
   return [
     h('div', { class: 'p-head' }, '遷移リンク'),
-    group?.members.length>1?h('div',{class:'hint'},'詳細を非表示にしたため、複数のリンクを1本にまとめています。個別のリンクを選択して編集できます。'):null,
+    group?.members.length>1?h('div',{class:'hint'},'非表示の端点をまとめた矢印です（元リンク '+group.members.length+'本）。元リンクを個別に確認してください。'):null,
     group?.members.length>1?linkList(state.links.filter(v=>group.members.includes(v.id)),I):null,
     infoField('移行元（現行）', h('div', null, desc(f))),
     infoField('移行先（改正後）', h('div', null, desc(t))),
     infoField('区分',h('div',null,({organization:'組織自体',coverage:'業務包括',individual:'個別業務・詳細'})[l.relation]+'・'+schema7ScopeLabels(I)[sc])),
     choiceField('色', choices(l.id,linkColorChoices(l).map(([v,lab])=>[v,lab,v|| (sc==='inner'?COL.red:COL.blue)]),l.color||'',v=>{l.color=v;commit();})),
-    h('div', { class: 'btns' }, btn('リンクを解除', () => removeLink(l.id), 'danger'), btn('閉じる', () => { ui.selected = null; renderAll(); }))
+    h('div', { class: 'btns' }, btn(group?.members.length>1?'選択中の元リンクだけを解除':'リンクを解除', () => removeLink(l.id), 'danger'), btn('閉じる', () => { ui.selected = null; renderAll(); }))
   ];
 }
 
@@ -3997,8 +4236,8 @@ function orderEdges(layout){
   const a=layout.anchors;
   return layout.interactionLinks.map(l=>({
     id:l.id,fromId:l.fromId,toId:l.toId,
-    from:(l.fromKind==='team'?a.box:a.task)[l.fromId]?.y,
-    to:(l.toKind==='team'?a.box:a.task)[l.toId]?.y
+    from:(l.fromKind==='organization'?a.org:l.fromKind==='team'?a.box:a.task)[l.fromId]?.y,
+    to:(l.toKind==='organization'?a.org:l.toKind==='team'?a.box:a.task)[l.toId]?.y
   })).filter(e=>Number.isFinite(e.from)&&Number.isFinite(e.to));
 }
 // 上下順の逆転を数える。共有端点・同じ高さは交差に数えない。
@@ -4178,7 +4417,7 @@ function toggleDeptFold(id){
 function addChild(n,layer,side){
   if(layer<=n.layer||layer>4)return;
   const child=mkNode(layer,'新しい'+lvName(layer),side==='revised'?'new':'normal');
-  n.children.push(child);ui.foldedDepts.delete(buildIndex().get(n.id).scope.id);
+  n.children.push(child);state.meta.settings.visibleLayers[layer-1]=true;ui.foldedDepts.delete(buildIndex().get(n.id).scope.id);
   ui.selected={kind:'node',id:child.id};setPanelOpen(true);commit();
 }
 function addSibling(info){
@@ -4188,7 +4427,7 @@ function addSibling(info){
 }
 function addRoot(side,layer){
   const child=mkNode(layer,'新しい'+lvName(layer),side==='revised'?'new':'normal');
-  state[side].push(child);ui.selected={kind:'node',id:child.id};setPanelOpen(true);commit();
+  state[side].push(child);state.meta.settings.visibleLayers[layer-1]=true;ui.selected={kind:'node',id:child.id};setPanelOpen(true);commit();
 }
 function deleteNode(info,approved=false){
   const plan=schema7PlanDelete(state,[info.node.id]),I=buildIndex();
@@ -4217,14 +4456,18 @@ function copyToRevised(approved=false){
 /* ---------- リンク作成モード ---------- */
 function startLink(source){
   if (ui.mode !== 'edit') return;
-  if(!state.meta.settings.visibleLayers[5]&&(source?.type==='detail'||source?.ids?.some(id=>buildIndex().get(id)?.kind==='detail'))){state.meta.settings.visibleLayers[5]=true;commit({panel:false});}
+  const mask=state.meta.settings.visibleLayers,I=buildIndex();
+  const layers=(source?.ids||[source?.id]).map(id=>I.get(id)?.layer).filter(Boolean);
+  if(layers.some(l=>!schema7LayerEnabled(mask,l))){for(const l of layers){mask[l-1]=true;if(l===6)mask[4]=true;}commit({panel:false});}
   ui.linkMode = true; ui.linkSource = source || null; ui.pendingTarget = null;
   renderDiagram(); renderToolbar();
 }
 /* 改正後側から開始：移行先（係 または 業務）を先に決めておく */
 function startAddFrom(teamId, type = 'team'){
   if (ui.mode !== 'edit') return;
-  if(!state.meta.settings.visibleLayers[5]&&(type==='detail'||type==='detailParent')){state.meta.settings.visibleLayers[5]=true;commit({panel:false});}
+  const mask=state.meta.settings.visibleLayers,layer=buildIndex().get(teamId)?.layer;
+  const layers=[layer,...(type==='detail'||type==='detailParent'?[5,6]:type==='task'?[5]:[])].filter(Boolean);
+  if(layers.some(l=>!schema7LayerEnabled(mask,l))){for(const l of layers){mask[l-1]=true;if(l===6)mask[4]=true;}commit({panel:false});}
   ui.linkMode = true; ui.linkSource = null; ui.pendingTarget = { type, id: teamId };
   renderDiagram(); renderToolbar();
 }
@@ -4940,7 +5183,7 @@ function ctxForTask(x){
     { label: '上へ', fn: () => moveIn(x.list, k, -1), disabled: x.list.indexOf(k) === 0 },
     { label: '下へ', fn: () => moveIn(x.list, k, 1), disabled: x.list.indexOf(k) === x.list.length - 1 },
     { label: 'この下に'+(detail?'詳細':'業務')+'を追加', fn: () => { const nk = (detail?mkDetail:mkTask)('', side === 'revised' ? 'new' : 'normal'); x.list.splice(x.list.indexOf(k) + 1, 0, nk); ui.selected = detail?{kind:'task',id:x.parentTask.id}:{ kind: 'node', id: x.organization.id }; ui.multi = []; ui.focusTask = nk.id; setPanelOpen(true); commit(); } });
-  if(!detail)items.push({label:'詳細を追加',fn:()=>{const v=mkDetail('',side==='revised'?'new':'normal');k.details.push(v);ui.selected={kind:'task',id:k.id};ui.focusTask=v.id;setPanelOpen(true);commit();}});
+  if(!detail)items.push({label:'詳細を追加',fn:()=>{const v=mkDetail('',side==='revised'?'new':'normal');k.details.push(v);state.meta.settings.visibleLayers[4]=state.meta.settings.visibleLayers[5]=true;ui.selected={kind:'task',id:k.id};ui.focusTask=v.id;setPanelOpen(true);commit();}});
   const ls = linksOf(k.id);
   if (ls.length) items.push('-', { label: `つながりを解除（${ls.length}本）`, fn: () => { const ids = new Set(ls.map(l => l.id)); state.links = state.links.filter(l => !ids.has(l.id)); commit(); } });
   items.push('-', { label: '削除', danger: true, fn: () => { removeTasks([k.id]); ui.selected = null; ui.multi = []; commit(); } });
@@ -4967,7 +5210,7 @@ function ctxForNode(x){
   if(side==='current'&&lv>1&&lv!==4&&hasOrganizationTransferContent(x))
     items.push({label:'改正後へ移管…',fn:()=>startLink({type:'team',id:n.id})});
   {
-    items.push({ label: '業務を追加', fn: () => { const nk = mkTask('', side === 'revised' ? 'new' : 'normal'); n.children.push(nk); ui.selected = { kind: 'node', id: n.id }; ui.multi = []; ui.focusTask = nk.id; setPanelOpen(true); commit(); } });
+    items.push({ label: '業務を追加', fn: () => { const nk = mkTask('', side === 'revised' ? 'new' : 'normal'); n.children.push(nk); state.meta.settings.visibleLayers[4]=true; ui.selected = { kind: 'node', id: n.id }; ui.multi = []; ui.focusTask = nk.id; setPanelOpen(true); commit(); } });
     if (side === 'current'&&lv===4) items.push({ label: '係ごと改正後へ移す…', fn: () => startLink({ type: 'team', id: n.id }) });
     else if(side==='revised')items.push({ label: '現行から業務を移す…', fn: () => startAddFrom(n.id) });
     if (directWork(n).length) items.push({ label: `業務をすべて選択（${directWork(n).length}件）`, fn: () => { ui.multi = directWork(n).map(k => k.id); ui.anchor = ui.multi[0]; ui.selected = ui.multi.length > 1 ? { kind: 'multi' } : { kind: 'task', id: ui.multi[0] }; renderAll(); } });
@@ -4985,8 +5228,8 @@ function ctxForNode(x){
   return items;
 }
 function ctxForLink(l){
-  const I=buildIndex(),reveal=I.get(ui.search?.ids[ui.search.index]);
-  const group=displayLinks(I,x=>state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id)).find(g=>g.members.includes(l.id));
+  const I=buildIndex();
+  const group=diagramInteraction?.links.find(g=>g.members.includes(l.id));
   if(group?.members.length>1)return [{label:'まとめられた'+group.members.length+'本の個別リンクを編集',fn:()=>{ui.selected={kind:'link',id:l.id};setPanelOpen(true);renderAll();}}];
   return [
     {label:'編集パネルで開く',fn:()=>{ui.selected={kind:'link',id:l.id};setPanelOpen(true);renderAll();}},
@@ -5422,7 +5665,7 @@ $('#canvasWrap').addEventListener('click', e => {
 function selectAndReveal(kind, id, openPanel=false){
   const info=buildIndex().get(id);if(info)ui.foldedDepts.delete(info.scope.id);
   if(openPanel)setPanelOpen(true);
-  if(buildIndex().get(id)?.kind==='detail'&&!state.meta.settings.visibleLayers[5]){state.meta.settings.visibleLayers[5]=true;commit({panel:false});}
+  if(info&&!schema7LayerEnabled(state.meta.settings.visibleLayers,info.layer)){state.meta.settings.visibleLayers[info.layer-1]=true;if(info.layer===6)state.meta.settings.visibleLayers[4]=true;commit({panel:false});}
   ui.selected = { kind, id }; ui.multi = kind === 'task' ? [id] : []; ui.anchor = kind === 'task' ? id : null; renderAll();
   const el = document.querySelector(`#diagram [data-id="${CSS.escape(id)}"]`);
   if (el) el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
@@ -5894,7 +6137,7 @@ function makePrintPagesAtGap(centerGap,structureWidths){
   const pageH = Math.floor(full.W * (paper === 'A3' ? 279 / 404 : 192 / 281));
   const printRefRows = new Map();
   const estimatedLegend = new Set(full.legendUsed);
-  const noteOptions = { centerGap, noteSides: full.noteSides, noteWidths: full.noteWidths, structureWidths:full.structureWidths };
+  const noteOptions = { centerGap, noteSides: full.noteSides, noteWidths: full.noteWidths, structureWidths:full.structureWidths, printTeamBoxIds:new Set(Object.keys(full.anchors.box)) };
   let needed=full.structureWidths;
   const observe=p=>{needed=mergeStructureWidths(needed,p.structureWidths);return p;};
   const wider=()=>JSON.stringify(needed)!==JSON.stringify(full.structureWidths);
@@ -5906,12 +6149,16 @@ function makePrintPagesAtGap(centerGap,structureWidths){
     if(wider())return makePrintPagesAtGap(centerGap,needed);
     if (!pages) return null;
 
-    const linkPages = new Map();
+    const linkPages = new Map(),printIndex=buildIndex();
     pages.forEach((bands, i) => {
       const anchors = render(bands, false).anchors;
-      for (const id of [...Object.keys(anchors.task), ...Object.keys(anchors.box), ...Object.keys(anchors.org)]) linkPages.set(id, i + 1);
+      const add=(type,id)=>{const key=printAnchorKey(type,id);if(!linkPages.has(key))linkPages.set(key,[]);linkPages.get(key).push(i+1);};
+      for(const id of Object.keys(anchors.task))add(rowType(printIndex.get(id)),id);
+      for(const id of Object.keys(anchors.box))add('team',id);
+      for(const id of Object.keys(anchors.org))add('organization',id);
     });
-    const printRefs = printReferences(linkPages,full.printLinks);
+    const printLinks=full.printLinks.map(l=>({...l,...Object.fromEntries(['from','to'].flatMap(side=>l[side+'Kind']==='team'&&!full.anchors.box[l[side+'Id']]&&full.anchors.org[l[side+'Id']]?[[side+'Kind','organization']]:[]))}));
+    const printRefs = printReferences(linkPages,printLinks);
 
     // 改ページで参照番号が増えても、その高さと凡例用に確保した領域は減らさない。
     let grew = false;
@@ -5931,7 +6178,7 @@ function makePrintPagesAtGap(centerGap,structureWidths){
     const remaining = new Set(full.noteIds), used = new Set();
     const pageOptions = pages.map((bands, i) => {
       const options = { print: true, bands, lastPage: i === pages.length - 1, pageNo: i + 1,
-        pageCount: pages.length, pageH, printRefRows, printRefs, ...noteOptions, noteIds: [...remaining] };
+        pageCount: pages.length, pageH, printRefRows, printRefs:new Map([...printRefs].filter(([,ref])=>ref.ownPage===i+1)), ...noteOptions, noteIds: [...remaining] };
       const probe = buildSvg('export', { ...options, lastPage: false });
       probe.legendUsed.forEach(key => used.add(key));
       probe.noteIds.forEach(id => remaining.delete(id));
@@ -6310,7 +6557,23 @@ $('#btnCsv').onclick = exportCsv;
 $('#btnPrint').onclick = doPrint;
 document.querySelectorAll('#alignLevel input').forEach(e=>e.onchange=()=>{if(e.checked){state.meta.settings.alignLevel=Number(e.value);commit({panel:false});}});
 $('#chkCollapse').onchange = e => { state.meta.settings.collapseUnchanged = e.target.checked; commit({panel:false}); };
-$('#chkDetails').onchange = e => { state.meta.settings.visibleLayers[5] = e.target.checked; ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null; commit(); };
+function clearHiddenLayerSelection(){
+  const I=buildIndex(),mask=state.meta.settings.visibleLayers;
+  const visible=id=>schema7LayerEnabled(mask,I.get(id)?.layer);
+  const selected=I.get(ui.selected?.id);
+  if(selected&&!visible(selected.node.id)&&!(ui.selected.kind==='taskbox'&&mask[4])){ui.selected=null;ui.multi=[];ui.anchor=null;}
+  ui.multi=ui.multi.filter(visible);
+  if(ui.anchor&&!visible(ui.anchor))ui.anchor=null;
+}
+function setLayerVisibility(layer,value){
+  const next=schema7NextLayerMask(state.meta.settings.visibleLayers,layer,value);
+  if(!next){renderToolbar();toast('少なくとも1つのレイヤーを表示してください');return false;}
+  state.meta.settings.visibleLayers=next;
+  ui.linkMode=false;ui.linkSource=null;ui.pendingTarget=null;
+  clearHiddenLayerSelection();
+  return commit();
+}
+for(let layer=1;layer<=6;layer++)$(layer===6?'#chkDetails':'#chkLayer'+layer).onchange=e=>setLayerVisibility(layer,e.target.checked);
 $('#chkOmitTasks').onchange = e => { state.meta.settings.omitUnchangedTasks = e.target.checked; commit({panel:false}); };
 $('#chkIncludeNotes').onchange=e=>{state.meta.settings.includeNotes=e.target.checked;commit();};
 document.querySelectorAll('#printPaper input').forEach(e=>e.onchange=()=>{if(e.checked){state.meta.settings.printPaper=e.value;commit({panel:false});}});

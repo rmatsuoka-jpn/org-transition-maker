@@ -213,6 +213,152 @@ function schema7LayoutScenarios(quality7){
 }
 report.push(...schema7LayoutScenarios(quality7));
 {
+  setState(schema7Parse(quality7));
+  const I=buildIndex(),original=JSON.stringify(state),rows=JSON.stringify(transitionRows()),checks=JSON.stringify(runChecks());
+  const data=()=>JSON.stringify([state.current,state.revised,state.links,state.notes]);
+  const before=data(),mask=state.meta.settings.visibleLayers;
+  for(const layer of [1,2,3,4,5,6]){
+    mask[layer-1]=false;
+    const view=buildSvg('export');
+    assert(!/NaN|Infinity|undefined/.test(view.svg),'#95 描画座標 L'+layer);
+    assert([...I.values()].filter(e=>e.layer===layer||(layer===5&&e.layer===6)).every(e=>!view.anchors.org[e.node.id]&&!view.anchors.task[e.node.id]),'#95 非表示端点 L'+layer);
+    assert(data()===before&&JSON.stringify(transitionRows())===rows&&JSON.stringify(runChecks())===checks,'#95 実データ・CSV・品質不変 L'+layer);
+    mask[layer-1]=true;
+  }
+  mask.splice(0,6,false,false,false,false,true,true);
+  const work=buildSvg('export');
+  assert(schema7LayoutColumns(state,I).layers.join()==='5'&&Object.keys(work.anchors.org).length===0&&!!work.anchors.task.c_direct,'#95 業務のみ');
+  assert(schema7NextLayerMask(mask,5,false)===null,'#95 全非表示を拒否');
+  mask.splice(0,6,true,false,false,false,false,true);
+  const report95={unprojectable:[]},groups=displayLinks(I,undefined,()=>true,e=>schema7LayerEnabled(mask,e.layer),report95);
+  assert(groups.every(g=>I.get(g.fromId).layer===1&&I.get(g.toId).layer===1&&g.members.every(id=>state.links.some(l=>l.id===id))),'#95 実在祖先と元リンクID');
+  assert(groups.reduce((n,g)=>n+g.members.length,0)+report95.unprojectable.length===state.links.length,'#95 投影不能含む本数保存');
+  assert(data()===before&&schema7Parse(JSON.stringify(state)).meta.settings.visibleLayers[5]===true,'#95 L5非表示でもL6設定保存');
+  setState(schema7Parse(original));
+}
+{
+  // #95: 同じ投影端点に異なる意味・色が集まり、下位の実在組織も表示される図。
+  const s=defaultState(),c=mkNode(1,'架空現行局'),r=mkNode(1,'架空改正後局'),a=mkNode(2,'隠す部'),b=mkNode(2,'隠す部');
+  const t=mkNode(4,'表示する係'),u=mkNode(4,'表示する係'),p=mkTask('業務A'),q=mkTask('業務B'),v=mkTask('業務C'),w=mkTask('業務D');
+  a.children=[p,q,t];b.children=[v,w,u];c.children=[a];r.children=[b];s.current=[c];s.revised=[r];
+  const link=(relation,fromId,toId,color)=>({id:newObjectId(),relation,fromId,toId,color});
+  s.links=[link('organization',a.id,b.id,''),link('coverage',a.id,b.id,''),link('individual',p.id,v.id,'#123456'),link('individual',q.id,w.id,'#123456')];
+  s.meta.settings.visibleLayers=[true,false,false,true,false,true];s.meta.settings.alignLevel=1;
+  setState(s);
+  const index=buildIndex(),data=JSON.stringify([state.current,state.revised,state.links,state.notes]),groups=displayLinks(index);
+  assert(groups.length===3&&groups.every(g=>g.fromId===c.id&&g.toId===r.id)&&groups.some(g=>g.relation==='individual'&&g.members.length===2),'#95 同一投影端点でも意味別・元リンク本数を維持');
+  for(const style of ['curve','elbow','straight']){
+    state.meta.settings.arrowStyle=style;const view=buildSvg('edit');
+    const hits=[...view.svg.matchAll(/<path class="linkhit" d="([^"]+)"[^>]*>/g)].map(m=>m[1]);
+    assert(hits.length===3&&new Set(hits).size===3&&view.projectionPadding.some(n=>n>0)&&!view.legendUsed.has('split')&&!view.legendUsed.has('merge'),'#95 投影経路分離・上位端点迂回・偽の分割統合なし '+style);
+    assert(view.projectionLabels.length===3&&view.projectionLabels.every(p=>p.w>0&&p.h>0),'#95 集約ラベル保持 '+style);
+    for(const [i,a] of view.projectionLabels.entries())for(const b of view.projectionLabels.slice(i+1))assert(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y,'#95 ラベル同士の重複なし '+style);
+    assert(view.svg.includes('組織自体 1本')&&view.svg.includes('業務包括 1本')&&view.svg.includes('個別集約 2本')&&!/NaN|Infinity|undefined/.test(view.svg),'#95 投影区分・元本数・有限座標 '+style);
+    assert(JSON.stringify([state.current,state.revised,state.links,state.notes])===data,'#95 投影迂回による保存データ変更なし '+style);
+  }
+  // 同じIDの組織箱と業務箱は別の端点。上位組織の再掲で同頁に両端があれば参照不要。
+  const pages=new Map([[printAnchorKey('organization',a.id),[1]],[printAnchorKey('team',a.id),[2]],[printAnchorKey('organization',b.id),[3]],[printAnchorKey('team',b.id),[4]]]);
+  const links=[{...s.links[0],fromKind:'organization',toKind:'organization',number:1},{...s.links[1],fromKind:'team',toKind:'team',number:2}];
+  const refs=printReferences(pages,links);
+  assert(refs.size===4&&refs.get(printAnchorKey('organization',a.id)).ownPage===1&&refs.get(printAnchorKey('team',a.id)).ownPage===2,'#95 同一IDの組織と業務箱の跨ページ参照を分離');
+  pages.set(printAnchorKey('organization',a.id),[1,3]);
+  assert(printReferences(pages,links).size===2,'#95 祖先再掲で同一ページに両端があれば偽の参照を出さない');
+}
+
+{
+  // 異なる詳細が親業務を共有するだけで、元リンクに分割・統合はない。
+  const s=defaultState(),c=mkNode(4,'現行係'),r=mkNode(4,'改正後係');
+  const p=mkTask('現行共通親'),q=mkTask('現行別親'),v=mkTask('改正後共通親'),w=mkTask('改正後別親');
+  p.details=[mkDetail('A'),mkDetail('B')];q.details=[mkDetail('C')];v.details=[mkDetail('D'),mkDetail('E')];w.details=[mkDetail('F')];
+  c.children=[p,q];r.children=[v,w];s.current=[c];s.revised=[r];
+  const link=(fromId,toId)=>({id:newObjectId(),relation:'individual',fromId,toId,color:''});
+  s.links=[link(p.details[0].id,v.details[0].id),link(p.details[1].id,w.details[0].id),link(q.details[0].id,v.details[1].id)];
+  s.meta.settings.visibleLayers[5]=false;setState(s);
+  for(const style of ['curve','elbow','straight']){
+    state.meta.settings.arrowStyle=style;const view=buildSvg('export');
+    assert(!view.legendUsed.has('split')&&!view.legendUsed.has('merge'),'#95 詳細の共通親だけでは分割統合と表示しない '+style);
+  }
+}
+
+{
+  // #95 独立監査 P2-01：実在しない局の非表示で真の分割・統合を失わない。
+  const s=defaultState(),c=mkNode(4,'現行係'),r=mkNode(4,'改正後係');
+  const task=(name,details)=>{const t=mkTask(name);t.details=details.map(v=>mkDetail(v));return t;};
+  const a=task('分割元',['A']),b=task('統合元1',['B']),d=task('統合元2',['D']);
+  const x=task('分割先1',['X']),y=task('分割先2',['Y']),z=task('統合先',['Z']);
+  c.children=[a,b,d];r.children=[x,y,z];s.current=[c];s.revised=[r];
+  const link=(f,t)=>({id:newObjectId(),relation:'individual',fromId:f.id,toId:t.id,color:''});
+  s.links=[link(a.details[0],x.details[0]),link(a.details[0],y.details[0]),link(b.details[0],z.details[0]),link(d.details[0],z.details[0])];
+  setState(s);const saved=JSON.stringify([state.current,state.revised,state.links,state.notes]);
+  for(const style of ['curve','elbow','straight']){
+    state.meta.settings.arrowStyle=style;
+    for(const mask of [[true,true,true,true,true,true],[true,true,true,true,true,false],[false,true,true,true,true,false]]){
+      state.meta.settings.visibleLayers=mask;const view=buildSvg('export');
+      assert(view.legendUsed.has('split')&&view.legendUsed.has('merge')&&!/NaN|Infinity|undefined/.test(view.svg),'#95 真の分割統合を維持 '+style+' '+mask.join());
+    }
+    state.meta.settings.visibleLayers=[false,false,false,true,false,true];
+    const view=buildSvg('export');
+    assert(view.projectionLabels.some(p=>p.label.includes('分割')&&p.label.includes('統合')&&p.label.includes('4本')),'#95 同じ投影端点でも真の分割統合を文字で明示 '+style);
+    assert(JSON.stringify([state.current,state.revised,state.links,state.notes])===saved,'#95 真の関係の表示は正本を変更しない '+style);
+  }
+}
+{
+  // #95 P2-03：実端点が表示されたままの組織自体リンクにも、迂回で失う分割統合を補足する。
+  const s=defaultState(),org=name=>mkNode(4,name);
+  const a=org('分割元'),b=org('統合元1'),c=org('統合元2'),d=org('単独元'),cw=org('現行業務あり');
+  const x=org('分割先1'),y=org('分割先2'),z=org('統合先'),w=org('単独先'),rw=org('改正後業務あり');
+  cw.children=[mkTask('通常業務')];rw.children=[cloneTask(cw.children[0],true)];rw.originId=cw.id;
+  s.current=[a,b,c,d,cw];s.revised=[x,y,z,w,rw];
+  const link=(f,t,color='')=>({id:newObjectId(),relation:'organization',fromId:f.id,toId:t.id,color});
+  s.links=[link(a,x,'#123456'),link(a,y,'#654321'),link(b,z),link(c,z),link(d,w)];
+  schema7Validate(s);setState(s);
+  const data=()=>JSON.stringify([state.current,state.revised,state.links,state.notes,transitionRows(),runChecks()]);
+  const before=data(),splitIds=s.links.slice(0,2).map(l=>l.id),mergeIds=s.links.slice(2,4).map(l=>l.id),singleId=s.links[4].id;
+  for(const style of ['curve','elbow','straight']){
+    state.meta.settings.arrowStyle=style;
+    state.meta.settings.visibleLayers=[true,true,true,true,true,true];
+    const full=buildSvg('export');
+    assert(full.legendUsed.has('split')&&full.legendUsed.has('merge'),'#95 P2-03 全表示の組織分割統合 '+style);
+    for(const mask of [[false,true,true,true,true,true],[false,true,true,true,true,false]]){
+      state.meta.settings.visibleLayers=mask;
+      const groups=displayLinks(buildIndex()),view=buildSvg('export'),labels=new Map(view.projectionLabels.map(p=>[p.id,p.label]));
+      assert(groups.length===5&&groups.every(g=>!g.projected&&g.members.length===1)&&view.projectionPadding.some(n=>n>0),'#95 P2-03 非投影の実端点と迂回 '+style);
+      assert(splitIds.every(id=>labels.get(id)==='組織自体 1本（分割）')&&mergeIds.every(id=>labels.get(id)==='組織自体 1本（統合）'),'#95 P2-03 迂回で失う組織分割統合の補足 '+style);
+      assert(!labels.has(singleId)&&!view.legendUsed.has('split')&&!view.legendUsed.has('merge')&&!/NaN|Infinity|undefined/.test(view.svg),'#95 P2-03 単独リンクに偽の関係を付けない '+style);
+      assert(data()===before,'#95 P2-03 保存・CSV・品質不変 '+style);
+    }
+  }
+}
+{
+  // #95 独立監査 P2-02：投影集約の両端の印刷参照に元リンク本数・種類を保持。
+  const s=defaultState(),c=mkNode(2,'現行部'),r=mkNode(2,'改正後部'),cs=mkNode(3,'現行課'),rs=mkNode(3,'改正後課');
+  r.originId=c.id;rs.originId=cs.id;c.children=[cs];r.children=[rs];s.current=[c];s.revised=[r];
+  const source=mkTask('共通移管');source.details=[mkDetail('元1'),mkDetail('元2')];
+  for(let i=0;i<8;i++){
+    const a=mkNode(4,'係'+i),b=mkNode(4,'係'+i);b.originId=a.id;cs.children.push(a);rs.children.push(b);
+    for(let j=0;j<9;j++){const k=mkTask('定例'+i+'-'+j);a.children.push(k);b.children.push(cloneTask(k,true));}
+    if(i===0)a.children.push(source);
+    const t=mkTask('移管先'+i);t.details=[mkDetail('先1'),mkDetail('先2')];b.children.push(t);
+    for(let j=0;j<2;j++)s.links.push({id:newObjectId(),relation:'individual',fromId:source.details[j].id,toId:t.details[j].id,color:''});
+  }
+  s.meta.settings.alignLevel=4;s.meta.settings.arrowStyle='elbow';s.meta.settings.visibleLayers[5]=false;setState(s);
+  for(const paper of ['A4','A3']){
+    state.meta.settings.printPaper=paper;const before=JSON.stringify(state),pages=makePrintPages(),links=displayLinks(buildIndex());
+    assert(pages&&pages.length>1,'#95 集約参照の複数頁印刷 '+paper);
+    const pageOf=id=>pages.findIndex(p=>p.anchors.task[id]);
+    const cross=links.filter(l=>pageOf(l.fromId)!==pageOf(l.toId));
+    assert(cross.length>0&&links.every(l=>l.members.length===2),'#95 ページをまたぐ集約を実際に作る '+paper);
+    for(const p of pages){
+      const expected=cross.filter(l=>[pageOf(l.fromId),pageOf(l.toId)].includes(pages.indexOf(p)));
+      const refs=[...p.svg.matchAll(/<g class="print-reference(?: print-reference-detail)?">.*?<\/g>/g)].map(m=>m[0]);
+      for(const l of expected)assert(refs.some(v=>v.includes('#'+l.number+'</text>')),'#95 集約参照番号の両端 '+paper+' #'+l.number);
+      assert(refs.filter(v=>v.includes('個別集約 2本')).length===expected.length,'#95 集約参照の種類・本数の両端 '+paper);
+      assert(!/NaN|Infinity|undefined/.test(p.svg),'#95 集約参照の有限座標 '+paper);
+    }
+    assert(JSON.stringify(state)===before,'#95 印刷時に正本を変更しない '+paper);
+  }
+}
+{
   const q=schema7Parse(quality7),before=JSON.stringify(q),analysis=schema7Analyze(q),counts=schema7SummaryCounts(analysis);
   assert(!analysis.leaks.length&&!analysis.orphans.length,'#94-A 品質確認用JSON：業務・詳細の漏れ・出所不明なし');
   assert(counts['継続']===4&&counts['組織間移管']===1&&counts['新設']===1&&counts['廃止']===1,'#94-A 品質確認用JSON：分類と重複なし');
