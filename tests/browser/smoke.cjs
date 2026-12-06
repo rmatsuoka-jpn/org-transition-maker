@@ -793,6 +793,41 @@ async function main() {
     }
     pass('#64 ページ間参照・同一番号の両端・A4/A3実PDF');
 
+    // #95 独立監査 P2-02：同じ既存の複数頁fixtureを詳細非表示の2本集約へ拡張。
+    const projectedPrint=await page.evaluate(()=>{
+      const s=structuredClone(state),I=schema7Index(s),links=s.links.slice(),source=I.get(links[0].fromId).parentTask;
+      const extra=mkDetail('移管元2');source.details.push(extra);
+      for(const l of links){
+        const t=I.get(l.toId).parentTask,d=mkDetail('移管先2');t.details.push(d);
+        s.links.push({...l,id:newObjectId(),fromId:extra.id,toId:d.id});
+      }
+      s.meta.settings.visibleLayers[5]=false;setState(s);renderAll();return state;
+    });
+    await fs.writeFile(path.join(out,'95-audit-print-fixture.json'),JSON.stringify(projectedPrint,null,2));
+    report.projectionPrint95=[];
+    for(const paper of ['A4','A3']){
+      await click('[data-menu="mExport"]');await page.locator('input[name=printPaper][value='+paper+']').check();await page.keyboard.press('Escape');
+      const expected=await page.evaluate(()=>{
+        const pages=makePrintPages(),pageOf=id=>pages.findIndex(p=>p.anchors.task[id]);
+        return displayLinks(buildIndex()).map(l=>({number:l.number,count:l.members.length,from:pageOf(l.fromId),to:pageOf(l.toId)})).filter(l=>l.from!==l.to);
+      });
+      assert(expected.length>0&&expected.every(l=>l.count===2&&l.from>=0&&l.to>=0));
+      await menu('mExport','#btnPrint');
+      const svgs=await page.locator('#printArea .printPage').evaluateAll(els=>els.map(el=>el.innerHTML));
+      for(let i=0;i<svgs.length;i++){
+        const refs=expected.filter(l=>l.from===i||l.to===i);
+        const parts=[...svgs[i].matchAll(/<g class="print-reference(?: print-reference-detail)?">.*?<\/g>/g)].map(m=>m[0]);
+        for(const l of refs)assert(parts.some(v=>v.includes('#'+l.number+'</text>')));
+        assert.equal(parts.filter(v=>v.includes('個別集約 2本')).length,refs.length);
+        await fs.writeFile(path.join(out,'95-audit-print-'+paper+'-page-'+(i+1)+'.svg'),svgs[i]);
+      }
+      report.projectionPrint95.push({paper,pages:svgs.length,expected});
+      await page.pdf({path:path.join(out,'95-audit-print-'+paper+'.pdf'),preferCSSPageSize:true,printBackground:true});
+      await page.evaluate(()=>document.querySelector('#printArea').innerHTML='');
+    }
+    pass('#95 投影集約の参照番号・種類・元本数を両端に保持 A4/A3');
+
+
     // #97 外部入力の表示・CSV実出力・SVG・印刷。架空データの文字列と保存モデルを照合する。
     const special97=await page.evaluate(()=>{
       const d=defaultState(),dep=mkNode(2,'架空部'),sec=mkNode(3,'架空課'),team=mkNode(4,'架空係');
@@ -826,6 +861,325 @@ async function main() {
     await page.waitForFunction(()=>buildIndex().has('c_bureau'));
     await assertDiagram();await click('#btnZoomFit');await snap('94-schema7-quality');
     const mixed=await snapshot();
+    // #95: 実UIから切り替え、データ・分析・出力の不変条件を確認。
+    {
+      const read95=()=>page.evaluate(()=>{
+        const {visibleLayers,...settings}=state.meta.settings;
+        const view=buildSvg('export');
+        return {data:JSON.stringify({...state,meta:{...state.meta,settings}}),rows:JSON.stringify(transitionRows()),checks:JSON.stringify(runChecks()),
+          mask:visibleLayers,columns:schema7LayoutColumns(state,buildIndex()).layers,org:Object.keys(view.anchors.org),task:Object.keys(view.anchors.task),
+          valid:!(/NaN|Infinity|undefined/.test(view.svg))};
+      });
+      const baseline=await read95(),results=[];
+      const toggle=async(layer)=>{
+        const button=page.locator('[data-menu="mView"]');
+        if(await button.getAttribute('aria-expanded')!=='true')await button.click();
+        await page.locator((layer===6?'#chkDetails':'#chkLayer'+layer)+' + span').click();
+      };
+      for(const layer of [1,2,3,4,5,6]){
+        await toggle(layer);
+        const actual=await read95();
+        assert.equal(actual.mask[layer-1],false);
+        assert.equal(actual.data,baseline.data);assert.equal(actual.rows,baseline.rows);assert.equal(actual.checks,baseline.checks);assert(actual.valid);
+        if(layer===5)assert(await page.locator('#chkDetails').isDisabled());
+        results.push({layer,columns:actual.columns,org:actual.org,task:actual.task});
+        if(await page.locator('[data-menu="mView"]').getAttribute('aria-expanded')==='true')await page.keyboard.press('Escape');
+        await click('#btnZoomFit');await snap('95-hide-L'+layer);
+        await toggle(layer);
+      }
+      for(const layer of [1,2,3,4])await toggle(layer);
+      await toggle(5);
+      const work=await read95();
+      assert.deepEqual(work.columns,[5]);assert.equal(work.org.length,0);assert(work.task.includes('c_direct'));assert.equal(work.data,baseline.data);
+      if(await page.locator('[data-menu="mView"]').getAttribute('aria-expanded')==='true')await page.keyboard.press('Escape');
+      await click('#btnZoomFit');await snap('95-work-only');
+      const saved95=await download('mFile','#btnSave','95-work-only.json');
+      assert.deepEqual(JSON.parse(saved95).meta.settings.visibleLayers,[false,false,false,false,true,true]);
+      await loadJson(path.join(out,'95-work-only.json'));await page.waitForFunction(()=>state.meta.settings.visibleLayers[0]===false);
+      assert.deepEqual(await read95(),work);
+      await fs.writeFile(path.join(out,'95-layer-comparison.json'),JSON.stringify({baseline,results,work},null,2));
+      await loadJson(path.join(root,'samples/sample-schema7-quality.json'));await page.waitForFunction(()=>state.meta.settings.visibleLayers.every(Boolean));
+      assert.deepEqual(await snapshot(),mixed);
+      pass('#95 六層実UI切替・業務のみ・全非表示拒否・保存再読込・データ比較');
+    }
+
+    // #95 代表的な投影密集・投影不能・一時表示・元リンク操作と出力。
+    {
+      const ids=await page.evaluate(()=>{
+        const s=defaultState(),c=mkNode(1,'架空現行局'),r=mkNode(1,'架空改正後局'),a=mkNode(2,'非表示部'),b=mkNode(2,'非表示部');
+        const t=mkNode(4,'表示係'),u=mkNode(4,'表示係'),p=mkTask('投影業務A'),q=mkTask('投影業務B'),v=mkTask('投影業務C'),w=mkTask('投影業務D');
+        const alone=mkNode(2,'投影不能の現行部'),other=mkNode(2,'投影不能の改正後部');
+        a.children=[p,q,t];b.children=[v,w,u];c.children=[a];r.children=[b];s.current=[c,alone];s.revised=[r,other];
+        const link=(relation,fromId,toId,color)=>({id:newObjectId(),relation,fromId,toId,color});
+        s.links=[link('organization',a.id,b.id,''),link('coverage',a.id,b.id,''),link('individual',p.id,v.id,'#123456'),link('individual',q.id,w.id,'#123456'),link('organization',alone.id,other.id,'')];
+        const note={id:newObjectId(),targetId:p.id,text:'非表示の付箋',color:'yellow'};s.notes=[note];
+        s.meta.title='架空の投影確認';s.meta.settings.visibleLayers=[true,false,false,true,false,true];s.meta.settings.alignLevel=1;
+        setState(s);renderAll();return {p:p.id,note:note.id,members:[s.links[2].id,s.links[3].id],unprojectable:s.links[4].id};
+      });
+      const baseline=await snapshot(),data=await page.evaluate(()=>({rows:transitionRows(),checks:runChecks()}));
+      await fs.writeFile(path.join(out,'95-projection-fixture.json'),JSON.stringify(baseline,null,2));
+      await click('#btnZoomFit');
+      const summary=await page.evaluate(()=>{
+        const layout=buildSvg('edit');return {groups:layout.interactionLinks.map(g=>({relation:g.relation,members:g.members})),unprojectable:layout.visibilityReport.unprojectable,split:layout.legendUsed.has('split'),merge:layout.legendUsed.has('merge')};
+      });
+      assert.equal(summary.groups.length,3);assert(summary.groups.some(g=>g.relation==='individual'&&g.members.length===2));assert.deepEqual(summary.unprojectable,[ids.unprojectable]);assert(!summary.split&&!summary.merge);
+      await snap('95-projection-group');
+      await page.locator('#diagram .projection-label rect[data-id="'+ids.members[0]+'"]').click();
+      assert((await page.locator('#panel').innerText()).includes('元リンク 2本'));
+      await page.locator('#panel label').filter({hasText:/^青緑$/}).click();
+      const colored=await snapshot();
+      assert.deepEqual(colored.links,baseline.links.map(l=>l.id===ids.members[0]?{...l,color:'#00875F'}:l));
+      assert.equal(await page.evaluate(()=>buildSvg('edit').projectionLabels.filter(p=>p.o.l.relation==='individual').length),2);
+      await click('#btnUndo');assert.deepEqual(await snapshot(),baseline);
+      await click('#btnRedo');assert.deepEqual(await snapshot(),colored);
+      await click('#btnUndo');assert.deepEqual(await snapshot(),baseline);
+      // 透明な当たり判定パスの実座標を使い、集約矢印を実クリックする。
+      const point=await page.evaluate(id=>{
+        const el=[...document.querySelectorAll('#diagram .linkhit')].find(e=>e.dataset.id===id);
+        const total=el.getTotalLength(),m=el.getScreenCTM();
+        for(let i=1;i<40;i++){const p=el.getPointAtLength(total*i/40).matrixTransform(m),target=document.elementFromPoint(p.x,p.y)?.closest('[data-kind="link"]');if(target?.dataset.id===id)return {x:p.x,y:p.y};}
+        return null;
+      },ids.members[0]);
+      assert(point,'集約矢印の操作可能な当たり判定');
+      await page.mouse.click(point.x,point.y);
+      assert((await page.locator('#panel').innerText()).includes('元リンク 2本'));
+      await snap('95-projection-panel');
+      await page.locator('#panel .linklist li > span').last().click();
+      assert.equal(await page.evaluate(()=>ui.selected.id),ids.members[1]);
+      await page.getByRole('button',{name:'選択中の元リンクだけを解除',exact:true}).click();
+      assert.deepEqual((await snapshot()).links,baseline.links.filter(l=>l.id!==ids.members[1]));
+      await click('#btnUndo');assert.deepEqual(await snapshot(),baseline);
+      await click('#btnRedo');assert.deepEqual((await snapshot()).links,baseline.links.filter(l=>l.id!==ids.members[1]));
+      await click('#btnUndo');assert.deepEqual(await snapshot(),baseline);
+      await menu('mView','#btnSearch');await page.locator('#searchQuery').fill('投影業務A');
+      await page.waitForFunction(id=>!!document.querySelector('#diagram [data-kind="task"][data-id="'+id+'"]'),ids.p);
+      assert(await page.evaluate(id=>!buildSvg('export').anchors.task[id],ids.p));
+      assert.deepEqual(await snapshot(),baseline);await snap('95-projection-search');await page.keyboard.press('Escape');
+      assert(await page.evaluate(id=>!document.querySelector('#diagram [data-kind="task"][data-id="'+id+'"]'),ids.p));
+      const note=page.locator('[data-note-list-id="'+ids.note+'"]'),details=page.locator('#panel details').filter({has:note});
+      if(!(await details.getAttribute('open')!==null))await details.locator('summary').click();
+      await note.click();assert.equal((await snapshot()).meta.settings.visibleLayers[4],true);
+      assert(await page.evaluate(id=>lastNoteIds.includes(id),ids.note));
+      await click('#btnUndo');assert.deepEqual(await snapshot(),baseline);
+      await click('#segPreview');assert(await page.locator('#diagram text').evaluateAll(els=>els.some(e=>e.textContent.includes('表示可能な祖先がない移管リンク'))));await click('#segEdit');
+      const svg95=(await download('mExport','#btnSvg','95-projection.svg')).toString('utf8');
+      assert(svg95.includes('個別集約 2本')&&svg95.includes('表示可能な祖先がない移管リンク')&&!svg95.includes('data-kind='));
+      const png95=await download('mExport','#btnPng','95-projection.png');assert.equal(png95.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+      await menu('mExport','#btnPrint');assert(await page.locator('#printArea .printPage').count()>0);
+      assert(await page.locator('#printArea text').evaluateAll(els=>els.some(e=>e.textContent.includes('表示可能な祖先がない移管リンク'))));
+      await page.evaluate(()=>document.querySelector('#printArea').innerHTML='');
+      assert.deepEqual(await snapshot(),baseline);assert.deepEqual(await page.evaluate(()=>({rows:transitionRows(),checks:runChecks()})),data);
+      await fs.writeFile(path.join(out,'95-projection-result.json'),JSON.stringify({summary,data},null,2));
+      await loadJson(path.join(root,'samples/sample-schema7-quality.json'));await page.waitForFunction(()=>state.meta.settings.visibleLayers.every(Boolean));assert.deepEqual(await snapshot(),mixed);
+      pass('#95 投影の意味別集約・投影不能・元リンク1本の解除とUndo・検索一時表示・付箋再表示・SVG/PNG/印刷DOM');
+    }
+
+    // #95 P2: 指摘の実データ・3線種・107%。PR #109では指摘時の実HTMLも別ページで起動する。
+    {
+      await loadJson(path.join(root,'samples/sample-task-details.json'));
+      await page.waitForFunction(()=>state.meta.settings.visibleLayers[5]);
+      await page.evaluate(()=>{state.meta.settings.visibleLayers[5]=false;ui.selected=null;ui.multi=[];setPanelOpen(false);renderAll();setZoom(1.07);});
+      const baseline=await snapshot(),rows=await page.evaluate(()=>JSON.stringify(transitionRows())),result=[];
+      const originalViewport=page.viewportSize();
+      let oldPage=null,tempDir=null;
+      const oldHead='e31b26ffa58bcb42a5cd783adc39aaab0962f64b';
+      if(process.env.GITHUB_REF==='refs/pull/109/merge'){
+        // CI専用の固定コミット取得。アプリの通信・依存には含めない。
+        const {execFileSync}=require('node:child_process');
+        execFileSync('git',['fetch','--no-tags','--depth=1','origin',oldHead],{cwd:root,stdio:'pipe'});
+        const oldHtml=execFileSync('git',['show',oldHead+':org-transition-maker.html'],{cwd:root,maxBuffer:4*1024*1024});
+        tempDir=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-95-before-'));
+        const oldFile=path.join(tempDir,'org-transition-maker.html');await fs.writeFile(oldFile,oldHtml);
+        oldPage=await context.newPage();oldPage.on('pageerror',e=>report.errors.push('baseline: '+e.message));
+        oldPage.on('console',m=>{if(m.type()==='error')report.errors.push('baseline: '+m.text());});
+        await oldPage.goto(pathToFileURL(oldFile).href);
+        if(await oldPage.locator('#newProjectDlg[open]').count())await oldPage.locator('#projectBlank').click();
+      }
+      const capture=async(p,name)=>{
+        const dimensions=await p.locator('#diagram').boundingBox();
+        await p.setViewportSize({width:Math.max(1440,Math.ceil(dimensions.width)+160),height:Math.max(900,Math.ceil(dimensions.height)+200)});
+        await p.mouse.move(2,2);
+        await p.evaluate(()=>{const w=document.querySelector('#canvasWrap');w.scrollLeft=0;w.scrollTop=0;updateDiagramInteraction(null);});
+        await p.evaluate(()=>document.fonts.ready);
+        const box=await p.locator('#diagram').boundingBox(),vp=p.viewportSize();
+        assert(box.x>=0&&box.y>=0&&box.x+box.width<=vp.width&&box.y+box.height<=vp.height,'全図が画面内に収まること');
+        await p.locator('#diagram').screenshot({path:path.join(out,name+'-full.png'),animations:'disabled'});
+        await p.setViewportSize(originalViewport);await p.mouse.move(2,2);
+        await p.evaluate(()=>{const w=document.querySelector('#canvasWrap');w.scrollLeft=(w.scrollWidth-w.clientWidth)/2;w.scrollTop=0;updateDiagramInteraction(null);});
+        await p.screenshot({path:path.join(out,name+'-detail.png'),animations:'disabled'});
+      };
+      try{
+        for(const style of ['curve','elbow','straight']){
+          await page.evaluate(style=>{state.meta.settings.arrowStyle=style;ui.selected=null;ui.multi=[];renderAll();setZoom(1.07);},style);
+          const info=await page.evaluate(()=>{
+            const layout=buildSvg('edit'),svg=document.querySelector('#diagram'),labels=layout.projectionLabels;
+            const boxes=labels.map(p=>({id:p.id,label:p.label,x:p.x,y:p.y,w:p.w,h:p.h,oldX:p.oldX,oldY:p.oldY,ax:p.ax,ay:p.ay}));
+            const overlaps=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
+            const count=rs=>rs.reduce((n,a,i)=>n+rs.slice(i+1).filter(b=>overlaps(a,b)).length,0);
+            const old=boxes.map(p=>({...p,x:p.oldX-(p.w-8)/2,w:p.w-8,y:p.oldY,h:14}));
+            const elements=[...svg.querySelectorAll('.projection-label')];
+            const valid=elements.length===boxes.length&&elements.every((el,i)=>el.closest('[data-kind=link]')?.dataset.id===boxes[i].id);
+            const edit=JSON.stringify(labels.map(p=>p.label)),preview=JSON.stringify(buildSvg('preview').projectionLabels.map(p=>p.label)),output=JSON.stringify(buildSvg('export').projectionLabels.map(p=>p.label));
+            return {boxes,before:count(old),after:count(boxes),valid,consistent:edit===preview&&edit===output,W:layout.W,H:layout.H};
+          });
+          assert(info.boxes.length>1&&info.valid&&info.consistent);
+          assert.equal(info.after,0,'P2 代表密集ラベル重複なし '+style);
+          await capture(page,'95-p2-'+style+'-after');
+          if(oldPage){
+            const s=await snapshot();
+            await oldPage.evaluate(s=>{setState(s);ui.selected=null;ui.multi=[];setPanelOpen(false);renderAll();setZoom(1.07);},s);
+            const old=await oldPage.evaluate(()=>{
+              const layout=buildSvg('edit'),labels=[...document.querySelectorAll('#diagram text')].filter(e=>/^(組織自体|業務包括|個別集約) \d+本$/.test(e.textContent)).map(e=>{const b=e.getBBox();return {x:b.x,y:b.y,w:b.width,h:b.height,label:e.textContent};});
+              const count=labels.reduce((n,a,i)=>n+labels.slice(i+1).filter(b=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h).length,0);
+              return {W:layout.W,H:layout.H,count,labels,version:APP_VERSION};
+            });
+            assert.equal(old.labels.length,info.boxes.length);assert.deepEqual([old.W,old.H],[info.W,info.H],'図寸法を変更しない');
+            info.actualBefore=old;info.baselineHead=oldHead;
+            await capture(oldPage,'95-p2-'+style+'-before');
+          }
+          assert.equal(await page.evaluate(()=>JSON.stringify(transitionRows())),rows);
+          const actual=await snapshot();assert.deepEqual({...actual.meta.settings,arrowStyle:baseline.meta.settings.arrowStyle},baseline.meta.settings);
+          for(const key of ['current','revised','links','notes'])assert.deepEqual(actual[key],baseline[key]);
+          result.push({style,...info});
+        }
+      }finally{if(oldPage)await oldPage.close();if(tempDir)await fs.rm(tempDir,{recursive:true,force:true});}
+      await fs.writeFile(path.join(out,'95-p2-label-comparison.json'),JSON.stringify(result,null,2));
+      // #95 独立監査 P2-01：実在しない局を追加で非表示にしても真の分割・統合を維持。
+      const realRelations=await page.evaluate(()=>{
+        const original=state.meta.settings.visibleLayers.slice(),styles=[];
+        state.meta.settings.visibleLayers[0]=false;
+        for(const style of ['curve','elbow','straight']){
+          state.meta.settings.arrowStyle=style;const v=buildSvg('export');
+          styles.push({style,split:v.legendUsed.has('split'),merge:v.projectionLabels.some(p=>p.label.includes('統合')),finite:!(/NaN|Infinity|undefined/.test(v.svg))});
+        }
+        renderAll();return {styles,original};
+      });
+      assert(realRelations.styles.every(v=>v.split&&v.merge&&v.finite));
+      await snap('95-audit-real-relations');
+      await page.evaluate(mask=>{state.meta.settings.visibleLayers=mask;renderAll();},realRelations.original);
+      await fs.writeFile(path.join(out,'95-audit-real-relations.json'),JSON.stringify(realRelations,null,2));
+      // #95 P2-03：可視の空組織を実端点とする分割・統合。別の組織には通常業務を登録する。
+      const originalP203=await snapshot();
+      const orgFixture=await page.evaluate(()=>{
+        const s=defaultState(),org=name=>mkNode(4,name);
+        const a=org('分割元'),b=org('統合元1'),c=org('統合元2'),d=org('単独元'),cw=org('現行業務あり');
+        const x=org('分割先1'),y=org('分割先2'),z=org('統合先'),w=org('単独先'),rw=org('改正後業務あり');
+        cw.children=[mkTask('通常業務')];rw.children=[cloneTask(cw.children[0],true)];rw.originId=cw.id;
+        s.current=[a,b,c,d,cw];s.revised=[x,y,z,w,rw];
+        const link=(f,t,color='')=>({id:newObjectId(),relation:'organization',fromId:f.id,toId:t.id,color});
+        s.links=[link(a,x,'#123456'),link(a,y,'#654321'),link(b,z),link(c,z),link(d,w)];
+        schema7Validate(s);setState(s);ui.selected=null;ui.multi=[];setPanelOpen(false);renderAll();setZoom(1.07);
+        return structuredClone(state);
+      });
+      await fs.writeFile(path.join(out,'95-p2-03-fixture.json'),JSON.stringify(orgFixture,null,2));
+      const orgResults=[];
+      for(const style of ['curve','elbow','straight']){
+        const info=await page.evaluate(({style,fixture})=>{
+          setState(structuredClone(fixture));state.meta.settings.arrowStyle=style;renderAll();
+          const fingerprint=()=>JSON.stringify([state.current,state.revised,state.links,state.notes,transitionRows(),runChecks()]);
+          const before=fingerprint(),full=buildSvg('export');
+          setLayerVisibility(1,false);
+          const hidden=state.meta.settings.visibleLayers[0]===false;
+          undo();const undone=state.meta.settings.visibleLayers[0]===true&&fingerprint()===before;
+          redo();const redone=state.meta.settings.visibleLayers[0]===false&&fingerprint()===before;
+          const view=buildSvg('edit'),output=buildSvg('export'),preview=buildSvg('preview'),groups=displayLinks(buildIndex());
+          const labels=view.projectionLabels.map(p=>({id:p.id,label:p.label,x:p.x,y:p.y,w:p.w,h:p.h}));
+          const sameLabels=v=>JSON.stringify(v.projectionLabels.map(p=>[p.id,p.label]))===JSON.stringify(labels.map(p=>[p.id,p.label]));
+          const domLabels=[...document.querySelectorAll('#diagram .projection-label')].map(e=>({id:e.closest('[data-kind=link]')?.dataset.id,text:e.querySelector('text')?.textContent}));
+          return {style,fullSplit:full.legendUsed.has('split'),fullMerge:full.legendUsed.has('merge'),hidden,undone,redone,
+            data:before===fingerprint(),notProjected:groups.length===5&&groups.every(g=>!g.projected&&g.members.length===1),
+            routed:view.projectionPadding.some(n=>n>0),split:view.legendUsed.has('split'),merge:view.legendUsed.has('merge'),
+            finite:!(/NaN|Infinity|undefined/.test(output.svg)),consistent:sameLabels(output)&&sameLabels(preview),labels,domLabels,svg:output.svg};
+        },{style,fixture:orgFixture});
+        const {svg,...evidence}=info,labels=new Map(info.labels.map(p=>[p.id,p.label]));
+        assert(info.fullSplit&&info.fullMerge&&info.hidden&&info.undone&&info.redone&&info.data&&info.notProjected&&info.routed&&info.finite&&info.consistent&&!info.split&&!info.merge);
+        assert.equal(info.labels.length,4);
+        assert(orgFixture.links.slice(0,2).every(l=>labels.get(l.id)==='組織自体 1本（分割）'));
+        assert(orgFixture.links.slice(2,4).every(l=>labels.get(l.id)==='組織自体 1本（統合）'));
+        assert(!labels.has(orgFixture.links[4].id));
+        assert.deepEqual(info.domLabels,info.labels.map(p=>({id:p.id,text:p.label})));
+        await fs.writeFile(path.join(out,'95-p2-03-'+style+'.svg'),svg);
+        await capture(page,'95-p2-03-'+style);
+        orgResults.push(evidence);
+      }
+      await fs.writeFile(path.join(out,'95-p2-03-result.json'),JSON.stringify(orgResults,null,2));
+      await page.evaluate(s=>{setState(s);renderAll();setZoom(1.07);},originalP203);
+      pass('#95 P2-03 可視組織の分割統合・迂回ラベル・単独リンク・Undo/Redo・保存/CSV/品質不変');
+      // 検索中CSVと検索終了後CSVは実ファイルで比較する。
+      await menu('mView','#btnSearch');await page.locator('#searchQuery').fill('受付');
+      await page.waitForFunction(()=>ui.search?.ids.length>0);
+      const activeCsv=await download('mExport','#btnCsv','95-p2-search-active.csv');
+      assert(await page.evaluate(()=>!!ui.search?.ids.length),'CSV出力中も検索状態を保持');
+      await page.keyboard.press('Escape');
+      if(await page.locator('#searchBar').isVisible())await page.keyboard.press('Escape');
+      const closedCsv=await download('mExport','#btnCsv','95-p2-search-closed.csv');
+      assert.deepEqual(activeCsv,closedCsv);
+      // 整列計画は保存データを変えず、適用時も所属・ID・リンクを維持する。
+      const optimized=await page.evaluate(()=>{
+        const before=JSON.stringify(state),fingerprint=()=>JSON.stringify({entries:[...buildIndex()].map(([id,e])=>[id,e.side,e.parentId,e.layer,e.node.name??e.node.text,e.node.status,e.node.originId]).sort((a,b)=>a[0].localeCompare(b[0])),links:state.links,notes:state.notes});
+        const data=fingerprint(),plan=planOrderOptimization(),planned=JSON.stringify(state)===before;
+        const applied=applyOrderOptimization(plan),same=data===fingerprint(),after=JSON.stringify(state);
+        if(applied)undo();
+        const undone=JSON.stringify(state)===before;
+        if(applied){redo();const redone=JSON.stringify(state)===after;undo();return {before:plan.before,after:plan.after,applied,planned,same,undone,redone};}
+        return {before:plan.before,after:plan.after,applied,planned,same,undone,redone:null};
+      });
+      assert(optimized.planned&&optimized.same&&optimized.undone);
+      if(optimized.applied)assert(optimized.redone&&optimized.before>optimized.after);
+      // 確実に交差のある最小架空ケースで、整列適用・所属保持・Undo/Redoまで確認。
+      const optimizedApplied=await page.evaluate(()=>{
+        const s=defaultState(),c=mkNode(4,'架空現行係'),r=mkNode(4,'架空改正後係'),a=mkTask('A'),b=mkTask('B'),x=mkTask('A'),y=mkTask('B');
+        c.children=[a,b];r.children=[y,x];s.current=[c];s.revised=[r];
+        s.links=[{id:newObjectId(),relation:'individual',fromId:a.id,toId:x.id,color:''},{id:newObjectId(),relation:'individual',fromId:b.id,toId:y.id,color:''}];
+        s.meta.title='架空の交差確認';s.meta.settings.visibleLayers[5]=false;s.meta.settings.alignLevel=4;
+        setState(s);renderAll();
+        const original=JSON.stringify(state),plan=planOrderOptimization(),planned=JSON.stringify(state)===original;
+        const applied=applyOrderOptimization(plan),after=JSON.stringify(state),originalState=JSON.parse(original);
+        const sorted=v=>JSON.stringify([...v].sort((a,b)=>a.id.localeCompare(b.id)));
+        const same=JSON.stringify(state.current)===JSON.stringify(originalState.current)&&JSON.stringify(state.links)===JSON.stringify(originalState.links)&&JSON.stringify(state.notes)===JSON.stringify(originalState.notes)&&JSON.stringify(state.meta)===JSON.stringify(originalState.meta)&&state.revised[0].id===r.id&&sorted(state.revised[0].children)===sorted(originalState.revised[0].children);
+        if(applied)undo();const undone=JSON.stringify(state)===original;
+        if(applied)redo();const redone=JSON.stringify(state)===after;
+        return {before:plan.before,after:plan.after,planned,applied,same,undone,redone};
+      });
+      assert(optimizedApplied.applied&&optimizedApplied.before>optimizedApplied.after&&optimizedApplied.planned&&optimizedApplied.same&&optimizedApplied.undone&&optimizedApplied.redone);
+      await loadJson(path.join(root,'samples/sample-elbow-arrows.json'));
+      await page.waitForFunction(title=>state.meta.title===title,"【サンプル】折れ線・曲線・直線の比較");
+      const elbowCheck=await page.evaluate(()=>{
+        const before=JSON.stringify([state.current,state.revised,state.links,state.notes]),rows=JSON.stringify(transitionRows());
+        state.meta.settings.visibleLayers[5]=false;state.meta.settings.arrowStyle='elbow';renderAll();
+        const v=buildSvg('edit');
+        return {labels:v.projectionLabels.length,valid:!(/NaN|Infinity|undefined/.test(v.svg)),data:before===JSON.stringify([state.current,state.revised,state.links,state.notes]),rows:rows===JSON.stringify(transitionRows())};
+      });
+      assert(elbowCheck.valid&&elbowCheck.data&&elbowCheck.rows);
+      await page.evaluate(()=>{setPanelOpen(false);setZoom(1.07);});await snap('95-p2-elbow-sample');
+      await loadJson(path.join(root,'samples/sample-schema7-quality.json'));await page.waitForFunction(()=>state.meta.settings.visibleLayers.every(Boolean));assert.deepEqual(await snapshot(),mixed);
+      const folded=await page.evaluate(()=>{
+        const id='c_legacy_dept',task='c_plan_task',before=JSON.stringify(state);
+        toggleDeptFold(id);const first=ui.foldedDepts.has(id)&&!buildSvg('edit').anchors.task[task];
+        setLayerVisibility(2,false);const hidden=ui.foldedDepts.has(id)&&!!buildSvg('edit').anchors.task[task];
+        setLayerVisibility(2,true);const restored=ui.foldedDepts.has(id)&&!buildSvg('edit').anchors.task[task];
+        toggleDeptFold(id);
+        return {first,hidden,restored,unchanged:before===JSON.stringify(state)};
+      });
+      assert.deepEqual(folded,{first:true,hidden:true,restored:true,unchanged:true});
+      const sameName=await page.evaluate(()=>{
+        const before=JSON.stringify([state.current,state.revised,state.links,state.notes]),rows=JSON.stringify(transitionRows());
+        setLayerVisibility(2,false);setLayerVisibility(3,false);
+        const v=buildSvg('edit'),I=buildIndex(),a=I.get('r_document'),b=I.get('r_archive');
+        return {sameText:a.node.text===b.node.text,distinct:a.parentId!==b.parentId&&v.anchors.task[a.node.id]?.y!==v.anchors.task[b.node.id]?.y,affiliation:v.svg.includes('所属：')&&v.svg.includes('総務部')&&v.svg.includes('部を置かない情報課'),data:before===JSON.stringify([state.current,state.revised,state.links,state.notes]),rows:rows===JSON.stringify(transitionRows())};
+      });
+      assert.deepEqual(sameName,{sameText:true,distinct:true,affiliation:true,data:true,rows:true});
+      await page.setViewportSize({width:900,height:800});
+      await page.evaluate(()=>{setUiSize('large',false);setZoom(1.25);setPanelOpen(true);renderAll();});
+      await assertDiagram();await click('[data-menu="mView"]');assert(await page.locator('#chkLayer2').isVisible());await page.keyboard.press('Escape');
+      await page.mouse.move(2,2);await snap('95-p2-narrow-large-125');
+      await page.setViewportSize(originalViewport);await page.evaluate(()=>{setUiSize('medium',false);setZoom(1);});
+      await loadJson(path.join(root,'samples/sample-schema7-quality.json'));await page.waitForFunction(()=>state.meta.settings.visibleLayers.every(Boolean));assert.deepEqual(await snapshot(),mixed);
+      await page.evaluate(()=>{setPanelOpen(true);renderAll();});
+      await fs.writeFile(path.join(out,'95-p2-remaining.json'),JSON.stringify({searchCsvEqual:true,optimized,optimizedApplied,folded,sameName,elbowCheck,narrow:{width:900,uiSize:'large',appZoom:125}},null,2));
+      pass('#95 P2 密集ラベル3線種・実SVG比較・検索CSV・折りたたみ再表示・整列データ');
+    }
+
     assert.deepEqual(await page.evaluate(()=>schema7LayoutColumns(state).layers),[1,2,3,4,5]);
     assert(await page.evaluate(()=>{const o=buildSvg('export');return ['c_direct','c_system','c_receive'].every(id=>o.anchors.task[id])&&o.anchors.org.c_empty&&!/NaN|data-kind=/.test(o.svg);}));
     await rect('node','c_bureau').click();
@@ -1213,6 +1567,26 @@ async function main() {
         const saved=await download('mFile','#btnSave','94-c-'+tag+'-resaved.json');assert.deepEqual(JSON.parse(saved),n);
         await loadJson(path.join(out,'94-c-'+tag+'-resaved.json'));assert.deepEqual(await snapshot(),n);
         await snap('94-c-'+tag+'-main');
+        if(tag==='v1.0.1'){
+          const toggle=async layer=>{const button=page.locator('[data-menu="mView"]');if(await button.getAttribute('aria-expanded')!=='true')await button.click();await page.locator('#chkLayer'+layer+' + span').click();if(await button.getAttribute('aria-expanded')==='true')await page.keyboard.press('Escape');};
+          await toggle(5);
+          const hidden=await snapshot(),expected=JSON.parse(JSON.stringify(n));expected.meta.settings.visibleLayers[4]=false;
+          assert.deepEqual(hidden,expected);assert(await page.locator('#chkDetails').isDisabled());
+          assert(await page.evaluate(()=>Object.keys(buildSvg('export').anchors.task).length===0));
+          await click('#btnUndo');assert.deepEqual(await snapshot(),n);
+          await click('#btnRedo');assert.deepEqual(await snapshot(),hidden);
+          await click('#btnZoomFit');await snap('95-converted-hidden-work');
+          const file='95-converted-hidden-work.json',saved95=await download('mFile','#btnSave',file);assert.deepEqual(JSON.parse(saved95),hidden);
+          const hiddenCsv=(await download('mExport','#btnCsv','95-converted-hidden-work.csv')).toString('utf8').trimEnd();
+          assert.equal(hiddenCsv,csv);
+          await loadJson(path.join(out,file));await page.waitForFunction(()=>!state.meta.settings.visibleLayers[4]);
+          assert.deepEqual(await snapshot(),hidden);
+          await toggle(5);assert.deepEqual(await snapshot(),n);
+          assert.equal(await page.locator('#chkDetails').isChecked(),false);
+          const after=await page.evaluate(()=>{const a=schema7Analyze(state);return {leaks:a.leaks,orphans:a.orphans,rows:a.rows.map(r=>({fromId:r.fromId,toId:r.toId,kind:r.kind,unit:r.unit}))};});
+          assert.deepEqual(after,analysis);
+          pass('#95 正式版v1.0.1実保存→変換→本体でL5切替・L6設定維持・Undo/Redo・JSON・CSV・品質');
+        }
         report.converter94C.push({tag,sha,oldHash,outputHash:sha256(await fs.readFile(path.join(out,newName))),oldChecks,analysis,rejection,ids,oldCount:flatten(old,true).length,newCount:flatten(n,false).length});
       }
       pass('#94-C 両正式タグの実保存、独立変換・警告・拒否・原本ハッシュ・本体実読込・CSV・再保存');
