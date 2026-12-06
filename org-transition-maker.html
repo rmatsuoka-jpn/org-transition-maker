@@ -2617,15 +2617,23 @@ function projectionLabelLayout(labels,paths,left,right,top,bottom){
       const x=(left+right)/2;
       samples.push([x,l.oldY+7]);
     }
+    const minY=samples.reduce((min,p)=>Math.min(min,p[1]),Infinity)-3*h-8,maxY=samples.reduce((max,p)=>Math.max(max,p[1]),-Infinity)+3*h+8;
+    const nearby=segments.filter(({a,b,id})=>id!==l.id&&Math.max(a[1],b[1])>=minY&&Math.min(a[1],b[1])<=maxY);
     let best=null;
     // 密集時は短い引出線を用いて上下へ分散する。図の箱や帯の寸法は変更しない。
     for(const [ax,ay] of samples)for(const offset of [0,-h-4,h+4,-2*h-8,2*h+8]){
       const x=ax-w/2,y=ay+offset-h/2;
       if(y<top||y+h>bottom)continue;
       const box={x,y,w,h},collisions=placed.reduce((sum,p)=>sum+overlap(box,p),0);
-      const other=new Set();
-      for(const seg of segments)if(seg.id!==l.id&&crosses(seg.a,seg.b,box))other.add(seg.id);
-      const score=collisions*10000+other.size*1000+Math.abs(offset)*5+Math.abs(ax-(left+right)/2)+Math.abs(ay-l.oldY-7)*.05;
+      if(best&&collisions*10000>best.score)continue;
+      const other=new Set(),leaderCross=new Set();
+      const leader=offset?{x:ax,y:Math.min(ay,ay+offset-Math.sign(offset)*h/2),w:0,h:Math.abs(offset)-h/2}:null;
+      for(const seg of nearby){
+        if(crosses(seg.a,seg.b,box))other.add(seg.id);
+        if(leader&&crosses(seg.a,seg.b,leader))leaderCross.add(seg.id);
+      }
+      const leaderLabels=leader?placed.filter(p=>overlap(leader,p)>0).length:0;
+      const score=collisions*10000+other.size*1000+leaderLabels*1500+leaderCross.size*250+Math.abs(offset)*5+Math.abs(ax-(left+right)/2)+Math.abs(ay-l.oldY-7)*.05;
       if(!best||score<best.score)best={...box,ax,ay,offset,score};
     }
     if(!best){const [ax,ay]=samples[0];best={x:ax-w/2,y:Math.max(top,Math.min(bottom-h,ay-h/2)),w,h,ax,ay,offset:0,score:Infinity};}
@@ -2888,7 +2896,7 @@ function buildSvgLayout(mode, options = {}){
     if(l.projected||o.parallel){
       const label=({organization:'組織自体',coverage:'業務包括',individual:'個別集約'})[l.relation]+' '+l.members.length+'本';
       const fs=o.parallel?Math.min(10,LY.nfs):LY.nfs;
-      labelRequests.push({o,id:l.id,label,fs,w:Math.ceil(textW(label,fs))+8,h:Math.max(16,Math.ceil(fs)+6),d:elbow?elbowRoutePath(lanes.routes[i].points):d.slice(accessStart.length,d.length-accessEnd.length),oldX:(sx+ex)/2,oldY:(sy+ey)/2-13});
+      labelRequests.push({o,id:l.id,label,fs,w:Math.ceil(textW(label,fs))+8,h:Math.max(16,Math.ceil((fs+4)/4)*4),d:elbow?elbowRoutePath(lanes.routes[i].points):d.slice(accessStart.length,d.length-accessEnd.length),oldX:(sx+ex)/2,oldY:(sy+ey)/2-13});
     }
     if(hasProjectionLabels)labelPaths.push({id:l.id,d:visual});
     // 密集した折れ線では隣の縦レーンを当たり判定で覆わない（交点では従来どおり描画順を優先）。
@@ -2901,9 +2909,9 @@ function buildSvgLayout(mode, options = {}){
   const projectionLabels=projectionLabelLayout(labelRequests,labelPaths,leftEnd+5,XR[workCol]-5,colsTop+colsH+2,bottom-4);
   for(const p of projectionLabels){
     const col=p.o.col,cx=p.x+p.w/2,cy=p.y+p.h/2;
-    const leader=p.ay<p.y||p.ay>p.y+p.h?'<path d="M'+p.ax+','+p.ay+' L'+cx+','+(p.ay<cy?p.y:p.y+p.h)+'" fill="none" stroke="'+col+'" stroke-width="1"/>':'';
+    const leader=p.ay<p.y||p.ay>p.y+p.h?'<path d="M'+p.ax+','+p.ay+' L'+cx+','+(p.ay<cy?p.y:p.y+p.h)+'" fill="none" stroke="'+col+'" stroke-width="1" class="projection-label-leader"/>':'';
     const hit=interactive?{kind:'link',id:p.id}:null;
-    arrowPart([p.o],false,'<g class="projection-label">',leader,rectS(p.x,p.y,p.w,p.h,{fill:'#fff',stroke:col,sw:1,rx:3,data:hit}),txt(cx,p.y,p.h,p.label,{fs:p.fs,fill:col,anchor:'middle'}),'</g>');
+    arrowPart([p.o],false,'<g class="projection-label">',leader,rectS(p.x,p.y,p.w,p.h,{fill:'#fff',stroke:col,sw:1,data:hit}),txt(cx,p.y,p.h,p.label,{fs:p.fs,fill:col,anchor:'middle'}),'</g>');
   }
 
   // #35: ページ間参照番号は中央の矢印領域ではなく、箱内の専用行に置く。
@@ -3464,7 +3472,7 @@ function collectArrowHoverShapes(groups){
   for(const g of groups){
     if(g.kind!=='arrow')continue;
     // 透明なクリック用パスは距離計算に含めない。実際に描いた図形だけを使う。
-    for(const el of g.el.querySelectorAll('path:not(.linkhit):not(.rel-trunk-hit),circle,polygon')){
+    for(const el of g.el.querySelectorAll('path:not(.linkhit):not(.rel-trunk-hit):not(.projection-label-leader),circle,polygon')){
       const attr=k=>el.getAttribute(k),kind=el.localName;
       // 折れ線の切れ目をまたいだ仮の線を、強調用の距離判定に含めない。
       const parts=kind==='path'?attr('d').split(/(?=M)/).map(hoverPathPoints):[

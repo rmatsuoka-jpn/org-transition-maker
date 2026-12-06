@@ -907,6 +907,8 @@ async function main() {
       await page.getByRole('button',{name:'選択中の元リンクだけを解除',exact:true}).click();
       assert.deepEqual((await snapshot()).links,baseline.links.filter(l=>l.id!==ids.members[1]));
       await click('#btnUndo');assert.deepEqual(await snapshot(),baseline);
+      await click('#btnRedo');assert.deepEqual((await snapshot()).links,baseline.links.filter(l=>l.id!==ids.members[1]));
+      await click('#btnUndo');assert.deepEqual(await snapshot(),baseline);
       await menu('mView','#btnSearch');await page.locator('#searchQuery').fill('投影業務A');
       await page.waitForFunction(id=>!!document.querySelector('#diagram [data-kind="task"][data-id="'+id+'"]'),ids.p);
       assert(await page.evaluate(id=>!buildSvg('export').anchors.task[id],ids.p));
@@ -930,53 +932,109 @@ async function main() {
       pass('#95 投影の意味別集約・投影不能・元リンク1本の解除とUndo・検索一時表示・付箋再表示・SVG/PNG/印刷DOM');
     }
 
-    // #95 P2: Codexの密集再現。旧中間点配置を同じ描画上で再現し、新配置と比較する。
+    // #95 P2: 指摘の実データ・3線種・107%。PR #109では指摘時の実HTMLも別ページで起動する。
     {
       await loadJson(path.join(root,'samples/sample-task-details.json'));
       await page.waitForFunction(()=>state.meta.settings.visibleLayers[5]);
-      await page.evaluate(()=>{state.meta.settings.visibleLayers[5]=false;setPanelOpen(false);renderAll();setZoom(1.07);});
+      await page.evaluate(()=>{state.meta.settings.visibleLayers[5]=false;ui.selected=null;ui.multi=[];setPanelOpen(false);renderAll();setZoom(1.07);});
       const baseline=await snapshot(),rows=await page.evaluate(()=>JSON.stringify(transitionRows())),result=[];
-      for(const style of ['curve','elbow','straight']){
-        await page.evaluate(style=>{state.meta.settings.arrowStyle=style;renderAll();setZoom(1.07);},style);
-        const info=await page.evaluate(()=>{
-          const layout=buildSvg('edit'),svg=document.querySelector('#diagram'),labels=layout.projectionLabels;
-          const boxes=labels.map(p=>({id:p.id,label:p.label,x:p.x,y:p.y,w:p.w,h:p.h,oldX:p.oldX,oldY:p.oldY}));
-          const overlaps=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
-          const count=rs=>rs.reduce((n,a,i)=>n+rs.slice(i+1).filter(b=>overlaps(a,b)).length,0);
-          const old=boxes.map(p=>({...p,x:p.oldX-p.w/2,y:p.oldY,h:14}));
-          const elements=[...svg.querySelectorAll('.projection-label')];
-          const valid=elements.length===boxes.length&&elements.every((el,i)=>el.closest('[data-kind=link]')?.dataset.id===boxes[i].id);
-          const edit=JSON.stringify(labels.map(p=>p.label)),preview=JSON.stringify(buildSvg('preview').projectionLabels.map(p=>p.label)),output=JSON.stringify(buildSvg('export').projectionLabels.map(p=>p.label));
-          return {boxes,before:count(old),after:count(boxes),valid,consistent:edit===preview&&edit===output, W:layout.W,H:layout.H};
-        });
-        assert(info.boxes.length>1&&info.valid&&info.consistent);
-        assert(info.after<=info.before,'P2 ラベル重複を増やさない '+style);
-        const diagram=page.locator('#diagram');
-        // 実SVGを同じ倍率で撮影。全図に加え、中央のラベル領域を原寸で保存。
-        await diagram.screenshot({path:path.join(out,'95-p2-'+style+'-after-full.png')});
-        const center=async(name)=>{
-          await page.evaluate(()=>{const wrap=document.querySelector('#canvasWrap');wrap.scrollLeft=(wrap.scrollWidth-wrap.clientWidth)/2;wrap.scrollTop=0;});
-          await snap('95-p2-'+style+'-'+name);
-        };
-        await center('after-detail');
-        await page.evaluate(()=>{
-          const svg=document.querySelector('#diagram'),labels=buildSvg('edit').projectionLabels;
-          for(const [i,g] of [...svg.querySelectorAll('.projection-label')].entries()){
-            const p=labels[i],t=g.querySelector('text');g.replaceChildren(t);t.setAttribute('x',p.oldX);t.setAttribute('y',p.oldY+7+p.fs*.36);
-          }
-        });
-        await diagram.screenshot({path:path.join(out,'95-p2-'+style+'-before-full.png')});
-        await center('before-detail');
-        await page.evaluate(()=>{renderAll();setZoom(1.07);});
-        assert.equal(await page.evaluate(()=>JSON.stringify(transitionRows())),rows);
-        const actual=await snapshot();assert.deepEqual({...actual.meta.settings,arrowStyle:baseline.meta.settings.arrowStyle},baseline.meta.settings);
-        for(const key of ['current','revised','links','notes'])assert.deepEqual(actual[key],baseline[key]);
-        result.push({style,...info});
+      const originalViewport=page.viewportSize();
+      let oldPage=null,tempDir=null;
+      const oldHead='e31b26ffa58bcb42a5cd783adc39aaab0962f64b';
+      if(process.env.GITHUB_REF==='refs/pull/109/merge'){
+        // CI専用の固定コミット取得。アプリの通信・依存には含めない。
+        const {execFileSync}=require('node:child_process');
+        execFileSync('git',['fetch','--no-tags','--depth=1','origin',oldHead],{cwd:root,stdio:'pipe'});
+        const oldHtml=execFileSync('git',['show',oldHead+':org-transition-maker.html'],{cwd:root,maxBuffer:4*1024*1024});
+        tempDir=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-95-before-'));
+        const oldFile=path.join(tempDir,'org-transition-maker.html');await fs.writeFile(oldFile,oldHtml);
+        oldPage=await context.newPage();oldPage.on('pageerror',e=>report.errors.push('baseline: '+e.message));
+        oldPage.on('console',m=>{if(m.type()==='error')report.errors.push('baseline: '+m.text());});
+        await oldPage.goto(pathToFileURL(oldFile).href);
+        if(await oldPage.locator('#newProjectDlg[open]').count())await oldPage.locator('#projectBlank').click();
       }
+      const capture=async(p,name)=>{
+        const dimensions=await p.locator('#diagram').boundingBox();
+        await p.setViewportSize({width:Math.max(1440,Math.ceil(dimensions.width)+160),height:Math.max(900,Math.ceil(dimensions.height)+200)});
+        await p.mouse.move(2,2);
+        await p.evaluate(()=>{const w=document.querySelector('#canvasWrap');w.scrollLeft=0;w.scrollTop=0;updateDiagramInteraction(null);});
+        await p.evaluate(()=>document.fonts.ready);
+        const box=await p.locator('#diagram').boundingBox(),vp=p.viewportSize();
+        assert(box.x>=0&&box.y>=0&&box.x+box.width<=vp.width&&box.y+box.height<=vp.height,'全図が画面内に収まること');
+        await p.locator('#diagram').screenshot({path:path.join(out,name+'-full.png'),animations:'disabled'});
+        await p.setViewportSize(originalViewport);await p.mouse.move(2,2);
+        await p.evaluate(()=>{const w=document.querySelector('#canvasWrap');w.scrollLeft=(w.scrollWidth-w.clientWidth)/2;w.scrollTop=0;updateDiagramInteraction(null);});
+        await p.screenshot({path:path.join(out,name+'-detail.png'),animations:'disabled'});
+      };
+      try{
+        for(const style of ['curve','elbow','straight']){
+          await page.evaluate(style=>{state.meta.settings.arrowStyle=style;ui.selected=null;ui.multi=[];renderAll();setZoom(1.07);},style);
+          const info=await page.evaluate(()=>{
+            const layout=buildSvg('edit'),svg=document.querySelector('#diagram'),labels=layout.projectionLabels;
+            const boxes=labels.map(p=>({id:p.id,label:p.label,x:p.x,y:p.y,w:p.w,h:p.h,oldX:p.oldX,oldY:p.oldY,ax:p.ax,ay:p.ay}));
+            const overlaps=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
+            const count=rs=>rs.reduce((n,a,i)=>n+rs.slice(i+1).filter(b=>overlaps(a,b)).length,0);
+            const old=boxes.map(p=>({...p,x:p.oldX-(p.w-8)/2,w:p.w-8,y:p.oldY,h:14}));
+            const elements=[...svg.querySelectorAll('.projection-label')];
+            const valid=elements.length===boxes.length&&elements.every((el,i)=>el.closest('[data-kind=link]')?.dataset.id===boxes[i].id);
+            const edit=JSON.stringify(labels.map(p=>p.label)),preview=JSON.stringify(buildSvg('preview').projectionLabels.map(p=>p.label)),output=JSON.stringify(buildSvg('export').projectionLabels.map(p=>p.label));
+            return {boxes,before:count(old),after:count(boxes),valid,consistent:edit===preview&&edit===output,W:layout.W,H:layout.H};
+          });
+          assert(info.boxes.length>1&&info.valid&&info.consistent);
+          assert.equal(info.after,0,'P2 代表密集ラベル重複なし '+style);
+          await capture(page,'95-p2-'+style+'-after');
+          if(oldPage){
+            const s=await snapshot();
+            await oldPage.evaluate(s=>{setState(s);ui.selected=null;ui.multi=[];setPanelOpen(false);renderAll();setZoom(1.07);},s);
+            const old=await oldPage.evaluate(()=>{
+              const layout=buildSvg('edit'),labels=[...document.querySelectorAll('#diagram text')].filter(e=>/^(組織自体|業務包括|個別集約) \d+本$/.test(e.textContent)).map(e=>{const b=e.getBBox();return {x:b.x,y:b.y,w:b.width,h:b.height,label:e.textContent};});
+              const count=labels.reduce((n,a,i)=>n+labels.slice(i+1).filter(b=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h).length,0);
+              return {W:layout.W,H:layout.H,count,labels,version:APP_VERSION};
+            });
+            assert.equal(old.labels.length,info.boxes.length);assert.deepEqual([old.W,old.H],[info.W,info.H],'図寸法を変更しない');
+            info.actualBefore=old;info.baselineHead=oldHead;
+            await capture(oldPage,'95-p2-'+style+'-before');
+          }
+          assert.equal(await page.evaluate(()=>JSON.stringify(transitionRows())),rows);
+          const actual=await snapshot();assert.deepEqual({...actual.meta.settings,arrowStyle:baseline.meta.settings.arrowStyle},baseline.meta.settings);
+          for(const key of ['current','revised','links','notes'])assert.deepEqual(actual[key],baseline[key]);
+          result.push({style,...info});
+        }
+      }finally{if(oldPage)await oldPage.close();if(tempDir)await fs.rm(tempDir,{recursive:true,force:true});}
       await fs.writeFile(path.join(out,'95-p2-label-comparison.json'),JSON.stringify(result,null,2));
+      // 検索中CSVと検索終了後CSVは実ファイルで比較する。
+      await menu('mView','#btnSearch');await page.locator('#searchQuery').fill('受付');
+      await page.waitForFunction(()=>ui.search?.ids.length>0);
+      const activeCsv=await download('mExport','#btnCsv','95-p2-search-active.csv');
+      await page.keyboard.press('Escape');
+      if(await page.locator('#searchBar').isVisible())await page.keyboard.press('Escape');
+      const closedCsv=await download('mExport','#btnCsv','95-p2-search-closed.csv');
+      assert.deepEqual(activeCsv,closedCsv);
+      // 整列計画は保存データを変えず、適用時も所属・ID・リンクを維持する。
+      const optimized=await page.evaluate(()=>{
+        const before=JSON.stringify(state),fingerprint=()=>JSON.stringify({entries:[...buildIndex()].map(([id,e])=>[id,e.side,e.parentId,e.layer,e.node.name??e.node.text,e.node.status,e.node.originId]).sort((a,b)=>a[0].localeCompare(b[0])),links:state.links,notes:state.notes});
+        const data=fingerprint(),plan=planOrderOptimization(),planned=JSON.stringify(state)===before;
+        const applied=applyOrderOptimization(plan),same=data===fingerprint(),after=JSON.stringify(state);
+        if(applied)undo();
+        const undone=JSON.stringify(state)===before;
+        if(applied){redo();const redone=JSON.stringify(state)===after;undo();return {before:plan.before,after:plan.after,applied,planned,same,undone,redone};}
+        return {before:plan.before,after:plan.after,applied,planned,same,undone,redone:null};
+      });
+      assert(optimized.planned&&optimized.same&&optimized.undone);
+      if(optimized.applied)assert(optimized.redone&&optimized.before>optimized.after);
       await loadJson(path.join(root,'samples/sample-schema7-quality.json'));await page.waitForFunction(()=>state.meta.settings.visibleLayers.every(Boolean));assert.deepEqual(await snapshot(),mixed);
+      const folded=await page.evaluate(()=>{
+        const id='c_legacy_dept',task='c_plan_task',before=JSON.stringify(state);
+        toggleDeptFold(id);const first=ui.foldedDepts.has(id)&&!buildSvg('edit').anchors.task[task];
+        setLayerVisibility(2,false);const hidden=ui.foldedDepts.has(id)&&!!buildSvg('edit').anchors.task[task];
+        setLayerVisibility(2,true);const restored=ui.foldedDepts.has(id)&&!buildSvg('edit').anchors.task[task];
+        toggleDeptFold(id);
+        return {first,hidden,restored,unchanged:before===JSON.stringify(state)};
+      });
+      assert.deepEqual(folded,{first:true,hidden:true,restored:true,unchanged:true});
       await page.evaluate(()=>{setPanelOpen(true);renderAll();});
-      pass('#95 P2 密集ラベル3線種・実SVG比較・元データとCSV不変');
+      await fs.writeFile(path.join(out,'95-p2-remaining.json'),JSON.stringify({searchCsvEqual:true,optimized,folded},null,2));
+      pass('#95 P2 密集ラベル3線種・実SVG比較・検索CSV・折りたたみ再表示・整列データ');
     }
 
     assert.deepEqual(await page.evaluate(()=>schema7LayoutColumns(state).layers),[1,2,3,4,5]);
