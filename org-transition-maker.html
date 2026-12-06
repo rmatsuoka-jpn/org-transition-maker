@@ -2277,19 +2277,24 @@ function unitSummary(u){
   return name+'　変更なし（'+u.nodes.reduce((total,n)=>total+count(n),0)+'業務）';
 }
 
+// 組織名の箱と同じIDの業務箱を別端点として扱う。
+function printAnchorKey(type,id){return JSON.stringify([type,id]);}
 function printReferences(linkPages,links){
   const groups=new Map(),I=buildIndex();
-  const add=(id,type,outgoing,link,index,page)=>{
-    if(!groups.has(id))groups.set(id,{type,outgoing,styles:new Map(),rows:0});
-    const group=groups.get(id),key=linkColor(link,I)+'|'+schema7LinkLegendKey(link,I);
+  const add=(id,type,outgoing,link,index,page,ownPage)=>{
+    const endpoint=printAnchorKey(type,id);
+    if(!groups.has(endpoint))groups.set(endpoint,{id,type,outgoing,ownPage,styles:new Map(),rows:0});
+    const group=groups.get(endpoint),key=JSON.stringify([linkColor(link,I),schema7LinkLegendKey(link,I),link.relation]);
     if(!group.styles.has(key))group.styles.set(key,{link,refs:[],lines:[]});
     group.styles.get(key).refs.push({index,page});
   };
   links.forEach(link=>{
-    const fromPage=linkPages.get(link.fromId),toPage=linkPages.get(link.toId);
-    if(!fromPage||!toPage||fromPage===toPage)return;
-    add(link.fromId,link.fromKind,true,link,link.number,toPage);
-    add(link.toId,link.toKind,false,link,link.number,fromPage);
+    const fromPages=linkPages.get(printAnchorKey(link.fromKind,link.fromId))||[],toPages=linkPages.get(printAnchorKey(link.toKind,link.toId))||[];
+    // 再掲される祖先は同一ページに両端があればページ間参照にしない。
+    if(!fromPages.length||!toPages.length||fromPages.some(p=>toPages.includes(p)))return;
+    const fromPage=fromPages[0],toPage=toPages[0];
+    add(link.fromId,link.fromKind,true,link,link.number,toPage,fromPage);
+    add(link.toId,link.toKind,false,link,link.number,fromPage,toPage);
   });
   const maxWidth=PRINT_CENTER_GAP/2-28;
   for(const group of groups.values())for(const style of group.styles.values()){
@@ -2810,7 +2815,7 @@ function buildSvgLayout(mode, options = {}){
 
   // #35: ページ間参照番号は中央の矢印領域ではなく、箱内の専用行に置く。
   // 改ページ計算でも全参照行の高さを予約する。分岐幹・合流線・矢じりと文字が重ならない。
-  for(const [id,{type,outgoing,styles}] of options.printRefs||[]){
+  for(const {id,type,outgoing,styles} of (options.printRefs||new Map()).values()){
     const anchor=anchorOf(type,id);if(!anchor||anchor.printRefY===undefined)continue;
     const sign=outgoing?1:-1,edge=type==='team'?anchor.edge:anchor.x;
     const startY=anchor.printRefY,iconX=outgoing?edge-22:edge+6;
@@ -3021,7 +3026,7 @@ function layoutSide(side, X, dir, ctx){
     const prev = (n.status === 'renamed' && n.prevName) ? wrap('（旧：' + n.prevName + '）', LY.nfs, iw, false) : [];
     const context=hiddenPath(n)?wrap('所属：'+hiddenPath(n),LY.nfs,iw,false):[];
     const textH=Math.max(36,LY.padY*2+name.length*LY.lh)+ (prev.length+context.length)*LY.nlh;
-    const printRefRows=(!ctx.showWork||!directWork(n).length&&n.layer!==4||ctx.printRefs?.get(n.id)?.type==='organization')?ctx.printRefRows?.get(n.id)||0:0;
+    const printRefRows=ctx.printRefRows?.get(printAnchorKey('organization',n.id))||0;
     const boxH=textH+printRefRows*PRINT_REF_LINE_H;
     const note = n.note ? wrap(n.note, LY.nfs, W[lv], false) : [];
     const noteH = note.length ? 4 + note.length * LY.nlh : 0;
@@ -3036,14 +3041,14 @@ function layoutSide(side, X, dir, ctx){
       const partial=!ctx.showDetail({parentTask:k})&&ctx.partial.has(k.id);
       const lines = wrap(k.text || '（未入力）', LY.tfs, iw - indent - (k.status === 'new' ? 34 : 0) - (partial?32:0), true, k.status === 'new' || partial);
       const bodyH = Math.max(LY.tlh,lines.length * LY.tlh + LY.rowPad * 2);
-      const refRows = ctx.printRefRows?.get(k.id) || 0;
+      const refRows = ctx.printRefRows?.get(printAnchorKey(rowType(ctx.index.get(k.id)),k.id)) || 0;
       return { k, lines, bodyH, indent, partial, refRows, h: bodyH + refRows * PRINT_REF_LINE_H };
     });
     const context=ctx.compact?ctx.index.get(team.id).path.filter(n=>n.layer<=4).map(n=>n.name||'（名称未入力）').join(' / '):'';
     const contextLines=context?wrap('所属：'+context,LY.nfs,W[workCol]-LY.padX*2,false):[];
     const bodyH = (rows.length || omitted ? LY.padY * 2 + rows.reduce((a, r) => a + r.h, 0) + (omitted?20:0) : 30)+contextLines.length*LY.nlh;
     // 係ごとの移管番号は、業務の参照番号と重ならないよう箱の末尾に置く。
-    const teamRefRows = ctx.printRefRows?.get(team.id) || 0;
+    const teamRefRows = ctx.printRefRows?.get(printAnchorKey('team',team.id)) || 0;
     const boxH = bodyH + (teamRefRows ? 20 + (teamRefRows - 1) * PRINT_REF_LINE_H : 0);
     return { rows, bodyH, boxH, teamRefRows, omitted, contextLines };
   };
@@ -3876,8 +3881,8 @@ function linkList(links, I){
       `${x.node.name}（${l.relation==='organization'?'組織自体':x.layer===4?'係全体':'業務包括'}）`;
     return h('li', null,
       h('span', { style: 'cursor:pointer', onclick: () => { ui.selected = { kind: 'link', id: l.id }; renderAll(); } },
-        h('span', { class: 'dot', style: `background:${linkColor(l, I)}` }), `${lbl(f)} → ${lbl(t)}`),
-      h('button', { class: 'icon-btn', title: 'リンクを解除', onclick: () => removeLink(l.id) }, '×'));
+        h('span', { class: 'dot', style: `background:${linkColor(l, I)}` }), `${lbl(f)}（${pathOf(f)}） → ${lbl(t)}（${pathOf(t)}）`),
+      h('button', { class: 'icon-btn', title: 'この元リンクだけを解除', onclick: () => removeLink(l.id) }, '×'));
   }));
 }
 
@@ -4056,7 +4061,7 @@ function panelLink(l){
   const sc = linkScope(l, I);
   const reveal=I.get(ui.search?.ids[ui.search.index]);
   const group=displayLinks(I,x=>schema7LayerEnabled(schema7VisibleMask(state,reveal),5)&&(state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id)),()=>true,e=>e.layer===6?(schema7LayerEnabled(schema7VisibleMask(state,reveal),5)&&(state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&e.parentTask?.id===reveal.parentTask.id))):schema7LayerEnabled(schema7VisibleMask(state,reveal),e.layer)).find(g=>g.members.includes(l.id));
-  const desc = x => isRow(x) ? `「${x.node.text}」（${pathOf(x)}）` :
+  const desc = x => isRow(x) ? `「${x.kind==='detail'?x.parentTask.text+' / ':''}${x.node.text}」（${pathOf(x)}）` :
     pathOf(x)+(l.relation==='organization'?'（組織自体）':' の業務すべて');
   return [
     h('div', { class: 'p-head' }, '遷移リンク'),
@@ -4066,7 +4071,7 @@ function panelLink(l){
     infoField('移行先（改正後）', h('div', null, desc(t))),
     infoField('区分',h('div',null,({organization:'組織自体',coverage:'業務包括',individual:'個別業務・詳細'})[l.relation]+'・'+schema7ScopeLabels(I)[sc])),
     choiceField('色', choices(l.id,linkColorChoices(l).map(([v,lab])=>[v,lab,v|| (sc==='inner'?COL.red:COL.blue)]),l.color||'',v=>{l.color=v;commit();})),
-    h('div', { class: 'btns' }, group?.members.length>1?null:btn('リンクを解除', () => removeLink(l.id), 'danger'), btn('閉じる', () => { ui.selected = null; renderAll(); }))
+    h('div', { class: 'btns' }, btn(group?.members.length>1?'選択中の元リンクだけを解除':'リンクを解除', () => removeLink(l.id), 'danger'), btn('閉じる', () => { ui.selected = null; renderAll(); }))
   ];
 }
 
@@ -6009,12 +6014,16 @@ function makePrintPagesAtGap(centerGap,structureWidths){
     if(wider())return makePrintPagesAtGap(centerGap,needed);
     if (!pages) return null;
 
-    const linkPages = new Map();
+    const linkPages = new Map(),printIndex=buildIndex();
     pages.forEach((bands, i) => {
       const anchors = render(bands, false).anchors;
-      for (const id of [...Object.keys(anchors.task), ...Object.keys(anchors.box), ...Object.keys(anchors.org)]) linkPages.set(id, i + 1);
+      const add=(type,id)=>{const key=printAnchorKey(type,id);if(!linkPages.has(key))linkPages.set(key,[]);linkPages.get(key).push(i+1);};
+      for(const id of Object.keys(anchors.task))add(rowType(printIndex.get(id)),id);
+      for(const id of Object.keys(anchors.box))add('team',id);
+      for(const id of Object.keys(anchors.org))add('organization',id);
     });
-    const printRefs = printReferences(linkPages,full.printLinks);
+    const printLinks=full.printLinks.map(l=>({...l,...Object.fromEntries(['from','to'].flatMap(side=>l[side+'Kind']==='team'&&!full.anchors.box[l[side+'Id']]&&full.anchors.org[l[side+'Id']]?[[side+'Kind','organization']]:[]))}));
+    const printRefs = printReferences(linkPages,printLinks);
 
     // 改ページで参照番号が増えても、その高さと凡例用に確保した領域は減らさない。
     let grew = false;
@@ -6034,7 +6043,7 @@ function makePrintPagesAtGap(centerGap,structureWidths){
     const remaining = new Set(full.noteIds), used = new Set();
     const pageOptions = pages.map((bands, i) => {
       const options = { print: true, bands, lastPage: i === pages.length - 1, pageNo: i + 1,
-        pageCount: pages.length, pageH, printRefRows, printRefs, ...noteOptions, noteIds: [...remaining] };
+        pageCount: pages.length, pageH, printRefRows, printRefs:new Map([...printRefs].filter(([,ref])=>ref.ownPage===i+1)), ...noteOptions, noteIds: [...remaining] };
       const probe = buildSvg('export', { ...options, lastPage: false });
       probe.legendUsed.forEach(key => used.add(key));
       probe.noteIds.forEach(id => remaining.delete(id));
