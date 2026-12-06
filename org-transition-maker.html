@@ -2134,16 +2134,25 @@ function makeBands(level, I, vis){
   }
   // 対応のない部は部単位で候補を評価する。リンク追加順に依存させない。
   // 直接対応が残る複数部からの個別移管は、その部の対応を示すものではない。
-  // その他の移管による帯対応も、部の連続性を悪化させる場合は採用しない。
-  function deptRuns(bands){
+  // その他の弱い移管対応も、部・実在親の連続性を悪化させる場合は採用しない。
+  function orgRuns(bands){
     const counts=new Map();
     for(const side of ['current','revised']){
-      let previous=null;
+      let previousScope=null,previousParents=new Set();
       for(const row of bands.flatMap(b=>bandRows(b))){
-        if(!row[side])continue;
-        const id=dept(row[side]).id;
-        if(id!==previous)counts.set(id,(counts.get(id)||0)+1);
-        previous=id;
+        const u=row[side];if(!u)continue;
+        // #111: 部の評価は維持し、実在する上位組織の分断も評価する。
+        // 左右の空欄は所属の分断とみなさない。
+        const scope=dept(u).id;
+        if(scope!==previousScope){
+          const key='scope:'+scope;counts.set(key,(counts.get(key)||0)+1);
+        }
+        previousScope=scope;
+        const parents=new Set(u.parents.map(p=>p.id));
+        for(const id of parents)if(!previousParents.has(id)){
+          const key='parent:'+id;counts.set(key,(counts.get(key)||0)+1);
+        }
+        previousParents=parents;
       }
     }
     return counts;
@@ -2162,10 +2171,10 @@ function makeBands(level, I, vis){
   // 全業務移管を先に確定し、一部移管の評価でその対応を取り消さない。
   let bands=arrangeBands(edges);
   if(optionalByDept.size){
-    let counts=deptRuns(bands);
+    let counts=orgRuns(bands);
     for(const d of scopeOrganizations('revised',I)){
       const candidates=optionalByDept.get(d.id);if(!candidates)continue;
-      const nextEdges=[...edges,...candidates],next=arrangeBands(nextEdges),nextCounts=deptRuns(next);
+      const nextEdges=[...edges,...candidates],next=arrangeBands(nextEdges),nextCounts=orgRuns(next);
       if([...nextCounts].some(([id,n])=>n>(counts.get(id)||0)))continue;
       edges=nextEdges;bands=next;counts=nextCounts;
     }

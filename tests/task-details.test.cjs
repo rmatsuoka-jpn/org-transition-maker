@@ -866,6 +866,45 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
    requestChoice=choice;
  }
 
+// #111 報告条件に近い架空ケース。管理者の操作後JSONとは別の再現候補。
+{
+  const s=structuredClone(fixture),from=s.revised.find(n=>n.id==='dept_ra'),to=s.revised.find(n=>n.id==='dept_rb');
+  const at=from.children.findIndex(n=>n.id==='sec_ra');
+  to.children.push(...from.children.splice(at,1));
+  s.meta.settings.alignLevel=4;s.meta.settings.arrowStyle='straight';
+  schema7Validate(s);setState(s);
+  const fingerprint=()=>JSON.stringify([state.current,state.revised,state.links,state.notes,transitionRows(),runChecks()]);
+  const original=fingerprint(),I=buildIndex(),changed=changedDepts();
+  const vis={current:visibleDepts('current',changed,I),revised:visibleDepts('revised',changed,I)};
+  const rows=level=>makeBands(level,I,vis).flatMap(bandRows);
+  const teams=rows(4).flatMap(r=>r.revised?[r.revised.n.id]:[]).filter(id=>['team_ra','team_ra2','team_rb'].includes(id));
+  const a=teams.indexOf('team_ra'),b=teams.indexOf('team_ra2'),c=teams.indexOf('team_rb');
+  assert(teams.length===3&&new Set(teams).size===3&&I.get('team_ra').parentId===I.get('team_ra2').parentId&&I.get('team_ra').parentId!==I.get('team_rb').parentId,'#111 再現候補の所属と描画単位');
+  assert(rows(4).some(r=>r.current?.n.id==='team_a'&&r.revised?.n.id==='team_ra'),'#111 直接対応の係行を維持');
+  assert(rows(3).some(r=>r.revised?.n.id==='sec_ra')&&rows(3).some(r=>r.revised?.n.id==='sec_rb'),'#111 課揃えの両課を保持');
+  assert(fingerprint()===original,'#111 行揃えで正本・CSV・品質を変更しない');
+  assert(!(Math.min(a,b)<c&&c<Math.max(a,b)),'#111 同じ課の係の間に別課を挿入しない: '+teams.join(','));
+  const edges=schema7StructureEdges(I);
+  assert(['team_ra','team_ra2','team_rb'].every(id=>edges.some(e=>e.toKind==='organization'&&e.toId===id&&e.fromId===I.get(id).parentId)),'#111 構造線の接続先は実在親');
+  const out=buildSvg('export'),preview=buildSvg('preview');
+  assert([...I.values()].every(e=>e.layer<=4?out.anchors.org[e.node.id]:out.anchors.task[e.node.id]),'#111 全組織・業務・詳細の出力アンカー保持');
+  assert(JSON.stringify(out.anchors)===JSON.stringify(preview.anchors),'#111 プレビュー・出力の配置一致');
+  assert(fingerprint()===original,'#111 SVG出力後も正本・分析を保持');
+  // 直接対応と所属連続性が競合する場合は、現行順と左右対応を優先する。
+  const conflict=structuredClone(s),org=(id,layer,name,children=[])=>({id,layer,name,status:'normal',prevName:'',note:'',children});
+  conflict.current[0].children.push(org('sec_111_conflict',3,'架空課',[org('team_111_b',4,'架空係B'),org('team_111_a2',4,'架空係A2')]));
+  const target=conflict.revised.find(n=>n.id==='dept_rb');
+  for(const [id,origin] of [['team_rb','team_111_b'],['team_ra2','team_111_a2']]){
+    const node=target.children.flatMap(n=>n.children).find(n=>n.id===id);
+    node.originId=origin;node.status='normal';
+  }
+  schema7Validate(conflict);setState(conflict);
+  const J=buildIndex(),v={current:visibleDepts('current',changedDepts(),J),revised:visibleDepts('revised',changedDepts(),J)};
+  const conflictRows=makeBands(4,J,v).flatMap(bandRows).filter(r=>['team_ra','team_rb','team_ra2'].includes(r.revised?.n.id));
+  assert(conflictRows.map(r=>r.revised.n.id).join() === 'team_ra,team_rb,team_ra2'&&conflictRows.every(r=>r.current?.n.id===r.revised.n.originId),'#111 直接対応と競合する所属の分断は許容');
+
+}
+
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
 
