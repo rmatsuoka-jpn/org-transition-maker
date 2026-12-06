@@ -1593,6 +1593,111 @@ async function main() {
     }finally{await fs.rm(converterDir,{recursive:true,force:true});}
 
 
+
+    // #111: 同じ実HTML・架空派生データ・107%で前後と競合条件を確認する。
+    {
+      const baselineHead='bff3c373dd285f9edf638e3e18cfcc8e2f48f11e';
+      const fixture=JSON.parse(await fs.readFile(path.join(root,'samples/sample-task-details.json'),'utf8'));
+      const from=fixture.revised.find(n=>n.id==='dept_ra'),to=fixture.revised.find(n=>n.id==='dept_rb');
+      to.children.push(...from.children.splice(from.children.findIndex(n=>n.id==='sec_ra'),1));
+      fixture.meta.settings.alignLevel=4;fixture.meta.settings.arrowStyle='straight';
+      const conflict=structuredClone(fixture),org=(id,layer,name,children=[])=>({id,layer,name,status:'normal',prevName:'',note:'',children});
+      conflict.current[0].children.push(org('sec_111_conflict',3,'架空課',[org('team_111_b',4,'架空係B'),org('team_111_a2',4,'架空係A2')]));
+      for(const [id,origin] of [['team_rb','team_111_b'],['team_ra2','team_111_a2']]){
+        const node=conflict.revised.find(n=>n.id==='dept_rb').children.flatMap(n=>n.children).find(n=>n.id===id);
+        node.originId=origin;node.status='normal';
+      }
+      await fs.writeFile(path.join(out,'111-reproduction.json'),JSON.stringify(fixture,null,2));
+      await fs.writeFile(path.join(out,'111-conflict.json'),JSON.stringify(conflict,null,2));
+      const result={head:report.head,baselineHead:null,zoom:107,fullViewport:{width:2400,height:1800},detailViewport:{width:1440,height:900}};
+      const inspect=async(p,s,level,mask)=>p.evaluate(({s,level,mask})=>{
+        schema7Validate(s);setState(s);state.meta.settings.alignLevel=level;
+        if(mask)state.meta.settings.visibleLayers=mask;
+        ui.selected=null;ui.multi=[];setPanelOpen(false);renderAll();setZoom(1.07);
+        const I=buildIndex(),changed=changedDepts(),vis={current:visibleDepts('current',changed,I),revised:visibleDepts('revised',changed,I)};
+        const fingerprint=()=>JSON.stringify([state.current,state.revised,state.links,state.notes,transitionRows(),runChecks(),undoStack,redoStack]);
+        const before=fingerprint(),layout=buildSvg('export'),preview=buildSvg('preview');
+        const rows=makeBands(level,I,vis).flatMap(bandRows).map(r=>Object.fromEntries(['current','revised'].map(side=>{
+          const id=r[side]?.n.id;return [side,id?{id,parentId:I.get(id).parentId}:null];
+        })));
+        const ids=['team_ra','team_ra2','team_rb'];
+        const edges=schema7StructureEdges(I,e=>state.meta.settings.visibleLayers[e.layer-1],state.meta.settings.visibleLayers[4]);
+        return {rows,teams:rows.map(r=>r.revised?.id).filter(id=>ids.includes(id)),parents:ids.map(id=>[id,I.get(id).parentId]),
+          structure:edges.filter(e=>ids.includes(e.toId)),anchorKeys:Object.fromEntries(Object.entries(layout.anchors).map(([k,v])=>[k,Object.keys(v).sort()])),
+          consistent:JSON.stringify(layout.anchors)===JSON.stringify(preview.anchors),unchanged:before===fingerprint(),
+          data:JSON.stringify([state.current,state.revised,state.links,state.notes,transitionRows(),runChecks()]),svg:layout.svg};
+      },{s,level,mask});
+      const capture=async(p,name)=>{
+        await p.setViewportSize(result.fullViewport);await p.mouse.move(2,2);
+        await p.evaluate(()=>{const w=document.querySelector('#canvasWrap');w.scrollLeft=0;w.scrollTop=0;updateDiagramInteraction(null);});
+        await p.evaluate(()=>document.fonts.ready);
+        await p.locator('#diagram').screenshot({path:path.join(out,name+'-full.png'),animations:'disabled'});
+        await p.setViewportSize(result.detailViewport);await p.mouse.move(2,2);
+        await p.evaluate(()=>{const w=document.querySelector('#canvasWrap');w.scrollLeft=w.scrollWidth-w.clientWidth;w.scrollTop=0;updateDiagramInteraction(null);});
+        await p.screenshot({path:path.join(out,name+'-detail.png'),animations:'disabled'});
+      };
+      const open=async file=>{
+        const p=await context.newPage();
+        p.on('pageerror',e=>report.errors.push('111: '+e.message));
+        p.on('console',m=>{if(m.type()==='error')report.errors.push('111: '+m.text());});
+        p.on('websocket',ws=>report.network.push(ws.url()));
+        await p.goto(pathToFileURL(file).href);
+        if(await p.locator('#newProjectDlg[open]').count())await p.locator('#projectBlank').click();
+        return p;
+      };
+      const strip=({svg,data,...rest})=>rest;
+      let now=null,old=null,tempDir=null;
+      try{
+        now=await open(path.join(root,'org-transition-maker.html'));
+        const after=await inspect(now,fixture,4,null);
+        assert.deepEqual(after.teams,['team_rb','team_ra','team_ra2']);
+        assert(after.rows.some(r=>r.current?.id==='team_a'&&r.revised?.id==='team_ra'));
+        assert(after.consistent&&after.unchanged);
+        assert(after.parents.every(([id,parent])=>after.structure.some(e=>e.toId===id&&e.fromId===parent&&e.toKind==='organization')));
+        await capture(now,'111-after-team');
+        await fs.writeFile(path.join(out,'111-after-team.svg'),after.svg);
+        const section=await inspect(now,fixture,3,null);
+        assert(section.consistent&&section.unchanged&&section.data===after.data);
+        await capture(now,'111-after-section');
+        const competing=await inspect(now,conflict,4,null);
+        assert.deepEqual(competing.teams,['team_ra','team_rb','team_ra2']);
+        for(const [a,b] of [['team_a','team_ra'],['team_111_b','team_rb'],['team_111_a2','team_ra2']])assert(competing.rows.some(r=>r.current?.id===a&&r.revised?.id===b));
+        assert(competing.consistent&&competing.unchanged);
+        await capture(now,'111-conflict');
+        const hidden=await inspect(now,fixture,4,[true,true,false,true,true,false]);
+        assert(hidden.consistent&&hidden.unchanged&&hidden.data===after.data);
+        assert.deepEqual(hidden.teams,after.teams);
+        await capture(now,'111-hidden');
+        result.after=strip(after);result.section=strip(section);result.conflict=strip(competing);result.hidden=strip(hidden);
+        if(process.env.GITHUB_REF==='refs/pull/112/merge'){
+          const {execFileSync}=require('node:child_process'),{createHash}=require('node:crypto');
+          execFileSync('git',['fetch','--no-tags','--depth=1','origin',baselineHead],{cwd:root,stdio:'pipe'});
+          assert.equal(execFileSync('git',['rev-parse',baselineHead],{cwd:root,encoding:'utf8'}).trim(),baselineHead);
+          const oldHtml=execFileSync('git',['show',baselineHead+':org-transition-maker.html'],{cwd:root,maxBuffer:4*1024*1024});
+          tempDir=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-111-before-'));
+          const oldFile=path.join(tempDir,'org-transition-maker.html');await fs.writeFile(oldFile,oldHtml);
+          result.baselineHead=baselineHead;result.baselineHtmlSha256=createHash('sha256').update(oldHtml).digest('hex');
+          result.afterHtmlSha256=createHash('sha256').update(releaseHtml).digest('hex');
+          old=await open(oldFile);
+          const before=await inspect(old,fixture,4,null);
+          assert.deepEqual(before.teams,['team_ra','team_rb','team_ra2']);
+          assert(before.unchanged&&before.consistent&&before.data===after.data);
+          assert.deepEqual(before.anchorKeys,after.anchorKeys);
+          assert.deepEqual(before.parents,after.parents);
+          await capture(old,'111-before-team');
+          const beforeSection=await inspect(old,fixture,3,null);
+          assert.deepEqual(beforeSection.rows,section.rows);
+          assert.deepEqual(beforeSection.anchorKeys,section.anchorKeys);
+          result.before=strip(before);result.beforeSection=strip(beforeSection);
+        }
+        await fs.writeFile(path.join(out,'111-comparison.json'),JSON.stringify(result,null,2));
+        pass('#111 実HTML 係・課揃え・直接対応競合・非表示・SVG・正本/分析・前後比較（対象PR）');
+      }finally{
+        for(const p of [now,old])if(p){report.csp.push(...await p.evaluate(()=>window.__ciCsp||[]));await p.close();}
+        if(tempDir)await fs.rm(tempDir,{recursive:true,force:true});
+      }
+    }
+
     report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
