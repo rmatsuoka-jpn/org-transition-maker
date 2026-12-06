@@ -1879,6 +1879,17 @@ async function main() {
     await saveB('88b-before.json');
     const stableB=await guardB();
     await menu('mFile','#btnManagedImport');
+    // #88-B 監査指摘：部分列並べ替えの注意と実際に読める符号化例。
+    assert.match(await page.locator('#managedImportDlg .caution').innerText(),/A〜O列の行全体/);
+    const nameHelpB=page.locator('#managedNameHelp');
+    assert.equal(await nameHelpB.evaluate(e=>e.open),false);
+    await nameHelpB.locator('summary').click();
+    for(const value of ['t:00123','t:=1+1','t:C:\\\\new','t:t:ABC','\\t','\\n','\\r']){
+      assert((await nameHelpB.locator('code').allTextContents()).includes(value));
+    }
+    await snap('88b-excel-edit-help');
+    await nameHelpB.locator('summary').click();
+    assert.equal(await guardB(),stableB);
     await page.locator('#managedImportFile').setInputFiles({name:'bad.csv',mimeType:'text/csv',buffer:Buffer.from([255])});
     await page.waitForFunction(()=>$('#managedImportError').textContent.includes('UTF-8'));
     assert(await page.locator('#managedImportApply').isDisabled());assert.equal(await guardB(),stableB);
