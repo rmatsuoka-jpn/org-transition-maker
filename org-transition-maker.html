@@ -3167,7 +3167,7 @@ function layoutSide(side, X, dir, ctx){
       });
       if (k.status === 'new') ctx.shapes.push(badge(x + w - LY.padX - 30, y + (r.bodyH - 14) / 2, 'NEW', COL.newBadge));
       if(r.partial){const last=r.lines[r.lines.length-1];const bx=Math.min(tx+textW(last,LY.tfs,bold)+4,x+w-LY.padX-(k.status==='new'?62:30));ctx.shapes.push(badge(bx,y+LY.rowPad+(r.lines.length-1)*LY.tlh+2,'一部','#6B6B6B'));}
-      ctx.anchors.task[k.id] = { x: inner(workCol), y: y + r.bodyH / 2, ...(r.refRows?{printRefY:y+r.bodyH+PRINT_REF_LINE_H/2}:{}) };
+      ctx.anchors.task[k.id] = { x: inner(workCol), y: y + r.bodyH / 2, top:y,bottom:y+r.bodyH, ...(r.refRows?{printRefY:y+r.bodyH+PRINT_REF_LINE_H/2}:{}) };
       ctx.noteAnchors[k.id]={x:outer(workCol),y:y+r.bodyH/2,col:workCol};
       ctx.searchMark(k.id,x+2,y,w-4,r.h);
       wrapRelation(ctx.shapes,start,interactive,'row',k.id);
@@ -3449,7 +3449,7 @@ function bindDiagramInteraction(el,layout){
   const groups=[...el.querySelectorAll('[data-rel-kind]')].map(el=>({
     el,kind:el.dataset.relKind,id:el.dataset.relId,links:JSON.parse(el.dataset.relLinks||'[]')
   }));
-  diagramInteraction={index,key:null,root:el,groups,arrowShapes:collectArrowHoverShapes(groups),buttons:[...el.querySelectorAll('[data-add-owner]')]};
+  diagramInteraction={index,links:layout.interactionLinks||[],key:null,root:el,groups,arrowShapes:collectArrowHoverShapes(groups),buttons:[...el.querySelectorAll('[data-add-owner]')]};
 }
 function updateDiagramInteraction(target,event){
   const v=diagramInteraction;if(!v||objectDrag?.active)return;
@@ -4087,8 +4087,7 @@ function panelTask(info, I){
 function panelLink(l){
   const I = buildIndex(); const f = I.get(l.fromId), t = I.get(l.toId);
   const sc = linkScope(l, I);
-  const reveal=I.get(ui.search?.ids[ui.search.index]);
-  const group=displayLinks(I,x=>schema7LayerEnabled(schema7VisibleMask(state,reveal),5)&&(state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id)),()=>true,e=>e.layer===6?(schema7LayerEnabled(schema7VisibleMask(state,reveal),5)&&(state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&e.parentTask?.id===reveal.parentTask.id))):schema7LayerEnabled(schema7VisibleMask(state,reveal),e.layer)).find(g=>g.members.includes(l.id));
+  const group=diagramInteraction?.links.find(g=>g.members.includes(l.id));
   const desc = x => isRow(x) ? `「${x.kind==='detail'?x.parentTask.text+' / ':''}${x.node.text}」（${pathOf(x)}）` :
     pathOf(x)+(l.relation==='organization'?'（組織自体）':' の業務すべて');
   return [
@@ -5121,8 +5120,8 @@ function ctxForNode(x){
   return items;
 }
 function ctxForLink(l){
-  const I=buildIndex(),reveal=I.get(ui.search?.ids[ui.search.index]);
-  const group=displayLinks(I,x=>schema7LayerEnabled(schema7VisibleMask(state,reveal),5)&&(state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&x?.parentTask?.id===reveal.parentTask.id)),()=>true,e=>e.layer===6?(schema7LayerEnabled(schema7VisibleMask(state,reveal),5)&&(state.meta.settings.visibleLayers[5]||!!(reveal?.kind==='detail'&&e.parentTask?.id===reveal.parentTask.id))):schema7LayerEnabled(schema7VisibleMask(state,reveal),e.layer)).find(g=>g.members.includes(l.id));
+  const I=buildIndex();
+  const group=diagramInteraction?.links.find(g=>g.members.includes(l.id));
   if(group?.members.length>1)return [{label:'まとめられた'+group.members.length+'本の個別リンクを編集',fn:()=>{ui.selected={kind:'link',id:l.id};setPanelOpen(true);renderAll();}}];
   return [
     {label:'編集パネルで開く',fn:()=>{ui.selected={kind:'link',id:l.id};setPanelOpen(true);renderAll();}},
