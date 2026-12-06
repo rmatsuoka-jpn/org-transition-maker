@@ -917,7 +917,13 @@ function schema7VisibleAncestor(I,id,visible){
 }
 // 元リンク・区分を保持し、描画端点のみ投影する。集約単位は元リンクの本数。
 function displayLinks(I,showDetail=x=>schema7LayerEnabled(state.meta.settings.visibleLayers,6),includes=()=>true,visible=e=>e.layer===6?showDetail(e):schema7LayerEnabled(state.meta.settings.visibleLayers,e.layer),report=null){
-  const groups=new Map();
+  const groups=new Map(),fromTargets=new Map(),toSources=new Map();
+  // 投影前の実端点で分割・統合を判定する。色や表示設定では意味を変えない。
+  const originGroup=(l,side)=>JSON.stringify([l.relation,l[side+'Id']]);
+  const add=(map,key,id)=>{if(!map.has(key))map.set(key,new Set());map.get(key).add(id);};
+  for(const l of state.links){
+    add(fromTargets,originGroup(l,'from'),l.toId);add(toSources,originGroup(l,'to'),l.fromId);
+  }
   state.links.forEach((l,i)=>{
     if(!includes(l.fromId)||!includes(l.toId))return;
     const project=id=>{
@@ -933,8 +939,15 @@ function displayLinks(I,showDetail=x=>schema7LayerEnabled(state.meta.settings.vi
     const key=JSON.stringify([fromId,toId,fromKind,toKind,l.relation,displayScope,l.color]);
     if(!groups.has(key))groups.set(key,{...l,fromId,fromKind,toId,toKind,displayScope,projected,number:i+1,members:[],fromOrigins:new Set(),toOrigins:new Set()});
     const group=groups.get(key);group.projected||=projected;group.members.push(l.id);group.fromOrigins.add(l.fromId);group.toOrigins.add(l.toId);
+    group.realSplit=!!group.realSplit||fromTargets.get(originGroup(l,'from')).size>1;
+    group.realMerge=!!group.realMerge||toSources.get(originGroup(l,'to')).size>1;
   });
   return [...groups.values()];
+}
+// 共通幹を描けない実際の分割・統合は、投影ラベルに文字で補足する。
+function projectionLabelText(l,splitShown=false,mergeShown=false){
+  const kinds=[l.realSplit&&!splitShown?'分割':'',l.realMerge&&!mergeShown?'統合':''].filter(Boolean);
+  return ({organization:'組織自体',coverage:'業務包括',individual:'個別集約'})[l.relation]+' '+l.members.length+'本'+(kinds.length?'（'+kinds.join('・')+'）':'');
 }
 function partialTaskIds(I,includes=()=>true){
   const workLinks=state.links.filter(l=>includes(l.fromId)&&includes(l.toId)&&!schema7LinkMeaning(l,I)?.organizationOnly);
@@ -2286,7 +2299,7 @@ function printReferences(linkPages,links){
     if(!groups.has(endpoint))groups.set(endpoint,{id,type,outgoing,ownPage,styles:new Map(),rows:0});
     const group=groups.get(endpoint),key=JSON.stringify([linkColor(link,I),schema7LinkLegendKey(link,I),link.relation]);
     if(!group.styles.has(key))group.styles.set(key,{link,refs:[],lines:[]});
-    group.styles.get(key).refs.push({index,page});
+    group.styles.get(key).refs.push({index,page,label:link.projected?projectionLabelText(link):''});
   };
   links.forEach(link=>{
     const fromPages=linkPages.get(printAnchorKey(link.fromKind,link.fromId))||[],toPages=linkPages.get(printAnchorKey(link.toKind,link.toId))||[];
@@ -2296,18 +2309,33 @@ function printReferences(linkPages,links){
     add(link.fromId,link.fromKind,true,link,link.number,toPage,fromPage);
     add(link.toId,link.toKind,false,link,link.number,fromPage,toPage);
   });
-  const maxWidth=PRINT_CENTER_GAP/2-28;
+  const maxWidth=PRINT_CENTER_GAP/2-28,printWidths=diagramMetrics(state,true).colW;
   for(const group of groups.values())for(const style of group.styles.values()){
-    const {refs,lines}=style,single=refs[0].page+'頁#'+refs[0].index;
-    if(refs.length===1&&textW(single,PRINT_REF_FONT,false)<=maxWidth)lines.push(single);
-    else{
-      let line='';
-      for(const {index} of refs){
-        const token='#'+index,next=line?line+','+token:token;
-        if(line&&textW(next,PRINT_REF_FONT,false)>maxWidth){lines.push(line);line=token;}
-        else line=next;
+    const {refs,lines}=style,layer=group.type==='team'?5:Math.min(5,I.get(group.id)?.layer||5);
+    const width=Math.max(20,printWidths[layer-1]-32);
+    style.continuations=new Set();
+    // 投影リンクは番号ごとに種類・元本数を記載。箱幅に合わせた追加行を改ページ前に予約する。
+    // 異なる集約の番号と本数を一つの行に混ぜない。通常の参照番号は既存のまとめ方を維持する。
+    const normal=refs.filter(ref=>!ref.label);
+    if(normal.length){
+      const single=normal[0].page+'頁#'+normal[0].index;
+      if(normal.length===1&&textW(single,PRINT_REF_FONT,false)<=maxWidth)lines.push(single);
+      else{
+        let line='';
+        for(const {index} of normal){
+          const token='#'+index,next=line?line+','+token:token;
+          if(line&&textW(next,PRINT_REF_FONT,false)>maxWidth){lines.push(line);line=token;}
+          else line=next;
+        }
+        lines.push(line);
       }
-      lines.push(line);
+    }
+    for(const ref of refs.filter(ref=>ref.label)){
+      const number=ref.page+'頁#'+ref.index;
+      lines.push(textW(number,PRINT_REF_FONT,false)<=width?number:'#'+ref.index);
+      for(const line of wrap(ref.label,PRINT_REF_FONT,width,false,true)){
+        style.continuations.add(lines.length);lines.push(line);
+      }
     }
     group.rows+=lines.length;
   }
@@ -2775,8 +2803,10 @@ function buildSvgLayout(mode, options = {}){
   const groupBy = keyFn => { const m = new Map(); items.forEach(o => { const k = keyFn(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }); return m; };
   const styleKey=o=>o.col+'|'+schema7LinkLegendKey(o.l,I)+(o.l.projected?'|'+o.l.relation:'');
   // 投影で生じた共通端点を、実データの分割・統合と誤認させない。
-  const independent=o=>o.parallel||o.aAccess||o.bAccess||compact&&o.l.projected;
-  const originKey=(l,side)=>{const origins=l[side+'Origins'];return origins.size===1?[...origins][0]:'group|'+l.id;};
+  // 同じ実端点・表示端点の共通幹はレイヤー切替後も維持する。
+  // 迂回や並行線は無理に接合せず、実関係をラベルで補足する。
+  const independent=o=>o.parallel||o.aAccess||o.bAccess;
+  const originKey=(l,side)=>{const origins=l[side+'Origins'];return origins.size===1?JSON.stringify([l[side+'Kind'],l[side+'Id'],[...origins][0]]):'group|'+l.id;};
   const splitKey=o=>independent(o)?'projected|'+o.l.id:(o.l.relation==='organization'||o.l.projected?o.l.relation+'|':'')+originKey(o.l,'from');
   const mergeKey=o=>independent(o)?'projected|'+o.l.id:originKey(o.l,'to')+'|'+styleKey(o);
   // 係移管と個別移管が同じ箱に混在するとき、括弧の端点を近くの空きへ移す。
@@ -2894,7 +2924,7 @@ function buildSvgLayout(mode, options = {}){
     else if(l.fromKind==='team')addTeamBracket(a,o);
     if (l.toKind === 'team') addTeamBracket(b, o);
     if(l.projected||o.parallel){
-      const label=({organization:'組織自体',coverage:'業務包括',individual:'個別集約'})[l.relation]+' '+l.members.length+'本';
+      const label=projectionLabelText(l,isSplit,isMerge);
       const fs=o.parallel?Math.min(10,LY.nfs):LY.nfs;
       labelRequests.push({o,id:l.id,label,fs,w:Math.ceil(textW(label,fs))+8,h:Math.max(16,Math.ceil((fs+4)/4)*4),d:elbow?elbowRoutePath(lanes.routes[i].points):d.slice(accessStart.length,d.length-accessEnd.length),oldX:(sx+ex)/2,oldY:(sy+ey)/2-13});
     }
@@ -2921,15 +2951,17 @@ function buildSvgLayout(mode, options = {}){
     const sign=outgoing?1:-1,edge=type==='team'?anchor.edge:anchor.x;
     const startY=anchor.printRefY,iconX=outgoing?edge-22:edge+6;
     let offset=0;
-    for(const {link,lines} of styles.values()){
+    for(const {link,lines,continuations} of styles.values()){
       const col=linkColor(link,I),dash=linkScope(link,I)==='outer'?' stroke-dasharray="6 4"':'';
       ctx.legendUsed.add(schema7LinkLegendKey(link,I));ctx.legendUsed.add('reference');
       if(type==='team')addTeamBracket(anchor,{l:link,col});
       lines.forEach((line,i)=>{
         const y=startY+(offset+i)*PRINT_REF_LINE_H;
-        arrows.push('<g class="print-reference">',
-          `<path d="M${iconX},${y} L${iconX+10},${y}" fill="none" stroke="${col}" stroke-width="1.5"${dash}/>`,
-          `<polygon points="${iconX+16},${y} ${iconX+10},${y-3} ${iconX+10},${y+3}" fill="${col}"/>`,
+        const continuation=continuations?.has(i);
+        arrows.push('<g class="print-reference'+(continuation?' print-reference-detail':'')+'">',
+          ...(continuation?[]:[
+            `<path d="M${iconX},${y} L${iconX+10},${y}" fill="none" stroke="${col}" stroke-width="1.5"${dash}/>`,
+            `<polygon points="${iconX+16},${y} ${iconX+10},${y-3} ${iconX+10},${y+3}" fill="${col}"/>`]),
           txt(edge-sign*26,y-7,14,line,{fs:PRINT_REF_FONT,fill:col,anchor:outgoing?'end':'start'}),'</g>');
       });
       offset+=lines.length;
