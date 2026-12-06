@@ -866,6 +866,26 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
    requestChoice=choice;
  }
 
+// #111 報告条件に近い架空ケース。管理者の操作後JSONとは別の再現候補。
+{
+  const s=structuredClone(fixture),from=s.revised.find(n=>n.id==='dept_ra'),to=s.revised.find(n=>n.id==='dept_rb');
+  const at=from.children.findIndex(n=>n.id==='sec_ra');
+  to.children.push(...from.children.splice(at,1));
+  s.meta.settings.alignLevel=4;s.meta.settings.arrowStyle='straight';
+  schema7Validate(s);setState(s);
+  const fingerprint=()=>JSON.stringify([state.current,state.revised,state.links,state.notes,transitionRows(),runChecks()]);
+  const original=fingerprint(),I=buildIndex(),changed=changedDepts();
+  const vis={current:visibleDepts('current',changed,I),revised:visibleDepts('revised',changed,I)};
+  const rows=level=>makeBands(level,I,vis).flatMap(bandRows);
+  const teams=rows(4).flatMap(r=>r.revised?[r.revised.n.id]:[]).filter(id=>['team_ra','team_ra2','team_rb'].includes(id));
+  const a=teams.indexOf('team_ra'),b=teams.indexOf('team_ra2'),c=teams.indexOf('team_rb');
+  assert(teams.length===3&&new Set(teams).size===3&&I.get('team_ra').parentId===I.get('team_ra2').parentId&&I.get('team_ra').parentId!==I.get('team_rb').parentId,'#111 再現候補の所属と描画単位');
+  assert(rows(4).some(r=>r.current?.n.id==='team_a'&&r.revised?.n.id==='team_ra'),'#111 直接対応の係行を維持');
+  assert(rows(3).some(r=>r.revised?.n.id==='sec_ra')&&rows(3).some(r=>r.revised?.n.id==='sec_rb'),'#111 課揃えの両課を保持');
+  assert(fingerprint()===original,'#111 行揃えで正本・CSV・品質を変更しない');
+  assert(!(Math.min(a,b)<c&&c<Math.max(a,b)),'#111 同じ課の係の間に別課を挿入しない: '+teams.join(','));
+}
+
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
 
