@@ -1058,6 +1058,53 @@ async function main() {
       await snap('95-audit-real-relations');
       await page.evaluate(mask=>{state.meta.settings.visibleLayers=mask;renderAll();},realRelations.original);
       await fs.writeFile(path.join(out,'95-audit-real-relations.json'),JSON.stringify(realRelations,null,2));
+      // #95 P2-03：可視の空組織を実端点とする分割・統合。別の組織には通常業務を登録する。
+      const originalP203=await snapshot();
+      const orgFixture=await page.evaluate(()=>{
+        const s=defaultState(),org=name=>mkNode(4,name);
+        const a=org('分割元'),b=org('統合元1'),c=org('統合元2'),d=org('単独元'),cw=org('現行業務あり');
+        const x=org('分割先1'),y=org('分割先2'),z=org('統合先'),w=org('単独先'),rw=org('改正後業務あり');
+        cw.children=[mkTask('通常業務')];rw.children=[cloneTask(cw.children[0],true)];rw.originId=cw.id;
+        s.current=[a,b,c,d,cw];s.revised=[x,y,z,w,rw];
+        const link=(f,t,color='')=>({id:newObjectId(),relation:'organization',fromId:f.id,toId:t.id,color});
+        s.links=[link(a,x,'#123456'),link(a,y,'#654321'),link(b,z),link(c,z),link(d,w)];
+        schema7Validate(s);setState(s);ui.selected=null;ui.multi=[];setPanelOpen(false);renderAll();setZoom(1.07);
+        return structuredClone(state);
+      });
+      await fs.writeFile(path.join(out,'95-p2-03-fixture.json'),JSON.stringify(orgFixture,null,2));
+      const orgResults=[];
+      for(const style of ['curve','elbow','straight']){
+        const info=await page.evaluate(({style,fixture})=>{
+          setState(structuredClone(fixture));state.meta.settings.arrowStyle=style;renderAll();
+          const fingerprint=()=>JSON.stringify([state.current,state.revised,state.links,state.notes,transitionRows(),runChecks()]);
+          const before=fingerprint(),full=buildSvg('export');
+          setLayerVisibility(1,false);
+          const hidden=state.meta.settings.visibleLayers[0]===false;
+          undo();const undone=state.meta.settings.visibleLayers[0]===true&&fingerprint()===before;
+          redo();const redone=state.meta.settings.visibleLayers[0]===false&&fingerprint()===before;
+          const view=buildSvg('edit'),output=buildSvg('export'),preview=buildSvg('preview'),groups=displayLinks(buildIndex());
+          const labels=view.projectionLabels.map(p=>({id:p.id,label:p.label,x:p.x,y:p.y,w:p.w,h:p.h}));
+          const sameLabels=v=>JSON.stringify(v.projectionLabels.map(p=>[p.id,p.label]))===JSON.stringify(labels.map(p=>[p.id,p.label]));
+          const domLabels=[...document.querySelectorAll('#diagram .projection-label')].map(e=>({id:e.closest('[data-kind=link]')?.dataset.id,text:e.querySelector('text')?.textContent}));
+          return {style,fullSplit:full.legendUsed.has('split'),fullMerge:full.legendUsed.has('merge'),hidden,undone,redone,
+            data:before===fingerprint(),notProjected:groups.length===5&&groups.every(g=>!g.projected&&g.members.length===1),
+            routed:view.projectionPadding.some(n=>n>0),split:view.legendUsed.has('split'),merge:view.legendUsed.has('merge'),
+            finite:!(/NaN|Infinity|undefined/.test(output.svg)),consistent:sameLabels(output)&&sameLabels(preview),labels,domLabels,svg:output.svg};
+        },{style,fixture:orgFixture});
+        const {svg,...evidence}=info,labels=new Map(info.labels.map(p=>[p.id,p.label]));
+        assert(info.fullSplit&&info.fullMerge&&info.hidden&&info.undone&&info.redone&&info.data&&info.notProjected&&info.routed&&info.finite&&info.consistent&&!info.split&&!info.merge);
+        assert.equal(info.labels.length,4);
+        assert(orgFixture.links.slice(0,2).every(l=>labels.get(l.id)==='組織自体 1本（分割）'));
+        assert(orgFixture.links.slice(2,4).every(l=>labels.get(l.id)==='組織自体 1本（統合）'));
+        assert(!labels.has(orgFixture.links[4].id));
+        assert.deepEqual(info.domLabels,info.labels.map(p=>({id:p.id,text:p.label})));
+        await fs.writeFile(path.join(out,'95-p2-03-'+style+'.svg'),svg);
+        await capture(page,'95-p2-03-'+style);
+        orgResults.push(evidence);
+      }
+      await fs.writeFile(path.join(out,'95-p2-03-result.json'),JSON.stringify(orgResults,null,2));
+      await page.evaluate(s=>{setState(s);renderAll();setZoom(1.07);},originalP203);
+      pass('#95 P2-03 可視組織の分割統合・迂回ラベル・単独リンク・Undo/Redo・保存/CSV/品質不変');
       // 検索中CSVと検索終了後CSVは実ファイルで比較する。
       await menu('mView','#btnSearch');await page.locator('#searchQuery').fill('受付');
       await page.waitForFunction(()=>ui.search?.ids.length>0);
