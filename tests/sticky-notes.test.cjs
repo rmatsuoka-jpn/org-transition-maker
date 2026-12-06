@@ -48,7 +48,7 @@ const testSource=String.raw`
   detail.node.text='変更した詳細';moveIn(detail.list,detail.node,1);
   let p=buildSvg('export');assert(p.notePositions[a.id].targetY===p.anchors.task.detail_store.y,'名称変更・並べ替え追従');
   state.meta.settings.visibleLayers[5]=false;p=buildSvg('export');
-  assert(p.notePositions[a.id].targetY===p.anchors.task.task_doc.y&&p.svg.includes('詳細：')&&state.notes.find(n=>n.id===a.id).targetId==='detail_store','詳細を隠すと親行へ投影');
+  assert(!p.noteIds.includes(a.id)&&!p.notePositions[a.id]&&state.notes.find(n=>n.id===a.id).targetId==='detail_store','#95 非表示対象の付箋は隠し、保存対象は維持');
   state.meta.settings.hidden=['dept_a'];assert(!buildSvg('export').noteIds.includes(a.id),'部を選択して非表示');
   state.meta.settings.hidden=[];state.meta.settings.visibleLayers[5]=true;
   const keep=addNote('task_keep');state.meta.settings.omitUnchangedTasks=true;
