@@ -165,6 +165,11 @@
   .app-about img{width:48px;height:48px;flex:none;border-radius:8px}
   @media(max-width:1350px){#toolbarVersion{display:none}}
   @media print{#actionDlg{display:none!important}}
+  #nextCurrentDlg{width:min(640px,calc(100% - 32px));max-height:calc(100% - 32px);padding:0;border:0;color:var(--ink)}
+  #nextCurrentDlg:not([open]){display:none}
+  #nextCurrentDlg::backdrop{background:rgba(16,24,40,.45)}
+  #nextCurrentSummary,#nextCurrentNote,#nextCurrentBackupStatus{white-space:pre-wrap;overflow-wrap:anywhere}
+  @media print{#nextCurrentDlg{display:none!important}}
   #renameDlg{width:min(640px,calc(100% - 32px));max-height:calc(100% - 32px);padding:0;border:0;color:var(--ink)}
   #renameDlg:not([open]),#dropHint[hidden]{display:none}
   #renameDlg::backdrop{background:rgba(16,24,40,.45)}
@@ -471,6 +476,7 @@
       <button class="btn ghost" data-menu="mFile" title="ファイル" aria-label="ファイル" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>ファイル<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="menu" id="mFile">
         <button class="mi" id="btnNew"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>新規作成</button>
+        <button class="mi" id="btnNextCurrent"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h12m-4-4 4 4-4 4M21 17H9m4-4-4 4 4 4"/></svg>改正後を次回の現行にする…</button>
         <button class="mi" id="btnTutorial"><svg class="i" viewBox="0 0 24 24"><path d="M3 5h7a2 2 0 0 1 2 2v13a3 3 0 0 0-3-3H3zM21 5h-7a2 2 0 0 0-2 2v13a3 3 0 0 1 3-3h6z"/></svg>チュートリアルを実施</button>
         <hr>
         <button class="mi" id="btnOpen"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>開く…<span class="sub">JSON</span></button>
@@ -493,6 +499,7 @@
         <button class="mi" id="btnDeptZip"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h18v14H3zM3 3h18v4H3zM12 7v3m0 2v3m0 2v2"/></svg>部ごとにPNGで保存（ZIP）</button>
         <hr>
         <button class="mi" id="btnCsv"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>遷移サマリー（CSV）<span class="sub">Excel</span></button>
+        <button class="mi" id="btnManagedCsv"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>組織・業務一覧CSV<span class="sub">一覧編集用</span></button>
         <label class="mrow"><input type="checkbox" id="chkIncludeNotes"> 付箋を出力に含める</label>
         <div class="mlabel">印刷用紙</div><div class="mrow"><div class="choices" id="printPaper" role="group" aria-label="印刷用紙"><label><input type="radio" name="printPaper" value="A4">A4横</label><label><input type="radio" name="printPaper" value="A3">A3横</label></div></div>
         <button class="mi" id="btnPrint"><svg class="i" viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>印刷 / PDF</button>
@@ -561,6 +568,18 @@
   <div class="dlg-h"><span id="actionIcon" aria-hidden="true">!</span><span id="actionTitle"></span><button type="button" class="btn ghost icon" id="actionClose" aria-label="閉じる">✕</button></div>
   <div class="dlg-b" id="actionBody"><p id="actionSummary"></p><ul id="actionItems" hidden></ul><p id="actionNote" class="caution" hidden></p></div>
   <div class="dlg-f" id="actionChoices"></div>
+</dialog>
+<dialog class="dlg" id="nextCurrentDlg" aria-labelledby="nextCurrentTitle" aria-describedby="nextCurrentSummary nextCurrentNote">
+  <div class="dlg-h"><span id="nextCurrentTitle">改正後を次回の現行にする</span></div>
+  <div class="dlg-b">
+    <p id="nextCurrentSummary"></p>
+    <label for="nextCurrentName">新しい図のタイトル</label>
+    <input id="nextCurrentName" type="text" maxlength="16384" style="width:100%">
+    <p id="nextCurrentNote" class="caution">現在の図と編集履歴を置き換えます。元の図のJSONを別途保存してください。ダウンロード開始後、保存できたことを確認してから進んでください。</p>
+    <button class="btn" id="nextCurrentBackup" type="button">元の図のJSONを出力</button>
+    <p id="nextCurrentBackupStatus" role="status"></p>
+  </div>
+  <div class="dlg-f"><button class="btn danger" id="nextCurrentApply" type="button">確認して新しい図に切り替える</button><button class="btn" id="nextCurrentCancel" type="button">現在の図を残す</button></div>
 </dialog>
 <dialog class="dlg" id="renameDlg" aria-labelledby="renameTitle" aria-describedby="renameSummary">
   <div class="dlg-h"><span id="renameTitle">対応する名称も変更しますか？</span></div>
@@ -1394,8 +1413,12 @@ function schema7Node(layer,name,used,status='normal',random=globalThis.crypto){
   return layer<=4?{...base,name,prevName:'',note:'',children:[]}:layer===5?{...base,text:name,details:[]}:{...base,text:name};
 }
 
+// コピーと次回現行で廃止の除外条件だけを共有する。
+function schema7ExcludeFromCopy(node){
+  return node.status==='abolished'||(node.layer===5&&node.details.length>0&&node.details.every(d=>d.status==='abolished'));
+}
 function schema7CloneForRevised(node,used,random=globalThis.crypto){
-  if(node.status==='abolished'||(node.layer===5&&node.details.length&&node.details.every(d=>d.status==='abolished')))return null;
+  if(schema7ExcludeFromCopy(node))return null;
   const copy=schema7Node(node.layer,node.layer<=4?node.name:node.text,used,'normal',random);
   copy.originId=node.id;
   if(node.layer<=4)copy.children=node.children.map(n=>schema7CloneForRevised(n,used,random)).filter(Boolean);
@@ -1413,6 +1436,31 @@ function schema7PlanCopy(s,random=globalThis.crypto){
   next.meta.settings.hidden=next.meta.settings.hidden.filter(id=>I.get(id).side==='current');
   schema7Validate(next);
   return next;
+}
+
+// #88-A 次回現行の候補は正本から独立させ、前回改正固有の情報を持ち越さない。
+function schema7PlanNextCurrent(s,random=globalThis.crypto){
+  const index=schema7Validate(s),used=schema7UsedIds(s,index);
+  if(!s.revised.length)throw Error('改正後に組織がありません');
+  const next=schema7Blank(used,random);
+  const counts=[0,0,0],excluded=[0,0,0],group=n=>n.layer<=4?0:n.layer===5?1:2;
+  for(const e of index.values())if(e.side==='revised')excluded[group(e.node)]++;
+  function clone(n){
+    if(schema7ExcludeFromCopy(n))return null;
+    const c=schema7Node(n.layer,n.layer<=4?n.name:n.text,used,'normal',random);
+    counts[group(n)]++;excluded[group(n)]--;
+    if(n.layer<=4)c.children=n.children.map(clone).filter(Boolean);
+    else if(n.layer===5)c.details=n.details.map(clone).filter(Boolean);
+    return c;
+  }
+  next.current=s.revised.map(clone).filter(Boolean);
+  if(!next.current.length)throw Error('廃止対象を除くと引き継げる組織がありません');
+  next.meta.headers=[...s.meta.headers];
+  for(const k of ['diagramSize','diagramWidths','autoTaskWidth','centerGap','arrowStyle','showLegend','showCounts','alignLevel','printPaper'])
+    next.meta.settings[k]=Array.isArray(s.meta.settings[k])?[...s.meta.settings[k]]:s.meta.settings[k];
+  schema7Validate(next);
+  if(utf8InputBytes(JSON.stringify(next))>INPUT_LIMITS.jsonBytes)throw Error('新しい図の容量が上限を超えています');
+  return {next,counts,excluded};
 }
 
 function schema7PlanDelete(s,ids){
@@ -3623,6 +3671,8 @@ function renderToolbar(){
   $('#chkIncludeNotes').checked=state.meta.settings.includeNotes;
   $('#chkSlideFrame').checked=!!ui.slideFrame;$('#chkSlideExport').checked=!!ui.slideExport;
   $('#btnDeptZip').disabled=!!ui.zipBusy;
+  $('#btnManagedCsv').disabled=!state.current.length&&!state.revised.length;
+  $('#btnNextCurrent').disabled=!state.revised.length;
   document.querySelectorAll('#printPaper input').forEach(e=>e.checked=e.value===state.meta.settings.printPaper);
   renderDeptList();
   const preview=ui.mode!=='edit';
@@ -3962,6 +4012,8 @@ function panelHome(){
     guideSec('output','保存・出力',
       guideList('［ファイル］→［保存］（Ctrl+S）、［開く…］で作業再開。',
         '［出力］→画像コピー／PNG／SVG／遷移サマリー（CSV）。',
+        '［組織・業務一覧CSV］：現行／改正後の全一覧。L1〜L6は図の階層、H〜O列は管理情報。',
+        '［ファイル］→［改正後を次回の現行にする…］：元のJSONを先に保存し、次回用の図を作成。',
         '［印刷用紙］を選び、［印刷 / PDF］で出力。'),
       guideNote('再編集にはJSONが必要。共有端末ではブラウザ自動保存をオフにし、消去の結果を確認してください。自動保存できない場合もJSONで保存してください。'),
       guideMore('output-detail','画像の便利な出力',guideList('［画像を16:9で出力（余白追加）］：スライド用。','［部ごとにPNGで保存（ZIP）］：部別資料用。'))),
@@ -6077,6 +6129,81 @@ function exportCsv(){
   const csv=transitionRows().map(r=>r.map(csvCell).join(',')).join('\r\n');
   download(safeFile(state.meta.title)+'_遷移サマリー.csv',new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
 }
+/* ---------- #88-A 管理ID付き組織・業務一覧（出力専用） ---------- */
+const MANAGED_HEADER=Object.freeze(['状態','L1','L2','L3','L4','L5','L6','内部ID','対象階層','親ID','並び順','図ID','対象側','内容照合値','形式識別']);
+const MANAGED_LIMITS=Object.freeze({name:255,encoded:512,rows:20000,chars:8*1024*1024,bytes:24*1024*1024+3});
+const MANAGED_STATUS=Object.freeze({normal:'通常',new:'新設',abolished:'廃止',renamed:'名称変更'});
+function managedPlainName(name){
+  return !/[^A-Za-z\u3041-\u3096\u30a1-\u30fa\u30fc\u3400-\u4dbf\u4e00-\u9fff々]/u.test(name)&&
+    /[\u3041-\u3096\u30a1-\u30fa\u30fc\u3400-\u4dbf\u4e00-\u9fff々]/u.test(name)&&
+    !(name.includes('年')&&(name.includes('月')||name.includes('日')));
+}
+function managedEncodeName(name){
+  validateInputText(name,'名称');
+  if(name.length>MANAGED_LIMITS.name)throw Error('元名称が255 UTF-16単位を超えています');
+  if(managedPlainName(name))return name;
+  const encoded='t:'+name.replace(/\\/g,'\\\\').replace(/\t/g,'\\t').replace(/\r/g,'\\r').replace(/\n/g,'\\n');
+  if(encoded.length>MANAGED_LIMITS.encoded)throw Error('符号化名称が512 UTF-16単位を超えています');
+  return encoded;
+}
+function managedCsvCell(value){
+  return /[",\t\r\n]/.test(value)?'"'+value.replace(/"/g,'""')+'"':value;
+}
+function fnv1a64(text){
+  let hash=0xcbf29ce484222325n;
+  for(const byte of new TextEncoder().encode(text))hash=BigInt.asUintN(64,(hash^BigInt(byte))*0x100000001b3n);
+  return hash.toString(16).padStart(16,'0');
+}
+function managedCsvText(s,side){
+  if(!['current','revised'].includes(side))throw Error('対象側が正しくありません');
+  const entries=[...schema7Validate(s).values()].filter(e=>e.side===side);
+  if(!entries.length)throw Error('対象側に組織・業務がありません');
+  if(entries.length>MANAGED_LIMITS.rows)throw Error('データ行数が20,000行を超えています');
+  const encoded=new Map();
+  for(const e of entries){
+    const n=e.node,name=n.layer<=4?n.name:n.text;
+    try{encoded.set(n.id,managedEncodeName(name));}
+    catch(err){throw Error('L'+n.layer+'「'+name.slice(0,60)+(name.length>60?'…':'')+'」（ID: '+n.id+'、'+name.length+'単位）：'+err.message);}
+  }
+  const identity='fnv64:'+fnv1a64(schema7ContentIdentity(s,side));
+  const lines=[MANAGED_HEADER.join(',')];
+  let chars=lines[0].length+2;
+  for(const e of entries){
+    const names=Array(6).fill('');
+    for(const n of e.path)names[n.layer-1]=encoded.get(n.id);
+    const row=[MANAGED_STATUS[e.node.status],...names,'id:'+e.node.id,'L'+e.layer,e.parentId===null?'root:':'id:'+e.parentId,
+      'ord:'+e.position,'id:'+s.diagramId,'side:'+side,identity,'otm-managed:1'].map(managedCsvCell).join(',');
+    chars+=row.length+2;
+    if(chars>MANAGED_LIMITS.chars)throw Error('CSVの文字数が8 Mi UTF-16単位を超えています');
+    lines.push(row);
+  }
+  const csv='\uFEFF'+lines.join('\r\n')+'\r\n';
+  if(new TextEncoder().encode(csv).length>MANAGED_LIMITS.bytes)throw Error('CSVの容量が上限を超えています');
+  return csv;
+}
+function exportManagedCsv(side){
+  try{
+    // 同期処理中は他の画面操作が割り込まない。正本・履歴・表示設定は変更しない。
+    const csv=managedCsvText(state,side);
+    download(safeFile(state.meta.title)+'_'+sideName(side)+'_組織・業務一覧.csv',new Blob([csv],{type:'text/csv;charset=utf-8'}));
+    return true;
+  }catch(e){notifyAction('組織・業務一覧CSVを出力できませんでした',e.message,'名称や件数を確認してください。図は変更していません。');return false;}
+}
+function openManagedCsv(){
+  closeMenus();
+  const choices=['current','revised'].filter(side=>state[side].length).map(side=>({id:side,label:sideName(side)+'の一覧を出力'}));
+  if(!choices.length)return notifyAction('組織・業務一覧CSV','出力する組織・業務がありません。');
+  const source=JSON.stringify(state);
+  choices.push({id:'cancel',label:'閉じる'});
+  return requestChoice({title:'組織・業務一覧CSV',summary:'選択した側の全組織・業務を出力します。非表示の要素も含みます。\n'+state.meta.headers.map((v,i)=>'L'+(i+1)+'：'+(v||'（空名称）')).join(' / '),
+    note:'A〜G列が名称・状態、H〜O列は管理情報です。特殊な名称は t: で保護します。一覧からの取り込みはこの開発段階では未対応です。再編集用の完全保存にはJSONを使用してください。',
+    safe:'cancel',choices},id=>{
+      if(id==='cancel')return false;
+      if(JSON.stringify(state)!==source)return notifyAction('出力を中止しました','図が変更されました。もう一度出力してください。');
+      return exportManagedCsv(id);
+    });
+}
+
 function paginatePrintBands(full, pageH, render, footerReserve){
   const fit=(bands,lastPage)=>render(bands,lastPage).contentH+24+(lastPage?footerReserve:0)<=pageH;
   const I=buildIndex(),changed=state.meta.settings.onlyChanged?changedDepts():new Set();
@@ -6223,6 +6350,106 @@ function saveJson(){
   download(safeFile(state.meta.title)+'.json',new Blob([content],{type:'application/json'}));
   dirty = false;
 }
+/* #88-A 次回現行専用の切替。通常の保存・コピー経路は変更しない。 */
+let nextCurrentPending=null;
+function openNextCurrent(){
+  closeMenus();
+  if(nextCurrentPending||pendingAction||pendingRename)return false;
+  try{
+    const source=JSON.stringify(state),autosave=ui.autosave;
+    const plan=schema7PlanNextCurrent(state);
+    const priorStored=autosave?localStorage.getItem(STORE_KEY):null;
+    // 他画面の保存を既知の自動保存結果と区別できない場合も安全側で中止。
+    if(autosave&&priorStored!==null&&priorStored!==lastSnap)throw Error('ブラウザの保存内容が現在の図と一致しません。元の図をJSONで保存し、自動保存の状態を確認してください。');
+    nextCurrentPending={source,autosave,priorStored,plan};
+    const count=a=>'組織 '+a[0]+'件、業務 '+a[1]+'件、詳細 '+a[2]+'件';
+    $('#nextCurrentSummary').textContent='引き継ぐ：'+count(plan.counts)+'\n除外する：'+count(plan.excluded)+'\n前回の現行、移管リンク、旧名称、組織メモ、付箋、履歴は引き継ぎません。改正後は空になります。\n基本表示設定は引き継ぎ、非表示・絞り込みは解除します。\n'+(autosave?'自動保存は新しい図に切り替わります。':'自動保存はOFFのままです。');
+    $('#nextCurrentName').value=plan.next.meta.title;
+    $('#nextCurrentBackupStatus').textContent='';
+    $('#nextCurrentDlg').showModal();$('#nextCurrentCancel').focus();
+    return true;
+  }catch(e){nextCurrentPending=null;notifyAction('次回現行を作成できませんでした',e.message);return false;}
+}
+function closeNextCurrent(){
+  nextCurrentPending=null;
+  if($('#nextCurrentDlg').open)$('#nextCurrentDlg').close();
+  $('[data-menu="mFile"]')?.focus({preventScroll:true});
+}
+function backupNextCurrent(){
+  const p=nextCurrentPending;if(!p)return false;
+  try{
+    if(JSON.stringify(state)!==p.source)throw Error('図が変更されました。操作をやり直してください。');
+    const pretty=JSON.stringify(state,null,2),content=utf8InputBytes(pretty)>INPUT_LIMITS.jsonBytes?p.source:pretty;
+    download(safeFile(state.meta.title)+'_引継ぎ前.json',new Blob([content],{type:'application/json'}));
+    $('#nextCurrentBackupStatus').textContent='JSONのダウンロードを開始しました。保存先でファイルを確認してください。';
+    return true;
+  }catch(e){$('#nextCurrentBackupStatus').textContent='JSONを出力できませんでした。'+e.message;return false;}
+}
+function switchNextCurrent(p,title,storage){
+  if(JSON.stringify(state)!==p.source||ui.autosave!==p.autosave)throw Error('図または自動保存設定が変更されました。もう一度操作してください。');
+  // 編集・ドラッグ処理を途中で破棄しない。
+  if(inlineName||panDrag||objectDrag||pendingRename||pendingAction)throw Error('編集中の操作を終えてから実行してください。');
+  const next=JSON.parse(JSON.stringify(p.plan.next));
+  next.meta.title=title;schema7Validate(next);
+  const raw=JSON.stringify(next);
+  if(utf8InputBytes(raw)>INPUT_LIMITS.jsonBytes)throw Error('新しい図の容量が上限を超えています');
+  const wrap=$('#canvasWrap');
+  const prior={state,undo:undoStack,redo:redoStack,lastSnap,dirty,ui:{...ui,foldedDepts:new Set(ui.foldedDepts)},
+    tutorial,tutorialJumpIndex,tutorialTextTop:$('#tutorialText').scrollTop,left:wrap.scrollLeft,top:wrap.scrollTop};
+  let attempted=false,switched=false;
+  try{
+    if(p.autosave){
+      storage=storage??localStorage;
+      if(storage.getItem(STORE_KEY)!==p.priorStored)throw Error('ブラウザの保存領域が変更されました。');
+      attempted=true;storage.setItem(STORE_KEY,raw);
+      if(storage.getItem(STORE_KEY)!==raw)throw Error('新しい図の保存結果を確認できません。');
+    }
+    switched=true;setState(next);
+    ui.mode='edit';ui.previewNotesOpen=false;ui.focusTask=null;ui.focusField=null;ui.cursor={leak:-1,orphan:-1};
+    ui.slideFrame=false;ui.slideExport=false;ui.zoom=1;
+    dirty=true;renderAll();wrap.scrollLeft=0;wrap.scrollTop=0;
+  }catch(e){
+    let restored=true,screenRestored=true;
+    if(attempted){
+      try{
+        const current=storage.getItem(STORE_KEY);
+        if(current!==p.priorStored){
+          // 自分が書いた値だけを戻す。予期しない値は上書きしない。
+          if(current!==raw)throw Error('保存領域が変更されました');
+          if(p.priorStored===null)storage.removeItem(STORE_KEY);
+          else storage.setItem(STORE_KEY,p.priorStored);
+        }
+        if(storage.getItem(STORE_KEY)!==p.priorStored)throw Error('復元結果が一致しません');
+      }catch(err){restored=false;}
+    }
+    if(switched){
+      state=prior.state;undoStack=prior.undo;redoStack=prior.redo;lastSnap=prior.lastSnap;dirty=prior.dirty;
+      for(const k of Object.keys(ui))if(!Object.hasOwn(prior.ui,k))delete ui[k];
+      Object.assign(ui,prior.ui);tutorial=prior.tutorial;tutorialJumpIndex=prior.tutorialJumpIndex;
+      try{
+        $('#searchBar').hidden=!ui.search;renderAll();
+        // 復元時は通常のステップ移動と区別し、対象移動の順番・スクロールを変えない。
+        if(tutorial){renderTutorial(false);$('#tutorialText').scrollTop=prior.tutorialTextTop;}
+        wrap.scrollLeft=prior.left;wrap.scrollTop=prior.top;
+      }catch(err){screenRestored=false;}
+    }
+    if(!restored)showStorageWarning('元のブラウザ保存内容を復元できませんでした。元の図をJSONで保存してください。');
+    throw Error(e.message+'\n元の図と履歴は保持しています。'+(!restored?' ブラウザ保存の復元は確認できません。':'')+(!screenRestored?' 画面の再描画に失敗しました。JSONを保存してください。':''));
+  }
+  if(p.autosave)showStorageWarning(autosavePreferenceWarning);
+  return true;
+}
+$('#nextCurrentBackup').onclick=backupNextCurrent;
+$('#nextCurrentCancel').onclick=closeNextCurrent;
+$('#nextCurrentDlg').addEventListener('cancel',e=>{e.preventDefault();closeNextCurrent();});
+$('#nextCurrentApply').onclick=()=>{
+  const p=nextCurrentPending;if(!p)return;
+  const title=$('#nextCurrentName').value;
+  closeNextCurrent();
+  try{switchNextCurrent(p,title);toast('次回の現行を作成しました');}
+  catch(e){notifyAction('次回現行への切替を中止しました',e.message,'元の図が必要な場合はJSONで保存してください。');}
+};
+
 function applyLoadedData(next,resetHistory,clearSelection=true){
   const prior={state,undo:[...undoStack],redo:[...redoStack],lastSnap,dirty};
   try{
@@ -6327,7 +6554,7 @@ function tutorialMove(delta){
   if(tutorial.step===TUTORIAL_STEPS.length)$('#tutorialCreate').focus();
   else if(delta<0&&tutorial.step===0)$('#tutorialNext').focus();
 }
-function renderTutorial(){
+function renderTutorial(reveal=true){
   if(!tutorial)return;
   const step=tutorial.step,done=step===TUTORIAL_STEPS.length,info=TUTORIAL_STEPS[step];
   $('#tutorial').hidden=false;
@@ -6339,7 +6566,7 @@ function renderTutorial(){
   $('#tutorialNext').textContent=step===TUTORIAL_STEPS.length-1?'完了':'次へ';
   $('#tutorialCreate').hidden=!done;$('#tutorialAi').hidden=step!==5;
   $('#tutorialEnd').textContent=done?'サンプルで続ける':'終了（スキップ）';
-  refreshTutorialHighlights(true);
+  refreshTutorialHighlights(reveal);
 }
 function tutorialElements(){
   const visible=el=>!!el&&!!el.getClientRects?.().length;
@@ -6515,6 +6742,7 @@ window.addEventListener('resize',scheduleTutorialMarkers);
 $('#titleInput').addEventListener('input', e => { state.meta.title = e.target.value; renderDiagram(); });
 $('#titleInput').addEventListener('change', () => commit({ panel: false }));
 $('#btnNew').onclick = () => openProjectDialog(false);
+$('#btnNextCurrent').onclick=openNextCurrent;
 $('#btnTutorial').onclick = ()=>{closeMenus();if(!restartTutorial())$('[data-menu="mFile"]')?.focus({preventScroll:true});};
 $('#btnOpen').onclick = () => $('#fileInput').click();
 $('#btnSave').onclick = saveJson;
@@ -6563,6 +6791,7 @@ $('#btnPng').onclick = exportPng;
 $('#btnClip').onclick = copyPng;
 $('#btnSvg').onclick = exportSvg;
 $('#btnCsv').onclick = exportCsv;
+$('#btnManagedCsv').onclick=openManagedCsv;
 $('#btnPrint').onclick = doPrint;
 document.querySelectorAll('#alignLevel input').forEach(e=>e.onchange=()=>{if(e.checked){state.meta.settings.alignLevel=Number(e.value);commit({panel:false});}});
 $('#chkCollapse').onchange = e => { state.meta.settings.collapseUnchanged = e.target.checked; commit({panel:false}); };
