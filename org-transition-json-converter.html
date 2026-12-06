@@ -298,7 +298,11 @@ function reset(message='旧版のJSONを選択してください。'){
   ++sequence;plan=null;filename='';$('confirm').checked=false;$('confirm').disabled=true;$('save').disabled=true;
   $('selectedFile').textContent='未選択';$('result').replaceChildren();$('status').textContent=message;$('status').className='neutral';
 }
-function error(message){reset();$('status').className='bad';$('status').textContent='変換不能：'+message+'。旧版で対象の組織・参照・設定を整理して、JSONを再保存してください。原本は変更されません。';}
+function error(message){
+  const selected=$('selectedFile').textContent;
+  reset();$('selectedFile').textContent=selected;
+  $('status').className='bad';$('status').textContent='変換不能：'+message+'。選択したファイルを確認してください。旧版で元の図を開き、理由に応じて組織・紐づけ・付箋・表示設定を確認し、必要な情報を残したまま整理してください。［ファイル］→［保存］でJSONを再出力してください。原本は変更されません。';
+}
 function line(parent,tag,content){const e=document.createElement(tag);e.textContent=content;parent.append(e);return e;}
 $('choose').addEventListener('click',()=>$('file').click());
 $('file').addEventListener('click',()=>reset('ファイルを選択してください。'));
