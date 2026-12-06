@@ -1160,6 +1160,7 @@ async function main() {
         await page.screenshot({path:path.join(out,'94-c-'+tag+'-normal.png'),fullPage:true,animations:'disabled'});
         await page.locator('#confirm').check();assert(await page.locator('#save').isEnabled());
         await click('#cancel');assert(await page.locator('#save').isDisabled());
+        assert.equal(await page.locator('#selectedFile').innerText(),'未選択');
         await choose(oldName);await page.locator('#confirm').check();
         const [picker]=await Promise.all([page.waitForEvent('filechooser'),click('#choose')]);
         assert(await page.locator('#save').isDisabled());
@@ -1169,11 +1170,16 @@ async function main() {
         await page.locator('#confirm').check();const [warningDownload]=await Promise.all([page.waitForEvent('download'),click('#save')]);
         await warningDownload.saveAs(path.join(out,'94-c-'+tag+'-warning-new.json'));
         await choose(rejectName);assert.equal(await page.locator('#status').getAttribute('class'),'bad');
+        assert.equal(await page.locator('#selectedFile').innerText(),rejectName);
+        assert((await page.locator('#status').innerText()).includes('［ファイル］→［保存］'));
+        assert((await page.locator('#status').innerText()).includes('必要な情報を残したまま'));
         assert(await page.locator('#save').isDisabled());assert(await page.locator('#confirm').isDisabled());await page.screenshot({path:path.join(out,'94-c-'+tag+'-reject.png'),fullPage:true,animations:'disabled'});
         const rejection=await page.locator('#status').innerText();
         await page.locator('#file').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{')});
         await page.waitForFunction(()=>document.querySelector('#status').className==='bad');assert(await page.locator('#save').isDisabled());
-        await choose(oldName);await page.locator('#confirm').check();
+        assert.equal(await page.locator('#selectedFile').innerText(),'bad.json');
+        assert(await page.locator('#confirm').isDisabled());
+        await choose(oldName);assert.equal(await page.locator('#selectedFile').innerText(),oldName);await page.locator('#confirm').check();
         const [converted]=await Promise.all([page.waitForEvent('download'),click('#save')]);
         assert(converted.suggestedFilename().endsWith('-schema7.json'));
         const newName='94-c-'+tag+'-new.json';await converted.saveAs(path.join(out,newName));assert.equal(await converted.failure(),null);

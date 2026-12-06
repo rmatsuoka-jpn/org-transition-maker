@@ -7,6 +7,7 @@ on:
       - 'org-transition-json-converter.html'
       - 'samples/**'
       - 'tests/**'
+      - 'scripts/release.ps1'
       - '.github/workflows/verify.yml'
   pull_request:
     branches: [main]
@@ -15,6 +16,7 @@ on:
       - 'org-transition-json-converter.html'
       - 'samples/**'
       - 'tests/**'
+      - 'scripts/release.ps1'
       - '.github/workflows/verify.yml'
   workflow_dispatch:
 permissions:
