@@ -14,6 +14,7 @@ param(
     [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExpectedZipSha256,
     [ValidatePattern('^docs/manual/[A-Za-z0-9_-]+\.pdf$')][string]$ManualPath,
     [string]$RepoDir = '.',
+    [switch]$IncludeJsonConverter,
     [switch]$AllowMutablePublishedRelease
 )
 $ErrorActionPreference = 'Stop'
@@ -78,6 +79,38 @@ function Assert-Zip([string]$Path,[hashtable]$Expected) {
         }
     } finally { $archive.Dispose() }
 }
+function Assert-ReleaseAssets($Release,[hashtable]$Expected,[string]$ZipName,[string]$ZipHash,[string]$ApprovedCommit,[switch]$LegacyNotes) {
+    $names = @($Expected.Keys) + @($ZipName)
+    $assets = @($Release.assets)
+    if ($assets.Count -ne $names.Count) { throw 'Unexpected Release asset count.' }
+    if (!$LegacyNotes -and $Release.body -notmatch ('(?m)^Commit: ' + [regex]::Escape($ApprovedCommit) + '\s*$')) { throw 'Missing approved commit in notes.' }
+    $remoteHashes = @{}
+    foreach ($asset in $assets) {
+        if ($names -cnotcontains $asset.name -or $remoteHashes.ContainsKey($asset.name) -or $asset.state -ne 'uploaded') { throw "Unexpected asset: $($asset.name)" }
+        if ($asset.digest -cnotmatch '^sha256:([0-9a-f]{64})$') { throw "Missing digest: $($asset.name)" }
+        $digest = $Matches[1]
+        $line = '(?m)^- ' + [regex]::Escape($asset.name) + '[ \t]+' + [regex]::Escape($digest) + '[ \t]*\r?$'
+        if ($LegacyNotes) {
+            # 旧3添付の本文はv1.0.0/1.0.1で表記が異なる。従来の照合条件を維持。
+            if ($Release.body -notmatch [regex]::Escape($digest)) { throw "Missing digest in notes: $($asset.name)" }
+        } elseif ($Release.body -cnotmatch $line) { throw "Missing file-specific digest in notes: $($asset.name)" }
+        $remoteHashes[$asset.name] = $digest
+    }
+    foreach ($name in $Expected.Keys) {
+        if ($remoteHashes[$name] -ne $Expected[$name]) { throw "Release digest differs from approved file: $name" }
+    }
+    if ($ZipHash -and $remoteHashes[$ZipName] -ne $ZipHash.ToLowerInvariant()) { throw 'Release ZIP differs from approved draft.' }
+    return $remoteHashes
+}
+
+function Assert-DownloadedAssets([string]$Directory,[hashtable]$Hashes) {
+    $entries = @(Get-ChildItem -LiteralPath $Directory -Force)
+    if ($entries.Count -ne $Hashes.Count) { throw 'Unexpected downloaded asset count.' }
+    foreach ($entry in $entries) {
+        if ($entry.PSIsContainer -or @($Hashes.Keys) -cnotcontains $entry.Name) { throw "Unexpected downloaded asset: $($entry.Name)" }
+        if ((Hash $entry.FullName) -ne $Hashes[$entry.Name]) { throw "Downloaded SHA-256 mismatch: $($entry.Name)" }
+    }
+}
 Get-Command git,gh -ErrorAction Stop | Out-Null
 Assert-Run $VerifyRunId '.github/workflows/verify.yml'
 Assert-Run $PagesRunId '.github/workflows/pages.yml'
@@ -95,8 +128,14 @@ $root = Join-Path ([IO.Path]::GetTempPath()) ("otm-$tag-" + [guid]::NewGuid().To
 [void](New-Item -ItemType Directory -Path $root)
 Write-Host "Candidate and verification files: $root"
 $sourceZip = Join-Path $root 'source.zip'
+$converterName = 'org-transition-json-converter.html'
+$sourcePaths = @('org-transition-maker.html',$ManualPath,'CHANGELOG.md')
+if ($IncludeJsonConverter) {
+    if ($SchemaVersion -ne 7) { throw 'JSON converter is only for schema 7 releases.' }
+    $sourcePaths += $converterName
+}
 # Keep the archived bytes identical to Git blobs, including on Windows with core.autocrlf enabled.
-Run 'git' @('-C',$RepoDir,'-c','core.autocrlf=false','archive','--format=zip',"--output=$sourceZip",$Commit,'org-transition-maker.html',$ManualPath,'CHANGELOG.md') | Out-Host
+Run 'git' (@('-C',$RepoDir,'-c','core.autocrlf=false','archive','--format=zip',"--output=$sourceZip",$Commit) + $sourcePaths) | Out-Host
 $src = Join-Path $root 'source'
 Expand-Archive -LiteralPath $sourceZip -DestinationPath $src
 $dist = Join-Path $root 'dist'
@@ -123,13 +162,23 @@ finally { $stream.Dispose() }
 $expected = @{}
 $expected[$htmlName] = Hash $html
 $expected[$pdfName] = Hash $pdf
+# ZIPの期待集合は従来の2ファイル。Release添付だけを拡張する。
+$releaseExpected = $expected.Clone()
+$uploadPaths = @($html,$pdf,$zip)
+if ($IncludeJsonConverter) {
+    $converter = Join-Path $dist $converterName
+    Copy-Item -LiteralPath (Join-Path $src $converterName) -Destination $converter
+    Assert-Blob $converter $converterName
+    $releaseExpected[$converterName] = Hash $converter
+    $uploadPaths += $converter
+}
 if ($Mode -eq 'Prepare') {
     Compress-Archive -LiteralPath $html,$pdf -DestinationPath $zip
     Assert-Zip $zip $expected
     $zipHash = Hash $zip
     if ($ExpectedZipSha256 -and $zipHash -ne $ExpectedZipSha256) { throw 'ZIP differs from expected hash.' }
     $ExpectedZipSha256 = $zipHash
-    $hashes = $expected.Clone()
+    $hashes = $releaseExpected.Clone()
     $hashes[$zipName] = $zipHash
     $changelog = Get-Content -LiteralPath (Join-Path $src 'CHANGELOG.md') -Raw -Encoding UTF8
     $match = [regex]::Match($changelog, "(?ms)^## v$v(?=\s|$)[^\r\n]*\r?\n(.*?)(?=^## |\z)")
@@ -143,7 +192,7 @@ if ($Mode -eq 'Prepare') {
     Assert-Main
     if (@(Releases).Count -ne 0 -or @(Tags).Count -ne 0) { throw 'Release or tag appeared; stop.' }
     # Only remote mutation: create a new draft.
-    Run 'gh' @('release','create',$tag,'--repo',$repo,'--draft','--target',$Commit,'--title',$tag,'--notes-file',$notesFile,$html,$pdf,$zip) | Out-Host
+    Run 'gh' (@('release','create',$tag,'--repo',$repo,'--draft','--target',$Commit,'--title',$tag,'--notes-file',$notesFile) + $uploadPaths) | Out-Host
     $existing = @(Releases)
 }
 if ($existing.Count -ne 1) { throw 'Expected one Release; inspect manually.' }
@@ -160,27 +209,12 @@ if ($Mode -eq 'VerifyPublished') {
     if ($object.type -ne 'commit' -or $object.sha -ne $Commit) { throw 'Published tag target mismatch.' }
     if ($release.immutable -ne $true -and !$AllowMutablePublishedRelease) { throw 'Published Release not immutable; review policy.' }
 }
-$assets = @($release.assets)
-$names = @($htmlName,$pdfName,$zipName)
-if ($assets.Count -ne 3) { throw 'Unexpected Release asset count.' }
-$remoteHashes = @{}
-foreach ($asset in $assets) {
-    if ($names -cnotcontains $asset.name -or $remoteHashes.ContainsKey($asset.name) -or $asset.state -ne 'uploaded') { throw "Unexpected asset: $($asset.name)" }
-    if ($asset.digest -notmatch '^sha256:([0-9a-f]{64})$') { throw "Missing digest: $($asset.name)" }
-    $digest = $Matches[1]
-    if ($release.body -notmatch [regex]::Escape($digest)) { throw "Missing digest in notes: $($asset.name)" }
-    $remoteHashes[$asset.name] = $digest
-}
-foreach ($name in $expected.Keys) {
-    if ($remoteHashes[$name] -ne $expected[$name]) { throw "Release digest differs from approved file: $name" }
-}
-if ($ExpectedZipSha256 -and $remoteHashes[$zipName] -ne $ExpectedZipSha256.ToLowerInvariant()) { throw 'Release ZIP differs from approved draft.' }
+$names = @($releaseExpected.Keys) + @($zipName)
+$remoteHashes = Assert-ReleaseAssets $release $releaseExpected $zipName $ExpectedZipSha256 $Commit -LegacyNotes:($SchemaVersion -lt 7 -and !$IncludeJsonConverter)
 $download = Join-Path $root 'download'
 [void](New-Item -ItemType Directory -Path $download)
 Run 'gh' @('release','download',$tag,'--repo',$repo,'--dir',$download) | Out-Host
-foreach ($name in $names) {
-    if ((Hash (Join-Path $download $name)) -ne $remoteHashes[$name]) { throw "Downloaded SHA-256 mismatch: $name" }
-}
+Assert-DownloadedAssets $download $remoteHashes
 Assert-Zip (Join-Path $download $zipName) $expected
 $remoteHashes.GetEnumerator() | Sort-Object Name | Format-Table -AutoSize
 Write-Host "Verified: $($release.html_url) / target: $Commit / draft: $($release.draft) / immutable: $($release.immutable)"
