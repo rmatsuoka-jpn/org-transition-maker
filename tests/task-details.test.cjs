@@ -303,6 +303,33 @@ report.push(...schema7LayoutScenarios(quality7));
   }
 }
 {
+  // #95 P2-03：実端点が表示されたままの組織自体リンクにも、迂回で失う分割統合を補足する。
+  const s=defaultState(),org=name=>mkNode(4,name);
+  const a=org('分割元'),b=org('統合元1'),c=org('統合元2'),d=org('単独元'),cw=org('現行業務あり');
+  const x=org('分割先1'),y=org('分割先2'),z=org('統合先'),w=org('単独先'),rw=org('改正後業務あり');
+  cw.children=[mkTask('通常業務')];rw.children=[cloneTask(cw.children[0],true)];rw.originId=cw.id;
+  s.current=[a,b,c,d,cw];s.revised=[x,y,z,w,rw];
+  const link=(f,t,color='')=>({id:newObjectId(),relation:'organization',fromId:f.id,toId:t.id,color});
+  s.links=[link(a,x,'#123456'),link(a,y,'#654321'),link(b,z),link(c,z),link(d,w)];
+  schema7Validate(s);setState(s);
+  const data=()=>JSON.stringify([state.current,state.revised,state.links,state.notes,transitionRows(),runChecks()]);
+  const before=data(),splitIds=s.links.slice(0,2).map(l=>l.id),mergeIds=s.links.slice(2,4).map(l=>l.id),singleId=s.links[4].id;
+  for(const style of ['curve','elbow','straight']){
+    state.meta.settings.arrowStyle=style;
+    state.meta.settings.visibleLayers=[true,true,true,true,true,true];
+    const full=buildSvg('export');
+    assert(full.legendUsed.has('split')&&full.legendUsed.has('merge'),'#95 P2-03 全表示の組織分割統合 '+style);
+    for(const mask of [[false,true,true,true,true,true],[false,true,true,true,true,false]]){
+      state.meta.settings.visibleLayers=mask;
+      const groups=displayLinks(buildIndex()),view=buildSvg('export'),labels=new Map(view.projectionLabels.map(p=>[p.id,p.label]));
+      assert(groups.length===5&&groups.every(g=>!g.projected&&g.members.length===1)&&view.projectionPadding.some(n=>n>0),'#95 P2-03 非投影の実端点と迂回 '+style);
+      assert(splitIds.every(id=>labels.get(id)==='組織自体 1本（分割）')&&mergeIds.every(id=>labels.get(id)==='組織自体 1本（統合）'),'#95 P2-03 迂回で失う組織分割統合の補足 '+style);
+      assert(!labels.has(singleId)&&!view.legendUsed.has('split')&&!view.legendUsed.has('merge')&&!/NaN|Infinity|undefined/.test(view.svg),'#95 P2-03 単独リンクに偽の関係を付けない '+style);
+      assert(data()===before,'#95 P2-03 保存・CSV・品質不変 '+style);
+    }
+  }
+}
+{
   // #95 独立監査 P2-02：投影集約の両端の印刷参照に元リンク本数・種類を保持。
   const s=defaultState(),c=mkNode(2,'現行部'),r=mkNode(2,'改正後部'),cs=mkNode(3,'現行課'),rs=mkNode(3,'改正後課');
   r.originId=c.id;rs.originId=cs.id;c.children=[cs];r.children=[rs];s.current=[c];s.revised=[r];
