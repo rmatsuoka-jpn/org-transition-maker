@@ -2873,7 +2873,10 @@ function buildSvgLayout(mode, options = {}){
     if (!scopes.has(scope)) scopes.set(scope, []);
     scopes.get(scope).push(item);
   };
-  const trunkDone = new Set(), hasProjectionLabels=items.some(o=>o.l.projected||o.parallel);
+  // 実端点が可視の組織リンクでも、取り付きの迂回で共通幹を失う場合は補足する。
+  // 単独の非投影リンクには新しいラベルを付けない。
+  const needsProjectionLabel=o=>o.l.projected||o.parallel||((o.aAccess||o.bAccess)&&(o.l.realSplit||o.l.realMerge));
+  const trunkDone = new Set(), hasProjectionLabels=items.some(needsProjectionLabel);
   items.forEach((o,i) => {
     const { l, a, b, col } = o;
     const sel = ui.selected && ui.selected.kind === 'link' && l.members.includes(ui.selected.id) && editing;
@@ -2923,7 +2926,7 @@ function buildSvgLayout(mode, options = {}){
     }
     else if(l.fromKind==='team')addTeamBracket(a,o);
     if (l.toKind === 'team') addTeamBracket(b, o);
-    if(l.projected||o.parallel){
+    if(needsProjectionLabel(o)){
       const label=projectionLabelText(l,isSplit,isMerge);
       const fs=o.parallel?Math.min(10,LY.nfs):LY.nfs;
       labelRequests.push({o,id:l.id,label,fs,w:Math.ceil(textW(label,fs))+8,h:Math.max(16,Math.ceil((fs+4)/4)*4),d:elbow?elbowRoutePath(lanes.routes[i].points):d.slice(accessStart.length,d.length-accessEnd.length),oldX:(sx+ex)/2,oldY:(sy+ey)/2-13});
