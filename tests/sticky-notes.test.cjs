@@ -4,7 +4,7 @@ const path=require('node:path');
 const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 const testSource=String.raw`
   renderDiagram=()=>{};renderToolbar=()=>{};renderPanel=()=>{};toast=()=>{};
-  requestChoice=(spec,done)=>done(confirm(spec.title+'\n'+spec.summary)?spec.choices[0].id:spec.safe);
+  requestChoice=(spec,done)=>done(spec.safe==='none'?'none':confirm(spec.title+'\n'+spec.summary)?spec.choices[0].id:spec.safe);
   const report=[],assert=(cond,msg)=>{if(!cond)throw Error(msg);report.push(msg);};
   setState(reloadFixture(fixture));const I=buildIndex();
   const baseline=buildSvg('export'),csv=JSON.stringify(transitionRows()),checks=JSON.stringify(runChecks()),changed=JSON.stringify([...changedDepts()]);

@@ -366,6 +366,7 @@ async function main() {
       await page.locator('#impText').fill('L1,L2,L3,L4,L5,L6,状態\n,CI取込部,CI課,CI係,CI業務,,通常');
       await click('#impRun');await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
       assert(await page.locator('#importDlg').isVisible());await click('#impRun');await apply();
+      if(side==='current')await click('#actionChoices [data-choice="none"]');
       assert((await snapshot())[side][0].name==='CI取込部');await click('#btnUndo');assert.deepEqual(await snapshot(),choiceBefore);
     }
     await page.evaluate(()=>optimizeOrder());await page.locator('#actionDlg[open]').waitFor();
@@ -440,7 +441,8 @@ async function main() {
       await page.locator('#impText').fill(csv);
     };
     await import81('current',csv81);await click('#impRun');
-    if(await page.locator('#actionDlg[open]').isVisible())await apply();
+    if(await page.locator('#actionChoices [data-choice="apply"]').isVisible())await apply();
+    await click('#actionChoices [data-choice="none"]');
     const base81=await snapshot();
     await import81('revised',csv81.split('\n').map((v,i,a)=>i===0?v:a[a.length-i]).join('\n'));
     assert.equal(await page.locator('#impTree .imp-status').filter({hasText:'対応済み'}).count(),6);
@@ -635,7 +637,7 @@ async function main() {
     assert((await page.locator('#impWarnings').innerText()).includes('引用符'));
     await snap('64-01-import-warning');
     assert(!(await snapshot()).current.length);
-    await click('#impRun');await apply();
+    await click('#impRun');await apply();await click('#actionChoices [data-choice="none"]');
     const current64=await snapshot();
     const n64=await page.evaluate(()=>[...buildIndex().values()].filter(x=>x.side==='current'&&x.kind==='task').length);
     assert.equal(n64,73);assert.equal(current64.current.length,6);
@@ -1208,7 +1210,7 @@ async function main() {
       assert.equal(await guarded(),beforeConflict);
     }
     await page.locator('input[name=impMode][value=append]').check();
-    await page.locator('#impText').fill(csv7);await click('#impRun');
+    await page.locator('#impText').fill(csv7);await click('#impRun');await click('#actionChoices [data-choice="none"]');
     const addedCsv=await snapshot();assert.equal(addedCsv.current.at(-1).children[0].children[0].text,'業務');
     assert.equal(addedCsv.current.at(-1).children[0].layer,3);
     await click('#btnUndo');assert.deepEqual(await snapshot(),mixed);
@@ -1855,6 +1857,114 @@ async function main() {
     assert(await page.evaluate(()=>!dirty&&!ui.autosave));
     assert.equal(await page.evaluate(()=>localStorage.getItem(STORE_KEY)),offStored88);
     pass('#88-A 管理CSV実ダウンロード、退避JSON、取消、保存・読戻し・描画失敗、保存競合、ON/OFF、次回JSON再読込');
+    report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
+
+    // #88-B 実画面・実ファイル・Undo/Redo・コピー案内。架空データのみ。
+    await page.setViewportSize({width:1440,height:1000});
+    await page.evaluate(()=>{
+      const used=new Set(),s=schema7Blank(used),n=(l,name,status)=>schema7Node(l,name,used,status);
+      const a=n(2,'架空部'),b=n(4,'架空係'),w=n(5,'旧業務'),d=n(6,'架空詳細');
+      w.details=[d];b.children=[w];a.children=[b];s.current=[a];s.revised=[n(3,'既存改正課')];
+      setState(s);ui.autosave=true;ui.mode='edit';state.meta.title='架空編集A';commit();state.meta.title='架空編集B';commit();undo();renderAll();
+    });
+    const guardB=()=>page.evaluate(()=>JSON.stringify([state,undoStack,redoStack,lastSnap,dirty,localStorage.getItem(STORE_KEY),ui.autosave]));
+    const beforeB=await guardB(),sourceB=await snapshot();
+    const inputB=await page.evaluate(()=>managedCsvText(state,'current'));
+    const tsvB=await page.evaluate(raw=>[MANAGED_HEADER,...managedParseRows(raw)].map(r=>r.map(v=>/["\t\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v).join('\t')).join('\r\n'),inputB);
+    await fs.writeFile(path.join(out,'88b-input.csv'),inputB);
+    await fs.writeFile(path.join(out,'88b-input.tsv'),tsvB);
+    const saveB=async name=>{
+      const d=await download('mFile','#btnSave',name);assert.deepEqual(JSON.parse(d),await snapshot());
+    };
+    await saveB('88b-before.json');
+    const stableB=await guardB();
+    await menu('mFile','#btnManagedImport');
+    await page.locator('#managedImportFile').setInputFiles({name:'bad.csv',mimeType:'text/csv',buffer:Buffer.from([255])});
+    await page.waitForFunction(()=>$('#managedImportError').textContent.includes('UTF-8'));
+    assert(await page.locator('#managedImportApply').isDisabled());assert.equal(await guardB(),stableB);
+    await page.locator('#managedImportFile').setInputFiles(path.join(out,'88b-input.csv'));
+    await page.waitForFunction(()=>$('#managedFileStatus').textContent.includes('読み込みました'));
+    await click('#managedImportReview');assert((await page.locator('#managedImportDiff').innerText()).includes('変更はありません'));
+    assert(await page.locator('#managedImportApply').isDisabled());await click('#managedImportCancel');assert.equal(await guardB(),stableB);
+    await menu('mFile','#btnManagedImport');await page.locator('#managedImportText').fill(tsvB);
+    await click('#managedImportReview');assert((await page.locator('#managedImportDiff').innerText()).includes('変更はありません'));await click('#managedImportCancel');
+    assert.equal(await guardB(),stableB);
+    const changedB=await page.evaluate(raw=>{
+      const rows=managedParseRows(raw);rows.find(r=>r[7]==='id:'+state.current[0].children[0].children[0].id)[5]='新業務';
+      return [MANAGED_HEADER,...rows].map(r=>r.map(managedCsvCell).join(',')).join('\r\n');
+    },inputB);
+    await fs.writeFile(path.join(out,'88b-edited.csv'),changedB);
+    await menu('mFile','#btnManagedImport');await page.locator('#managedImportFile').setInputFiles(path.join(out,'88b-edited.csv'));
+    await page.waitForFunction(()=>$('#managedFileStatus').textContent.includes('読み込みました'));
+    await click('#managedImportReview');assert(await page.locator('#managedImportApply').isDisabled());
+    assert((await page.locator('#managedImportSummary').innerText()).includes('未解決 1件'));
+    await snap('88b-unresolved');
+    const selectB=page.locator('#managedImportIssues select').first();
+    await selectB.selectOption({label:await page.evaluate(()=>managedPending.plan.issues[0].options.find(x=>x.value===state.current[0].children[0].children[0].id).label)});
+    await page.locator('#managedImportIssues button').filter({hasText:'この項目を解決'}).first().click();
+    assert(await page.locator('#managedImportApply').isEnabled());
+    await snap('88b-confirmation');assert.equal(await guardB(),stableB);
+    await click('#managedImportApply');await page.locator('#actionDlg[open]').waitFor();
+    assert((await page.locator('#actionTitle').innerText()).includes('取り込みが完了'));
+    const afterB=await snapshot();assert.equal(afterB.current[0].children[0].children[0].text,'新業務');assert.deepEqual(afterB.revised,sourceB.revised);
+    await click('#actionChoices [data-choice="csv"]');await page.locator('#actionDlg[open]').waitFor();await click('#actionChoices [data-choice="cancel"]');
+    assert.deepEqual(await snapshot(),afterB);await saveB('88b-after.json');
+    await click('#btnUndo');assert.deepEqual(await snapshot(),sourceB);await saveB('88b-undo.json');
+    await click('#btnRedo');assert.deepEqual(await snapshot(),afterB);await saveB('88b-redo.json');
+    await menu('mExport','#btnManagedCsv');const [resultB]=await Promise.all([page.waitForEvent('download'),click('#actionChoices [data-choice="current"]')]);
+    await resultB.saveAs(path.join(out,'88b-after.csv'));
+    const protectedB=await page.evaluate(()=>{
+      const finger=()=>JSON.stringify([state,undoStack,redoStack,lastSnap,dirty,localStorage.getItem(STORE_KEY),ui.selected,[...ui.foldedDepts]]);
+      const before=finger(),next=JSON.parse(JSON.stringify(state));next.current[0].name='変更試験';
+      const realRender=renderAll;
+      const mock=()=>{
+        const values=new Map([[STORE_KEY,localStorage.getItem(STORE_KEY)],[AUTOSAVE_KEY,localStorage.getItem(AUTOSAVE_KEY)],['otm:autosave:'+location.pathname,localStorage.getItem('otm:autosave:'+location.pathname)]]);
+        return {getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+      };
+      const fails=f=>{try{f();return false;}catch(e){return true;}};
+      let store=mock(),g=managedCaptureGuard(store),old=store.getItem(STORE_KEY);
+      store.setItem=()=>{throw Error('書込試験');};
+      const write=fails(()=>managedCommit(g,next,true,store))&&finger()===before&&store.getItem(STORE_KEY)===old;
+      store=mock();g=managedCaptureGuard(store);let inject=true;const get=store.getItem,set=store.setItem;
+      store.setItem=(k,v)=>{set(k,v);if(inject){inject=false;store.getItem=(key)=>{store.getItem=get;throw Error('読戻し試験');};}};
+      const read=fails(()=>managedCommit(g,next,true,store))&&finger()===before&&store.getItem(STORE_KEY)===old;
+      store=mock();g=managedCaptureGuard(store);store.setItem(STORE_KEY,'other');
+      const collision=fails(()=>managedCommit(g,next,true,store))&&finger()===before&&store.getItem(STORE_KEY)==='other';
+      store=mock();g=managedCaptureGuard(store);let draws=0;
+      renderAll=()=>{if(++draws===1)throw Error('描画試験');realRender();};
+      let draw;try{draw=fails(()=>managedCommit(g,next,true,store))&&finger()===before&&store.getItem(STORE_KEY)===old;}finally{renderAll=realRender;}
+      return {write,read,collision,draw};
+    });
+    assert.deepEqual(protectedB,{write:true,read:true,collision:true,draw:true});
+    await saveB('88b-failed-preserved.json');
+    // 別の取り込み確定から実コピー＋CSV出力。コピーのみUndoする。
+    const editedTsv=await page.evaluate(()=>{
+      const rows=managedParseRows(managedCsvText(state,'current'));rows[0][2]='修正部';
+      for(const r of rows)if(r[2]==='架空部')r[2]='修正部';
+      return [MANAGED_HEADER,...rows].map(r=>r.join('\t')).join('\r\n');
+    });
+    await fs.writeFile(path.join(out,'88b-edited.tsv'),editedTsv);
+    await menu('mFile','#btnManagedImport');await page.locator('#managedImportText').fill(editedTsv);await click('#managedImportReview');
+    assert(await page.locator('#managedImportApply').isEnabled());await click('#managedImportApply');
+    const secondB=await snapshot();
+    await click('#actionChoices [data-choice="csv"]');
+    const [copyB]=await Promise.all([page.waitForEvent('download'),click('#actionChoices [data-choice="apply"]')]);
+    await copyB.saveAs(path.join(out,'88b-copy.csv'));const copiedB=await snapshot();
+    assert.deepEqual(copiedB.current,secondB.current);assert.equal(copiedB.revised[0].name,'修正部');
+    await saveB('88b-copy.json');await click('#btnUndo');assert.deepEqual(await snapshot(),secondB);
+    await click('#btnRedo');assert.deepEqual(await snapshot(),copiedB);
+    await page.evaluate(()=>{ui.autosave=false;renderAll();});
+    const offB=await page.evaluate(()=>localStorage.getItem(STORE_KEY));
+    const offTsv=await page.evaluate(()=>{
+      const rows=managedParseRows(managedCsvText(state,'revised'));
+      rows.at(-1)[6]='修正詳細';return [MANAGED_HEADER,...rows].map(r=>r.join('\t')).join('\r\n');
+    });
+    await menu('mFile','#btnManagedImport');await page.locator('#managedImportText').fill(offTsv);await click('#managedImportReview');await click('#managedImportApply');
+    assert.equal(await page.evaluate(()=>localStorage.getItem(STORE_KEY)),offB);assert.equal((await snapshot()).revised[0].children[0].children[0].details[0].text,'修正詳細');
+    await saveB('88b-off.json');
+    report.managedImport={protected:protectedB,files:['88b-input.csv','88b-input.tsv','88b-edited.csv','88b-edited.tsv','88b-before.json','88b-after.json','88b-undo.json','88b-redo.json','88b-after.csv','88b-failed-preserved.json','88b-copy.csv','88b-copy.json','88b-off.json']};
+    pass('#88-B CSV/TSV実入力、無編集・確認・確定・Undo/Redo、保存失敗保護、コピー取消・実CSV、OFF');
+
     report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
