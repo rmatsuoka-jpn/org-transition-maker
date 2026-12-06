@@ -213,6 +213,31 @@ function schema7LayoutScenarios(quality7){
 }
 report.push(...schema7LayoutScenarios(quality7));
 {
+  setState(schema7Parse(quality7));
+  const I=buildIndex(),original=JSON.stringify(state),rows=JSON.stringify(transitionRows()),checks=JSON.stringify(runChecks());
+  const data=()=>JSON.stringify([state.current,state.revised,state.links,state.notes]);
+  const before=data(),mask=state.meta.settings.visibleLayers;
+  for(const layer of [1,2,3,4,5,6]){
+    mask[layer-1]=false;
+    const view=buildSvg('export');
+    assert(!/NaN|Infinity|undefined/.test(view.svg),'#95 描画座標 L'+layer);
+    assert([...I.values()].filter(e=>e.layer===layer||(layer===5&&e.layer===6)).every(e=>!view.anchors.org[e.node.id]&&!view.anchors.task[e.node.id]),'#95 非表示端点 L'+layer);
+    assert(data()===before&&JSON.stringify(transitionRows())===rows&&JSON.stringify(runChecks())===checks,'#95 実データ・CSV・品質不変 L'+layer);
+    mask[layer-1]=true;
+  }
+  mask.splice(0,6,false,false,false,false,true,true);
+  const work=buildSvg('export');
+  assert(schema7LayoutColumns(state,I).layers.join()==='5'&&Object.keys(work.anchors.org).length===0&&!!work.anchors.task.c_direct,'#95 業務のみ');
+  assert(schema7NextLayerMask(mask,5,false)===null,'#95 全非表示を拒否');
+  mask.splice(0,6,true,false,false,false,false,true);
+  const report95={unprojectable:[]},groups=displayLinks(I,undefined,()=>true,e=>schema7LayerEnabled(mask,e.layer),report95);
+  assert(groups.every(g=>I.get(g.fromId).layer===1&&I.get(g.toId).layer===1&&g.members.every(id=>state.links.some(l=>l.id===id))),'#95 実在祖先と元リンクID');
+  assert(groups.reduce((n,g)=>n+g.members.length,0)+report95.unprojectable.length===state.links.length,'#95 投影不能含む本数保存');
+  assert(data()===before&&schema7Parse(JSON.stringify(state)).meta.settings.visibleLayers[5]===true,'#95 L5非表示でもL6設定保存');
+  setState(schema7Parse(original));
+}
+
+{
   const q=schema7Parse(quality7),before=JSON.stringify(q),analysis=schema7Analyze(q),counts=schema7SummaryCounts(analysis);
   assert(!analysis.leaks.length&&!analysis.orphans.length,'#94-A 品質確認用JSON：業務・詳細の漏れ・出所不明なし');
   assert(counts['継続']===4&&counts['組織間移管']===1&&counts['新設']===1&&counts['廃止']===1,'#94-A 品質確認用JSON：分類と重複なし');
