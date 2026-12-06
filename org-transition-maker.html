@@ -170,6 +170,8 @@
   #managedImportDlg::backdrop{background:rgba(16,24,40,.45)}
   #managedImportDlg .dlg-b{overflow:auto;overflow-wrap:anywhere}
   #managedImportDlg textarea,#managedImportDlg select,#managedImportDlg input[type=text]{width:100%;max-width:100%;box-sizing:border-box}
+  #managedImportDlg textarea{min-height:90px;height:90px}
+  #managedImportDlg input[type=search]{width:100%;box-sizing:border-box}
   #managedImportDlg .dlg-f{flex-wrap:wrap}
   #managedImportDlg details{margin:8px 0;border:1px solid var(--line);padding:8px;border-radius:6px}
   #managedImportDlg summary{cursor:pointer;font-weight:600}
@@ -4041,7 +4043,7 @@ function panelHome(){
     guideSec('output','保存・出力',
       guideList('［ファイル］→［保存］（Ctrl+S）、［開く…］で作業再開。',
         '［出力］→画像コピー／PNG／SVG／遷移サマリー（CSV）。',
-        '［組織・業務一覧CSV］：現行／改正後の全一覧。L1〜L6は図の階層、H〜O列は管理情報。',
+        '［組織・業務一覧CSV］：現行／改正後の全一覧。L1〜L6は図の階層、H〜O列は管理情報。編集後はファイルメニューの［組織・業務一覧を取り込む］で確認・反映。',
         '［ファイル］→［改正後を次回の現行にする…］：元のJSONを先に保存し、次回用の図を作成。',
         '［印刷用紙］を選び、［印刷 / PDF］で出力。'),
       guideNote('再編集にはJSONが必要。共有端末ではブラウザ自動保存をオフにし、消去の結果を確認してください。自動保存できない場合もJSONで保存してください。'),
@@ -6537,7 +6539,7 @@ function managedCommit(g,next,strictSave=true,storage=localStorage){
   const raw=JSON.stringify(next);
   if(utf8InputBytes(raw)>INPUT_LIMITS.jsonBytes)throw Error('保存データの容量が上限を超えています');
   if(raw===g.source)return false;
-  const wrap=$('#canvasWrap'),prior={state,undoStack,redoStack,lastSnap,dirty,ui:{...ui,foldedDepts:new Set(ui.foldedDepts),multi:[...ui.multi],cursor:{...ui.cursor}},left:wrap.scrollLeft,top:wrap.scrollTop};
+  const wrap=$('#canvasWrap'),prior={state,undoStack,redoStack,lastSnap,dirty,ui:{...ui,foldedDepts:new Set(ui.foldedDepts),multi:[...ui.multi],cursor:{...ui.cursor},...(ui.search?{search:{...ui.search,ids:[...ui.search.ids]}}:{})},left:wrap.scrollLeft,top:wrap.scrollTop,panelTop:$('#panel').scrollTop,tutorialTextTop:$('#tutorialText').scrollTop};
   let attempted=false,switched=false;
   try{
     if(g.autosave&&strictSave){
@@ -6566,7 +6568,7 @@ function managedCommit(g,next,strictSave=true,storage=localStorage){
       state=prior.state;undoStack=prior.undoStack;redoStack=prior.redoStack;lastSnap=prior.lastSnap;dirty=prior.dirty;
       for(const key of Object.keys(ui))if(!Object.hasOwn(prior.ui,key))delete ui[key];
       Object.assign(ui,prior.ui);
-      try{renderAll();wrap.scrollLeft=prior.left;wrap.scrollTop=prior.top;}catch(err){screen=false;}
+      try{renderAll();wrap.scrollLeft=prior.left;wrap.scrollTop=prior.top;$('#panel').scrollTop=prior.panelTop;$('#tutorialText').scrollTop=prior.tutorialTextTop;}catch(err){screen=false;}
     }
     if(!restored)showStorageWarning('元のブラウザ保存内容を復元できません。元の図をJSONで保存してください。');
     throw Error(e.message+'\n元の図と履歴を保持しました。'+(!restored?' 保存領域の復元は確認できません。JSONで保存してください。':'')+(!screen?' 再描画に失敗しました。JSONで保存してください。':''));
@@ -6601,6 +6603,7 @@ function managedError(e){
   $('#managedImportApply').disabled=true;$('#managedImportError').textContent=e.message+' 元の図は変更していません。';
 }
 function managedReview(){
+  if(managedPending&&managedPending.session.raw===(managedFileRaw??$('#managedImportText').value)&&managedPending.session.separator===(managedFileRaw===null?'\t':',')){managedRecalculate();return;}
   managedResetPreview();
   if(managedReading)return managedError(Error('ファイルの読込が完了していません。'));
   try{
@@ -6633,6 +6636,10 @@ function managedRenderReview(p){
   issues.replaceChildren();diff.replaceChildren();
   $('#managedImportSummary').textContent='対象：'+sideName(plan.side)+' ／ 読取 '+plan.count+'件 ／ 未解決 '+plan.issues.length+'件';
   $('#managedImportApply').disabled=!!plan.issues.length||!plan.next||!plan.changed;
+  if(p.session.resolutions.size){
+    const reset=h('button',{class:'btn',type:'button',onclick:()=>{p.session.resolutions.clear();managedRecalculate();}},'確認事項の選択をやり直す');
+    issues.append(reset);
+  }
   if(plan.issues.length){
     const groups=new Map();
     for(const issue of plan.issues){if(!groups.has(issue.group))groups.set(issue.group,[]);groups.get(issue.group).push(issue);}

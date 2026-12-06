@@ -1914,7 +1914,8 @@ async function main() {
     await menu('mExport','#btnManagedCsv');const [resultB]=await Promise.all([page.waitForEvent('download'),click('#actionChoices [data-choice="current"]')]);
     await resultB.saveAs(path.join(out,'88b-after.csv'));
     const protectedB=await page.evaluate(()=>{
-      const finger=()=>JSON.stringify([state,undoStack,redoStack,lastSnap,dirty,localStorage.getItem(STORE_KEY),ui.selected,[...ui.foldedDepts]]);
+      openSearch();$('#searchQuery').value='架空';updateSearch('架空');cycleSearch(1);
+      const finger=()=>JSON.stringify([state,undoStack,redoStack,lastSnap,dirty,localStorage.getItem(STORE_KEY),ui.selected,[...ui.foldedDepts],ui.search]);
       const before=finger(),next=JSON.parse(JSON.stringify(state));next.current[0].name='変更試験';
       const realRender=renderAll;
       const mock=()=>{
@@ -1931,9 +1932,9 @@ async function main() {
       store=mock();g=managedCaptureGuard(store);store.setItem(STORE_KEY,'other');
       const collision=fails(()=>managedCommit(g,next,true,store))&&finger()===before&&store.getItem(STORE_KEY)==='other';
       store=mock();g=managedCaptureGuard(store);let draws=0;
-      renderAll=()=>{if(++draws===1)throw Error('描画試験');realRender();};
+      renderAll=()=>{if(++draws===1){renderDiagram();throw Error('描画試験');}realRender();};
       let draw;try{draw=fails(()=>managedCommit(g,next,true,store))&&finger()===before&&store.getItem(STORE_KEY)===old;}finally{renderAll=realRender;}
-      return {write,read,collision,draw};
+      closeSearch();return {write,read,collision,draw};
     });
     assert.deepEqual(protectedB,{write:true,read:true,collision:true,draw:true});
     await saveB('88b-failed-preserved.json');
