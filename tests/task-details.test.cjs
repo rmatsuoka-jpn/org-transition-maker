@@ -236,6 +236,32 @@ report.push(...schema7LayoutScenarios(quality7));
   assert(data()===before&&schema7Parse(JSON.stringify(state)).meta.settings.visibleLayers[5]===true,'#95 L5非表示でもL6設定保存');
   setState(schema7Parse(original));
 }
+{
+  // #95: 同じ投影端点に異なる意味・色が集まり、下位の実在組織も表示される図。
+  const s=defaultState(),c=mkNode(1,'架空現行局'),r=mkNode(1,'架空改正後局'),a=mkNode(2,'隠す部'),b=mkNode(2,'隠す部');
+  const t=mkNode(4,'表示する係'),u=mkNode(4,'表示する係'),p=mkTask('業務A'),q=mkTask('業務B'),v=mkTask('業務C'),w=mkTask('業務D');
+  a.children=[p,q,t];b.children=[v,w,u];c.children=[a];r.children=[b];s.current=[c];s.revised=[r];
+  const link=(relation,fromId,toId,color)=>({id:newObjectId(),relation,fromId,toId,color});
+  s.links=[link('organization',a.id,b.id,''),link('coverage',a.id,b.id,''),link('individual',p.id,v.id,'#123456'),link('individual',q.id,w.id,'#123456')];
+  s.meta.settings.visibleLayers=[true,false,false,true,false,true];s.meta.settings.alignLevel=1;
+  setState(s);
+  const index=buildIndex(),data=JSON.stringify([state.current,state.revised,state.links,state.notes]),groups=displayLinks(index);
+  assert(groups.length===3&&groups.every(g=>g.fromId===c.id&&g.toId===r.id)&&groups.some(g=>g.relation==='individual'&&g.members.length===2),'#95 同一投影端点でも意味別・元リンク本数を維持');
+  for(const style of ['curve','elbow','straight']){
+    state.meta.settings.arrowStyle=style;const view=buildSvg('edit');
+    const hits=[...view.svg.matchAll(/<path class="linkhit" d="([^"]+)"[^>]*>/g)].map(m=>m[1]);
+    assert(hits.length===3&&new Set(hits).size===3&&view.projectionPadding.some(n=>n>0)&&!view.legendUsed.has('split')&&!view.legendUsed.has('merge'),'#95 投影経路分離・上位端点迂回・偽の分割統合なし '+style);
+    assert(view.svg.includes('組織自体 1本')&&view.svg.includes('業務包括 1本')&&view.svg.includes('個別集約 2本')&&!/NaN|Infinity|undefined/.test(view.svg),'#95 投影区分・元本数・有限座標 '+style);
+    assert(JSON.stringify([state.current,state.revised,state.links,state.notes])===data,'#95 投影迂回による保存データ変更なし '+style);
+  }
+  // 同じIDの組織箱と業務箱は別の端点。上位組織の再掲で同頁に両端があれば参照不要。
+  const pages=new Map([[printAnchorKey('organization',a.id),[1]],[printAnchorKey('team',a.id),[2]],[printAnchorKey('organization',b.id),[3]],[printAnchorKey('team',b.id),[4]]]);
+  const links=[{...s.links[0],fromKind:'organization',toKind:'organization',number:1},{...s.links[1],fromKind:'team',toKind:'team',number:2}];
+  const refs=printReferences(pages,links);
+  assert(refs.size===4&&refs.get(printAnchorKey('organization',a.id)).ownPage===1&&refs.get(printAnchorKey('team',a.id)).ownPage===2,'#95 同一IDの組織と業務箱の跨ページ参照を分離');
+  pages.set(printAnchorKey('organization',a.id),[1,3]);
+  assert(printReferences(pages,links).size===2,'#95 祖先再掲で同一ページに両端があれば偽の参照を出さない');
+}
 
 {
   const q=schema7Parse(quality7),before=JSON.stringify(q),analysis=schema7Analyze(q),counts=schema7SummaryCounts(analysis);
