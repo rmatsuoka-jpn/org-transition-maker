@@ -264,6 +264,20 @@ report.push(...schema7LayoutScenarios(quality7));
 }
 
 {
+  // 異なる詳細が親業務を共有するだけで、元リンクに分割・統合はない。
+  const s=defaultState(),c=mkNode(4,'現行係'),r=mkNode(4,'改正後係');
+  const p=mkTask('現行共通親'),q=mkTask('現行別親'),v=mkTask('改正後共通親'),w=mkTask('改正後別親');
+  p.details=[mkDetail('A'),mkDetail('B')];q.details=[mkDetail('C')];v.details=[mkDetail('D'),mkDetail('E')];w.details=[mkDetail('F')];
+  c.children=[p,q];r.children=[v,w];s.current=[c];s.revised=[r];
+  const link=(fromId,toId)=>({id:newObjectId(),relation:'individual',fromId,toId,color:''});
+  s.links=[link(p.details[0].id,v.details[0].id),link(p.details[1].id,w.details[0].id),link(q.details[0].id,v.details[1].id)];
+  s.meta.settings.visibleLayers[5]=false;setState(s);
+  for(const style of ['curve','elbow','straight']){
+    state.meta.settings.arrowStyle=style;const view=buildSvg('export');
+    assert(!view.legendUsed.has('split')&&!view.legendUsed.has('merge'),'#95 詳細の共通親だけでは分割統合と表示しない '+style);
+  }
+}
+{
   const q=schema7Parse(quality7),before=JSON.stringify(q),analysis=schema7Analyze(q),counts=schema7SummaryCounts(analysis);
   assert(!analysis.leaks.length&&!analysis.orphans.length,'#94-A 品質確認用JSON：業務・詳細の漏れ・出所不明なし');
   assert(counts['継続']===4&&counts['組織間移管']===1&&counts['新設']===1&&counts['廃止']===1,'#94-A 品質確認用JSON：分類と重複なし');
