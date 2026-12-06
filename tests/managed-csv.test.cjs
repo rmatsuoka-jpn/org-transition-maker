@@ -167,3 +167,53 @@ test('#88-A 管理CSVの独立解析・可逆性・次回現行計画',()=>{
   const run=new Function('document','location','localStorage','window','assert','parseForTest','decodeName','HEADER','Buffer','performance',code+'\n('+scenarios.toString()+')();');
   run(document,{pathname:'/test'},storage,{addEventListener(){}},assert,parseForTest,decodeName,HEADER,Buffer,performance);
 });
+
+test('#88-B 本体管理入力の厳格解析・全件照合（反映前）',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'..','org-transition-maker.html'),'utf8');
+  const code=html.split('<script>')[1].split('</script>')[0].split('/* ---------- 起動 ---------- */')[0];
+  const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(){return {width:10};}};}};
+  const document={querySelector(){return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(){},body:stub};
+  const storage={getItem(){return null;},setItem(){},removeItem(){}};
+  const check=()=>{
+    let n=0;const random={getRandomValues(b){b.fill(0);new DataView(b.buffer).setUint32(0,++n);return b;}};
+    const used=new Set(),s=schema7Blank(used,random),node=(l,v,status)=>schema7Node(l,v,used,status,random);
+    const a=node(2,'架空部'),b=node(4,''),c=node(4,''),w=node(5,'=1+1'),d=node(6,'引用",\\\t\r\n😀');
+    a.children=[b,c,w];w.details=[d];s.current=[a];s.revised=[node(3,'改正課','new')];
+    const before=JSON.stringify(s);
+    for(const side of ['current','revised']){
+      const csv=managedCsvText(s,side);
+      const bytes=new TextEncoder().encode(csv);
+      const rows=managedParseInput(managedDecodeCsvBytes(bytes));
+      const result=managedMatchInput(s,rows);
+      assert.equal(result.side,side);
+      const independent=parseForTest(bytes);
+      assert.deepEqual(rows.map(r=>({names:r.names,management:r.management,status:MANAGED_STATUS[r.status]})),independent);
+      const tsv=managedParseRows(csv).map(row=>row.map(managedCsvCell).join('\t'));
+      tsv.unshift(MANAGED_HEADER.join('\t'));
+      assert.deepEqual(managedParseInput(tsv.join('\r')),rows);
+      assert.equal(managedMatchInput(s,rows.slice().reverse()).side,side);
+    }
+    const csv=managedCsvText(s,'current'),lines=csv.trimEnd().split('\r\n'),header=lines[0],first=lines[1];
+    const rejects=[header,header+'\n'+first, csv+first+'\n',csv.replace('ord:0','ord:00'),csv.replace('root:','id:x'),csv.replace('side:current','side:revised'),csv.replace('otm-managed:1','otm-managed:2'),csv.replace('fnv64:','sha256:'),csv.replace('架空部','00123'),csv.replace('架空部','t:\\q'),csv.replace('架空部','t:'+'字'.repeat(256)),csv+'\n',csv.replace(first,first.slice(0,-1)),csv.replace(first,first+',')];
+    for(const input of rejects)assert.throws(()=>managedMatchInput(s,managedParseInput(input)));
+    const fresh=JSON.parse(before);fresh.current[0].name='別部';
+    assert.throws(()=>managedMatchInput(fresh,managedParseInput(csv)));
+    const newLine=['通常','','架空部','','','新業務','','','','','','','','',''].join(',');
+    assert.equal(managedMatchInput(s,managedParseInput(csv+newLine)).rows.at(-1).id,null);
+    assert.throws(()=>managedMatchInput(s,managedParseInput(csv+newLine+',extra')));
+    for(const input of ['\uFEFF'+csv,'x'.repeat(MANAGED_LIMITS.chars+1),header+'\n'+(newLine+'\n').repeat(MANAGED_LIMITS.rows+1)])assert.throws(()=>managedParseInput(input));
+    assert.throws(()=>managedDecodeCsvBytes(Uint8Array.of(255)));
+    assert.throws(()=>managedDecodeCsvBytes(new Uint8Array(MANAGED_LIMITS.bytes+1)));
+    for(const value of ['', '総務課','t:ABC','00123','2026/12/01','\\'.repeat(255),'😀'.repeat(127)+'字','引用",\\\t\r\n']){
+      assert.equal(managedDecodeName(managedEncodeName(value)),value);
+    }
+    assert.equal(managedDecodeName(''),null);
+    assert.equal(JSON.stringify(s),before);
+    const big=schema7Blank(used,random);
+    for(let i=0;i<100;i++){const org=node(3,'架空課'+i);big.current.push(org);for(let j=0;j<49;j++)org.children.push(node(5,'架空業務'+j));}
+    const raw=managedCsvText(big,'current'),start=performance.now();
+    assert.equal(managedMatchInput(big,managedParseInput(raw)).rows.length,5000);
+    console.log('#88-B 5000行 解析・照合: '+(performance.now()-start).toFixed(1)+' ms');
+  };
+  new Function('document','location','localStorage','window','assert','parseForTest','performance',code+'\n('+check.toString()+')();')(document,{pathname:'/test'},storage,{addEventListener(){}},assert,parseForTest,performance);
+});

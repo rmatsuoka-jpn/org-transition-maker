@@ -6181,6 +6181,126 @@ function managedCsvText(s,side){
   if(new TextEncoder().encode(csv).length>MANAGED_LIMITS.bytes)throw Error('CSVの容量が上限を超えています');
   return csv;
 }
+
+/* ---------- #88-B 管理入力の厳格解析・正本照合（非破壊） ---------- */
+function managedDecodeName(cell){
+  if(cell==='')return null; // 省略。実在空名称は t:
+  if(cell.length>MANAGED_LIMITS.encoded||/[\t\r\n]/.test(cell))throw Error('名称の長さまたは符号化を確認してください');
+  let name=cell;
+  if(cell.startsWith('t:')){
+    name='';
+    const escapes={'\\':'\\',t:'\t',r:'\r',n:'\n'};
+    for(let i=2;i<cell.length;i++){
+      if(cell[i]!=='\\'){name+=cell[i];continue;}
+      const key=cell[++i];
+      if(!Object.hasOwn(escapes,key))throw Error('名称のエスケープを確認してください');
+      name+=escapes[key];
+    }
+  }else if(!managedPlainName(cell))throw Error('特殊な名称は t: を付けて入力してください');
+  validateInputText(name,'名称');
+  if(name.length>MANAGED_LIMITS.name)throw Error('名称が255 UTF-16単位を超えています');
+  return name;
+}
+function managedDecodeCsvBytes(bytes){
+  if(!(bytes instanceof Uint8Array))throw Error('CSVの読込形式が正しくありません');
+  if(bytes.byteLength>MANAGED_LIMITS.bytes)throw Error('CSVファイルの容量が上限を超えています');
+  try{return new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);}
+  catch(e){throw Error('UTF-8のCSVではありません。Excelで「CSV UTF-8」として保存してください。');}
+}
+function managedParseRows(raw,separator=','){
+  if(typeof raw!=='string'||![',','\t'].includes(separator))throw Error('管理一覧の入力形式が正しくありません');
+  if(raw.startsWith('\uFEFF'))raw=raw.slice(1);
+  if(raw.length>MANAGED_LIMITS.chars)throw Error('文字数が8 Mi UTF-16単位を超えています');
+  const rows=[];let row=[],cell='',mode=0;
+  const error=message=>{throw Error((rows.length+1)+'行目：'+message);};
+  const finishCell=()=>{
+    row.push(cell);cell='';mode=0;
+    if(row.length>MANAGED_HEADER.length)error('列数は15列必要です');
+  };
+  const finishRow=()=>{
+    finishCell();
+    if(row.length!==MANAGED_HEADER.length)error('列数は15列必要です（末尾の管理列を含む）');
+    rows.push(row);row=[];
+    if(rows.length>MANAGED_LIMITS.rows+1)error('データ行数が20,000行を超えています');
+  };
+  for(let i=0;i<raw.length;i++){
+    const ch=raw[i];
+    if(mode===2){
+      if(ch==='"'){
+        if(raw[i+1]==='"'){cell+='"';i++;}
+        else mode=3;
+      }else cell+=ch;
+      continue;
+    }
+    if(ch===separator){finishCell();continue;}
+    if(ch==='\r'||ch==='\n'){
+      finishRow();if(ch==='\r'&&raw[i+1]==='\n')i++;continue;
+    }
+    if(ch==='"'){
+      if(mode!==0)error('引用符の位置が正しくありません');
+      mode=2;continue;
+    }
+    if(mode===3)error('閉じ引用符の後に文字があります');
+    mode=1;cell+=ch;
+  }
+  if(mode===2)error('引用符が閉じていません');
+  if(row.length||cell.length||mode)finishRow();
+  const header=rows.shift();
+  if(!header||!MANAGED_HEADER.every((v,i)=>header[i]===v))throw Error('組織・業務一覧CSVの15列の見出しが必要です');
+  if(!rows.length)throw Error('既存要素のデータ行が必要です');
+  return rows;
+}
+function managedParseInput(raw,separator=','){
+  const statuses=new Map(Object.entries(MANAGED_STATUS).map(([k,v])=>[v,k]));
+  const seen=new Set();
+  const decodeId=value=>{
+    if(!value.startsWith('id:'))throw Error('管理IDの形式が正しくありません');
+    const id=value.slice(3);schema7Id(id);return id;
+  };
+  return managedParseRows(raw,separator).map((row,i)=>{
+    try{
+      const status=statuses.get(row[0]);
+      if(!status)throw Error('状態欄を確認してください');
+      const names=row.slice(1,7).map(managedDecodeName);
+      const layer=names.findLastIndex(v=>v!==null)+1;
+      if(!layer)throw Error('名称を入力してください（実在空名称は t:）');
+      const management=row.slice(7);
+      const key='row:'+(i+2);
+      if(management.every(v=>v===''))return {key,line:i+2,id:null,layer,names,status,management};
+      const [idCell,level,parent,order,diagram,side,identity,format]=management;
+      const id=decodeId(idCell);
+      if(seen.has(id))throw Error('既存IDが重複しています');
+      seen.add(id);
+      if(level!=='L'+layer)throw Error('対象階層の変更はアプリ内で行ってください');
+      if(parent!=='root:')decodeId(parent);
+      if(!/^ord:(?:0|[1-9][0-9]*)$/.test(order))throw Error('並び順の管理情報を確認してください');
+      decodeId(diagram);
+      if(!['side:current','side:revised'].includes(side)||!/^fnv64:[0-9a-f]{16}$/.test(identity)||format!=='otm-managed:1')
+        throw Error('対象側・内容照合値・形式識別を確認してください');
+      return {key,line:i+2,id,layer,names,status,management};
+    }catch(e){throw Error((i+2)+'行目：'+e.message);}
+  });
+}
+function managedMatchInput(source,rows){
+  const index=schema7Validate(source);
+  const existing=rows.filter(row=>row.id!==null);
+  if(!existing.length)throw Error('同じ図・同じ側の既存要素を含む一覧が必要です');
+  const side=existing[0].management[5].slice(5);
+  const entries=new Map([...index].filter(([,e])=>e.side===side));
+  const identity='fnv64:'+fnv1a64(schema7ContentIdentity(source,side));
+  const remaining=new Set(entries.keys());
+  for(const row of existing){
+    const entry=entries.get(row.id);
+    if(!entry||!remaining.delete(row.id))throw Error(row.line+'行目：対象側の既存IDを照合できません');
+    const expected=['id:'+row.id,'L'+entry.layer,entry.parentId===null?'root:':'id:'+entry.parentId,
+      'ord:'+entry.position,'id:'+source.diagramId,'side:'+side,identity,'otm-managed:1'];
+    if(!expected.every((v,i)=>row.management[i]===v))throw Error(row.line+'行目：管理情報または図の内容が一致しません。一覧を再出力してください。');
+    if(row.layer!==entry.layer)throw Error(row.line+'行目：対象階層の変更はアプリ内で行ってください');
+  }
+  if(remaining.size)throw Error('既存要素が'+remaining.size+'件不足しています。行を削除せず全体一覧を取り込んでください。');
+  return {side,rows,index};
+}
+
 function exportManagedCsv(side){
   try{
     // 同期処理中は他の画面操作が割り込まない。正本・履歴・表示設定は変更しない。
