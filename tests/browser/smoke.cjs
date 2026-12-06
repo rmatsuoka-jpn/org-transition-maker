@@ -889,6 +889,8 @@ async function main() {
       });
       assert.equal(summary.groups.length,3);assert(summary.groups.some(g=>g.relation==='individual'&&g.members.length===2));assert.deepEqual(summary.unprojectable,[ids.unprojectable]);assert(!summary.split&&!summary.merge);
       await snap('95-projection-group');
+      await page.locator('#diagram .projection-label rect[data-id="'+ids.members[0]+'"]').click();
+      assert((await page.locator('#panel').innerText()).includes('元リンク 2本'));
       // 透明な当たり判定パスの実座標を使い、集約矢印を実クリックする。
       const point=await page.evaluate(id=>{
         const el=[...document.querySelectorAll('#diagram .linkhit')].find(e=>e.dataset.id===id);
@@ -926,6 +928,55 @@ async function main() {
       await fs.writeFile(path.join(out,'95-projection-result.json'),JSON.stringify({summary,data},null,2));
       await loadJson(path.join(root,'samples/sample-schema7-quality.json'));await page.waitForFunction(()=>state.meta.settings.visibleLayers.every(Boolean));assert.deepEqual(await snapshot(),mixed);
       pass('#95 投影の意味別集約・投影不能・元リンク1本の解除とUndo・検索一時表示・付箋再表示・SVG/PNG/印刷DOM');
+    }
+
+    // #95 P2: Codexの密集再現。旧中間点配置を同じ描画上で再現し、新配置と比較する。
+    {
+      await loadJson(path.join(root,'samples/sample-task-details.json'));
+      await page.waitForFunction(()=>state.meta.settings.visibleLayers[5]);
+      await page.evaluate(()=>{state.meta.settings.visibleLayers[5]=false;setPanelOpen(false);renderAll();setZoom(1.07);});
+      const baseline=await snapshot(),rows=await page.evaluate(()=>JSON.stringify(transitionRows())),result=[];
+      for(const style of ['curve','elbow','straight']){
+        await page.evaluate(style=>{state.meta.settings.arrowStyle=style;renderAll();setZoom(1.07);},style);
+        const info=await page.evaluate(()=>{
+          const layout=buildSvg('edit'),svg=document.querySelector('#diagram'),labels=layout.projectionLabels;
+          const boxes=labels.map(p=>({id:p.id,label:p.label,x:p.x,y:p.y,w:p.w,h:p.h,oldX:p.oldX,oldY:p.oldY}));
+          const overlaps=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
+          const count=rs=>rs.reduce((n,a,i)=>n+rs.slice(i+1).filter(b=>overlaps(a,b)).length,0);
+          const old=boxes.map(p=>({...p,x:p.oldX-p.w/2,y:p.oldY,h:14}));
+          const elements=[...svg.querySelectorAll('.projection-label')];
+          const valid=elements.length===boxes.length&&elements.every((el,i)=>el.closest('[data-kind=link]')?.dataset.id===boxes[i].id);
+          const edit=JSON.stringify(labels.map(p=>p.label)),preview=JSON.stringify(buildSvg('preview').projectionLabels.map(p=>p.label)),output=JSON.stringify(buildSvg('export').projectionLabels.map(p=>p.label));
+          return {boxes,before:count(old),after:count(boxes),valid,consistent:edit===preview&&edit===output, W:layout.W,H:layout.H};
+        });
+        assert(info.boxes.length>1&&info.valid&&info.consistent);
+        assert(info.after<=info.before,'P2 ラベル重複を増やさない '+style);
+        const diagram=page.locator('#diagram');
+        // 実SVGを同じ倍率で撮影。全図に加え、中央のラベル領域を原寸で保存。
+        await diagram.screenshot({path:path.join(out,'95-p2-'+style+'-after-full.png')});
+        const center=async(name)=>{
+          await page.evaluate(()=>{const wrap=document.querySelector('#canvasWrap');wrap.scrollLeft=(wrap.scrollWidth-wrap.clientWidth)/2;wrap.scrollTop=0;});
+          await snap('95-p2-'+style+'-'+name);
+        };
+        await center('after-detail');
+        await page.evaluate(()=>{
+          const svg=document.querySelector('#diagram'),labels=buildSvg('edit').projectionLabels;
+          for(const [i,g] of [...svg.querySelectorAll('.projection-label')].entries()){
+            const p=labels[i],t=g.querySelector('text');g.replaceChildren(t);t.setAttribute('x',p.oldX);t.setAttribute('y',p.oldY+7+p.fs*.36);
+          }
+        });
+        await diagram.screenshot({path:path.join(out,'95-p2-'+style+'-before-full.png')});
+        await center('before-detail');
+        await page.evaluate(()=>{renderAll();setZoom(1.07);});
+        assert.equal(await page.evaluate(()=>JSON.stringify(transitionRows())),rows);
+        const actual=await snapshot();assert.deepEqual({...actual.meta.settings,arrowStyle:baseline.meta.settings.arrowStyle},baseline.meta.settings);
+        for(const key of ['current','revised','links','notes'])assert.deepEqual(actual[key],baseline[key]);
+        result.push({style,...info});
+      }
+      await fs.writeFile(path.join(out,'95-p2-label-comparison.json'),JSON.stringify(result,null,2));
+      await loadJson(path.join(root,'samples/sample-schema7-quality.json'));await page.waitForFunction(()=>state.meta.settings.visibleLayers.every(Boolean));assert.deepEqual(await snapshot(),mixed);
+      await page.evaluate(()=>{setPanelOpen(true);renderAll();});
+      pass('#95 P2 密集ラベル3線種・実SVG比較・元データとCSV不変');
     }
 
     assert.deepEqual(await page.evaluate(()=>schema7LayoutColumns(state).layers),[1,2,3,4,5]);

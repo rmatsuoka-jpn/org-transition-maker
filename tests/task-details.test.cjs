@@ -251,6 +251,8 @@ report.push(...schema7LayoutScenarios(quality7));
     state.meta.settings.arrowStyle=style;const view=buildSvg('edit');
     const hits=[...view.svg.matchAll(/<path class="linkhit" d="([^"]+)"[^>]*>/g)].map(m=>m[1]);
     assert(hits.length===3&&new Set(hits).size===3&&view.projectionPadding.some(n=>n>0)&&!view.legendUsed.has('split')&&!view.legendUsed.has('merge'),'#95 投影経路分離・上位端点迂回・偽の分割統合なし '+style);
+    assert(view.projectionLabels.length===3&&view.projectionLabels.every(p=>p.w>0&&p.h>0),'#95 集約ラベル保持 '+style);
+    for(const [i,a] of view.projectionLabels.entries())for(const b of view.projectionLabels.slice(i+1))assert(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y,'#95 ラベル同士の重複なし '+style);
     assert(view.svg.includes('組織自体 1本')&&view.svg.includes('業務包括 1本')&&view.svg.includes('個別集約 2本')&&!/NaN|Infinity|undefined/.test(view.svg),'#95 投影区分・元本数・有限座標 '+style);
     assert(JSON.stringify([state.current,state.revised,state.links,state.notes])===data,'#95 投影迂回による保存データ変更なし '+style);
   }
