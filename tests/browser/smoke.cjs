@@ -1721,6 +1721,15 @@ async function main() {
       assert(file.suggestedFilename().includes(side==='current'?'現行':'改正後'));
       assert.equal(await fingerprint88(),before88);
     }
+    // 255単位を超えた既存名称は通常編集のまま保持し、管理CSVのみ全体中止。
+    await page.evaluate(()=>{state.current[0].name='字'.repeat(256);});
+    const over88=await fingerprint88();
+    await menu('mExport','#btnManagedCsv');await click('#actionChoices [data-choice="current"]');
+    assert((await page.locator('#actionTitle').innerText()).includes('出力できませんでした'));
+    assert((await page.locator('#actionSummary').innerText()).includes('256単位'));
+    assert.equal(await fingerprint88(),over88);await click('#actionChoices [data-choice="close"]');
+    await page.evaluate(v=>{state.current[0].name=v;},old88.current[0].name);
+    assert.equal(await fingerprint88(),before88);
     await menu('mFile','#btnNextCurrent');assert(await page.locator('#nextCurrentDlg').isVisible());
     await snap('88-next-current-confirmation');
     const [backup88]=await Promise.all([page.waitForEvent('download'),click('#nextCurrentBackup')]);
@@ -1742,15 +1751,19 @@ async function main() {
       const drawStore=makeStorage();let calls=0;
       renderAll=()=>{if(++calls===1)throw Error('描画試験');realRender();};
       let drawFailed;try{drawFailed=fails(()=>switchNextCurrent(p,'次回',drawStore))&&drawStore.getItem()===old&&initial()===before;}finally{renderAll=realRender;}
+      let missingValue=null;
+      const missingStore={getItem(){return missingValue;},setItem(k,v){missingValue=v;},removeItem(){missingValue=null;}};
+      calls=0;renderAll=()=>{if(++calls===1)throw Error('描画試験');realRender();};
+      let missingRestored;try{missingRestored=fails(()=>switchNextCurrent({...p,priorStored:null},'次回',missingStore))&&missingValue===null&&initial()===before;}finally{renderAll=realRender;}
       let writes=0;const conflict=fails(()=>switchNextCurrent(p,'次回',{getItem:()=> 'other',setItem(){writes++;}}))&&writes===0&&initial()===before;
       // 予期しない値を復元で上書きしない。実保存領域ではなく模擬ストアで検証。
       let value=old,read=0;
       const foreign={getItem(){if(++read===2)value='foreign';return value;},setItem(k,v){value=v;},removeItem(){value=null;}};
       const foreignHeld=fails(()=>switchNextCurrent(p,'次回',foreign))&&value==='foreign'&&initial()===before;
       showStorageWarning('');
-      return {writeFailed,readFailed,drawFailed,conflict,foreignHeld};
+      return {writeFailed,readFailed,drawFailed,missingRestored,conflict,foreignHeld};
     });
-    assert.deepEqual(protect88,{writeFailed:true,readFailed:true,drawFailed:true,conflict:true,foreignHeld:true});
+    assert.deepEqual(protect88,{writeFailed:true,readFailed:true,drawFailed:true,missingRestored:true,conflict:true,foreignHeld:true});
     await menu('mFile','#btnNextCurrent');
     await page.locator('#nextCurrentName').fill('次回の架空図');
     await click('#nextCurrentApply');
@@ -1763,7 +1776,7 @@ async function main() {
     await saved88.saveAs(path.join(out,'88-next.json'));
     assert.deepEqual(JSON.parse(await fs.readFile(path.join(out,'88-next.json'),'utf8')),next88);
     await loadJson(path.join(out,'88-next.json'));assert.deepEqual(await snapshot(),next88);
-    await page.evaluate(()=>{state.revised=structuredClone(state.current);const used=schema7UsedIds(state);const reid=n=>{n.id=schema7NewId(used);(n.children||n.details||[]).forEach(reid);};state.revised.forEach(reid);lastSnap=JSON.stringify(state);ui.autosave=false;renderAll();});
+    await page.evaluate(()=>{const used=schema7UsedIds(state);state.revised=state.current.map(n=>schema7CloneForRevised(n,used)).filter(Boolean);lastSnap=JSON.stringify(state);ui.autosave=false;renderAll();});
     const offStored88=await page.evaluate(()=>localStorage.getItem(STORE_KEY));
     await menu('mFile','#btnNextCurrent');await click('#nextCurrentApply');
     assert(await page.evaluate(()=>!ui.autosave&&state.revised.length===0));

@@ -66,8 +66,9 @@ function scenarios(){
   const a=node(1,'局'),b=node(3,''),c=node(4,'総務課'),d=node(4,'総務課'),w=node(5,'=1+1'),z=node(6,'00123'),retired=node(6,'旧','abolished');
   w.details=[z,retired];b.children=[c,w,d];a.children=[b];s.current=[a];
   const x=node(2,'新課','new'),y=node(3,'2026/12/01','renamed'),q=node(5,'t:ABC'),detail=node(6,'引用",\\\t\r\n😀'),closed=node(3,'廃止','abolished'),all=node(5,'全廃止'),allDetail=node(6,'廃止','abolished');
-  y.prevName='旧課';y.note='前回メモ';q.autoDetailParent=true;q.details=[detail];all.details=[allDetail];closed.children=[node(5,'除外')];x.children=[y,closed,all,node(4,'')];y.children=[q];s.revised=[x];
+  y.prevName='旧課';y.note='前回メモ';y.originId=b.id;q.autoDetailParent=true;q.details=[detail];all.details=[allDetail];closed.children=[node(5,'除外')];x.children=[y,closed,all,node(4,'')];y.children=[q];s.revised=[x];
   s.notes=[{id:schema7NewId(used,random),targetId:y.id,text:'付箋',color:'yellow'}];
+  s.links=[{id:schema7NewId(used,random),fromId:b.id,toId:y.id,relation:'organization',color:''}];
   s.meta.settings.hidden=[b.id];s.meta.settings.onlyChanged=true;s.meta.settings.visibleLayers=[true,false,false,false,true,false];
   s.meta.settings.includeNotes=true;s.meta.settings.collapseUnchanged=true;s.meta.settings.omitUnchangedTasks=true;s.meta.settings.diagramWidths=[120,125,140,150,250];s.meta.settings.printPaper='A3';s.meta.settings.arrowStyle='elbow';
   const original=JSON.stringify(s),I=schema7Validate(s);
@@ -127,8 +128,8 @@ function scenarios(){
   for(const k of ['diagramSize','diagramWidths','autoTaskWidth','centerGap','arrowStyle','showLegend','showCounts','alignLevel','printPaper'])assert.deepEqual(next.meta.settings[k],s.meta.settings[k]);
   assert.deepEqual(schema7Parse(JSON.stringify(next)),next);
   assert.equal(schema7PlanCopy(next,random).revised.length,1);
-  const none=structuredClone(s);none.revised=[];assert.throws(()=>schema7PlanNextCurrent(none,random));
-  none.revised=[structuredClone(closed)];assert.throws(()=>schema7PlanNextCurrent(none,random));
+  const none=structuredClone(s);none.revised=[];none.notes=[];none.links=[];assert.throws(()=>schema7PlanNextCurrent(none,random),/改正後に組織がありません/);
+  none.revised=[structuredClone(closed)];assert.throws(()=>schema7PlanNextCurrent(none,random),/廃止対象を除くと/);
   assert.equal(JSON.stringify(s),original);
   // 代表規模の計測値をCIログへ。時間を合否の固定値にはしない。
   const big=schema7Blank(used,random);
@@ -139,6 +140,21 @@ function scenarios(){
   const start=performance.now(),raw=managedCsvText(big,'current'),elapsed=performance.now()-start;
   assert.equal(parseForTest(Buffer.from(raw)).length,5000);
   console.log('#88-A 5000行: '+elapsed.toFixed(1)+' ms, '+(raw.length-1)+' UTF-16, '+Buffer.byteLength(raw)+' bytes');
+  // 既存IDの重複、管理列混在、形式識別・階層・状態の不正を試験専用解析で拒否。
+  const first=managedCsvText(s,'current').split('\r\n')[1],header=HEADER.join(',')+'\r\n';
+  assert.throws(()=>parseForTest(header+first+'\r\n'+first));
+  for(const modified of [first.replace('otm-managed:1','otm-managed:2'),first.replace('ord:0','ord:00'),first.replace('side:current','side:other'),first.replace(',L1,',',L2,'),first.replace(/^通常/,'')])
+    assert.throws(()=>parseForTest(header+modified));
+  const rowLimit=schema7Blank(used,random),org=node(3,'架空課');
+  rowLimit.current=[org];
+  for(let i=0;i<20000;i++)org.children.push(node(5,'架空業務'));
+  assert.throws(()=>managedCsvText(rowLimit,'current'),/20,000行/);
+  const charLimit=schema7Blank(used,random),long='\\'.repeat(255);
+  let parent=node(1,long);charLimit.current=[parent];
+  for(let l=2;l<=4;l++){const child=node(l,long);parent.children=[child];parent=child;}
+  for(let i=0;i<3300;i++)parent.children.push(node(5,long));
+  assert.throws(()=>managedCsvText(charLimit,'current'),/8 Mi UTF-16/);
+
 }
 test('#88-A 管理CSVの独立解析・可逆性・次回現行計画',()=>{
   const html=fs.readFileSync(path.join(__dirname,'..','org-transition-maker.html'),'utf8');
