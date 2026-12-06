@@ -6395,7 +6395,7 @@ function switchNextCurrent(p,title,storage){
   if(utf8InputBytes(raw)>INPUT_LIMITS.jsonBytes)throw Error('新しい図の容量が上限を超えています');
   const wrap=$('#canvasWrap');
   const prior={state,undo:undoStack,redo:redoStack,lastSnap,dirty,ui:{...ui,foldedDepts:new Set(ui.foldedDepts)},
-    tutorial,tutorialJumpIndex,left:wrap.scrollLeft,top:wrap.scrollTop};
+    tutorial,tutorialJumpIndex,tutorialTextTop:$('#tutorialText').scrollTop,left:wrap.scrollLeft,top:wrap.scrollTop};
   let attempted=false,switched=false;
   try{
     if(p.autosave){
@@ -6428,7 +6428,8 @@ function switchNextCurrent(p,title,storage){
       Object.assign(ui,prior.ui);tutorial=prior.tutorial;tutorialJumpIndex=prior.tutorialJumpIndex;
       try{
         $('#searchBar').hidden=!ui.search;renderAll();
-        if(tutorial)renderTutorial();
+        // 復元時は通常のステップ移動と区別し、対象移動の順番・スクロールを変えない。
+        if(tutorial){renderTutorial(false);$('#tutorialText').scrollTop=prior.tutorialTextTop;}
         wrap.scrollLeft=prior.left;wrap.scrollTop=prior.top;
       }catch(err){screenRestored=false;}
     }
@@ -6553,7 +6554,7 @@ function tutorialMove(delta){
   if(tutorial.step===TUTORIAL_STEPS.length)$('#tutorialCreate').focus();
   else if(delta<0&&tutorial.step===0)$('#tutorialNext').focus();
 }
-function renderTutorial(){
+function renderTutorial(reveal=true){
   if(!tutorial)return;
   const step=tutorial.step,done=step===TUTORIAL_STEPS.length,info=TUTORIAL_STEPS[step];
   $('#tutorial').hidden=false;
@@ -6565,7 +6566,7 @@ function renderTutorial(){
   $('#tutorialNext').textContent=step===TUTORIAL_STEPS.length-1?'完了':'次へ';
   $('#tutorialCreate').hidden=!done;$('#tutorialAi').hidden=step!==5;
   $('#tutorialEnd').textContent=done?'サンプルで続ける':'終了（スキップ）';
-  refreshTutorialHighlights(true);
+  refreshTutorialHighlights(reveal);
 }
 function tutorialElements(){
   const visible=el=>!!el&&!!el.getClientRects?.().length;
