@@ -1781,6 +1781,12 @@ async function main() {
     await menu('mFile','#btnNextCurrent');await click('#nextCurrentApply');
     assert(await page.evaluate(()=>!ui.autosave&&state.revised.length===0));
     assert.equal(await page.evaluate(()=>localStorage.getItem(STORE_KEY)),offStored88);
+    // OFFの新図を明示的にJSON保存して、後続の画面遷移で正当な離脱警告を発生させない。
+    const [offSaved88]=await Promise.all([page.waitForEvent('download'),menu('mFile','#btnSave')]);
+    await offSaved88.saveAs(path.join(out,'88-off.json'));
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(out,'88-off.json'),'utf8')),await snapshot());
+    assert(await page.evaluate(()=>!dirty&&!ui.autosave));
+    assert.equal(await page.evaluate(()=>localStorage.getItem(STORE_KEY)),offStored88);
     pass('#88-A 管理CSV実ダウンロード、退避JSON、取消、保存・読戻し・描画失敗、保存競合、ON/OFF、次回JSON再読込');
     report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
