@@ -1967,6 +1967,198 @@ async function main() {
     pass('#88-B CSV/TSV実入力、無編集・確認・確定・Undo/Redo、保存失敗保護、コピー取消・実CSV、OFF');
 
     report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
+
+    // #88-B 残重点：実操作、失敗注入、競合、規模。既存の成功試験とは別の架空図。
+    const focusB={};
+    const startFocusB=async()=>{
+      await page.evaluate(()=>{
+        const used=new Set(),s=schema7Blank(used),n=(l,v)=>schema7Node(l,v,used);
+        const a=n(3,'架空課'),b=n(3,'別課');
+        a.children=[n(5,'架空業務甲'),n(5,'架空業務乙')];
+        s.current=[a,b];s.revised=[n(3,'既存改正課')];
+        setState(s);ui.autosave=true;ui.mode='edit';state.meta.title='架空重点試験';commit();renderAll();
+      });
+    };
+    const prepareB=async(kind='rename')=>{
+      const tsv=await page.evaluate(kind=>{
+        const rows=managedParseRows(managedCsvText(state,'current'));
+        if(kind==='empty')for(const row of rows)if(row[8]==='L3')row[0]='廃止';
+        else{} // 下の名称編集は状態編集と分離する
+        if(kind==='group')rows[0][3]='修正課';
+        if(kind==='rename')rows.find(r=>r[8]==='L5')[5]='修正業務';
+        return [MANAGED_HEADER,...rows].map(r=>r.map(v=>/["\t\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v).join('\t')).join('\r\n');
+      },kind);
+      await menu('mFile','#btnManagedImport');await page.locator('#managedImportText').fill(tsv);await click('#managedImportReview');
+      return tsv;
+    };
+    const copyChoiceB=id=>click('#actionChoices [data-choice="'+id+'"]');
+    await startFocusB();
+    const groupBeforeB=await guardB();
+    await prepareB('group');
+    assert.match(await page.locator('#managedImportSummary').innerText(),/未解決 2件/);
+    const groupB=page.locator('#managedImportIssues details').first();
+    const parentB=await page.evaluate(()=>state.current[0].id);
+    await groupB.locator('select').first().selectOption(parentB);
+    await groupB.getByRole('button',{name:'まとめて解決',exact:true}).click();
+    assert(await page.locator('#managedImportApply').isEnabled());
+    const selectedB=await page.evaluate(()=>JSON.stringify([...managedPending.session.resolutions]));
+    await click('#managedImportReview');
+    assert.equal(await page.evaluate(()=>JSON.stringify([...managedPending.session.resolutions])),selectedB);
+    await page.getByRole('button',{name:'確認事項の選択をやり直す',exact:true}).click();
+    assert(await page.locator('#managedImportApply').isDisabled());
+    assert.match(await page.locator('#managedImportSummary').innerText(),/未解決 2件/);
+    await snap('88b-focus-group');
+    await groupB.locator('select').first().selectOption(parentB);
+    await groupB.getByRole('button',{name:'まとめて解決',exact:true}).click();
+    assert(await page.locator('#managedImportApply').isEnabled());assert.equal(await guardB(),groupBeforeB);
+    await click('#managedImportApply');await copyChoiceB('none');
+    assert.deepEqual((await snapshot()).current[0].children.map(n=>n.text),['架空業務甲','架空業務乙']);
+    assert.equal((await snapshot()).current[0].name,'修正課');
+    await click('#btnUndo');assert.deepEqual((await snapshot()),JSON.parse(groupBeforeB)[0]);
+    focusB.group=true;
+    pass('#88-B 複数行の一括解決・再確認・選択やり直し・単一Undo');
+
+    // N05：全現行組織が廃止ならコピーのみを許容。確定後の空側をCSVにしない。
+    await startFocusB();await prepareB('empty');assert(await page.locator('#managedImportApply').isEnabled());
+    await click('#managedImportApply');
+    const emptyBeforeB=await snapshot();
+    assert.equal(await page.locator('#actionChoices [data-choice="csv"]').count(),0);
+    assert.match(await page.locator('#actionNote').innerText(),/CSVは出力できません/);
+    await snap('88b-focus-empty');
+    await copyChoiceB('copy');await copyChoiceB('apply');
+    assert.deepEqual((await snapshot()).revised,[]);
+    await saveB('88b-focus-empty.json');
+    await click('#btnUndo');assert.deepEqual(await snapshot(),emptyBeforeB);
+    focusB.empty=true;
+    pass('#88-B N05 全廃止時のCSV選択抑止・通常コピー・コピーのみUndo');
+
+    // 確定成功と出力成功を区別。実UIの案内を経由し、故障は関数/保存APIだけに注入する。
+    for(const failure of ['plan','commit','save','export']){
+      await startFocusB();await prepareB();
+      assert(await page.locator('#managedImportApply').isEnabled());
+      if(failure==='plan')await page.evaluate(()=>{window.__oldPlanB=schema7PlanCopy;schema7PlanCopy=()=>{throw Error('コピー計画故障試験');};});
+      await click('#managedImportApply');
+      const afterImport=await snapshot(),afterFingerprint=await guardB();
+      assert.equal(afterImport.current[0].children[0].text,'修正業務');
+      let downloads=0;const onDownload=()=>downloads++;page.on('download',onDownload);
+      if(failure==='plan'){
+        assert.match(await page.locator('#actionTitle').innerText(),/コピーを案内できません/);
+        await page.evaluate(()=>{schema7PlanCopy=window.__oldPlanB;delete window.__oldPlanB;});
+        await copyChoiceB('close');
+        assert.equal(await guardB(),afterFingerprint);
+      }else{
+        await copyChoiceB('csv');assert.match(await page.locator('#actionTitle').innerText(),/上書き/);
+        if(failure==='commit')await page.evaluate(()=>{
+          window.__oldRenderB=renderAll;let once=true;
+          renderAll=()=>{if(once){once=false;renderDiagram();throw Error('コピー確定故障試験');}window.__oldRenderB();};
+        });
+        if(failure==='save')await page.evaluate(()=>{
+          window.__oldSetB=Storage.prototype.setItem;
+          Storage.prototype.setItem=function(k,v){if(k===STORE_KEY)throw Error('コピー保存故障試験');return window.__oldSetB.call(this,k,v);};
+        });
+        if(failure==='export')await page.evaluate(()=>{
+          window.__oldDownloadB=download;
+          download=(name,blob)=>{if(name.endsWith('.csv'))throw Error('CSV出力故障試験');return window.__oldDownloadB(name,blob);};
+        });
+        if(failure==='save'){
+          const [d]=await Promise.all([page.waitForEvent('download'),copyChoiceB('apply')]);
+          await d.saveAs(path.join(out,'88b-focus-copy-save-failed.csv'));
+          assert.match(await page.locator('#storageWarning').textContent(),/コピーは確定しましたが自動保存できません/);
+          await page.evaluate(()=>{Storage.prototype.setItem=window.__oldSetB;delete window.__oldSetB;});
+          assert.equal(await page.evaluate(()=>localStorage.getItem(STORE_KEY)),JSON.parse(afterFingerprint)[5]);
+        }else{
+          await copyChoiceB('apply');
+          assert.match(await page.locator('#actionTitle').innerText(),failure==='commit'?/コピーを中止/:/一覧CSVを出力できません/);
+          await snap('88b-focus-'+failure+'-failed');
+          await page.evaluate(failure=>{
+            if(failure==='commit'){renderAll=window.__oldRenderB;delete window.__oldRenderB;}
+            else{download=window.__oldDownloadB;delete window.__oldDownloadB;}
+          },failure);
+          await copyChoiceB('close');
+        }
+        if(failure==='commit')assert.equal(await guardB(),afterFingerprint);
+        else{
+          const copied=await snapshot();
+          assert.deepEqual(copied.current,afterImport.current);
+          assert.equal(copied.revised[0].originId,copied.current[0].id);
+          assert.equal(copied.revised[0].children[0].text,'修正業務');
+          await saveB('88b-focus-copy-'+failure+'-failed.json');
+          await click('#btnUndo');assert.deepEqual(await snapshot(),afterImport);
+        }
+      }
+      page.off('download',onDownload);
+      assert.equal(downloads,failure==='save'?1:0);
+      assert.deepEqual(await snapshot(),afterImport);
+      focusB[failure]=true;
+    }
+    pass('#88-B コピー計画・確定・保存・CSV出力故障の分離と取り込み結果保持');
+
+    // プレビュー後の正本/設定/入力/保存領域の変化、及び確認開始前の保存競合。
+    for(const conflict of ['state','setting','input','stored','preexisting']){
+      await startFocusB();
+      const old=await page.evaluate(()=>localStorage.getItem(STORE_KEY));
+      if(conflict==='preexisting')await page.evaluate(()=>localStorage.setItem(STORE_KEY,'別画面の保存値'));
+      await prepareB();
+      if(conflict==='preexisting'){
+        assert(await page.locator('#managedImportApply').isDisabled());
+        assert.match(await page.locator('#managedImportError').innerText(),/保存内容が現在の図と一致しません/);
+      }else{
+        assert(await page.locator('#managedImportApply').isEnabled());
+        await page.evaluate(conflict=>{
+          if(conflict==='state')state.meta.title='確認中の別編集';
+          if(conflict==='setting')ui.autosave=false;
+          if(conflict==='input')$('#managedImportText').value+='変化';
+          if(conflict==='stored')localStorage.setItem(STORE_KEY,'別画面の保存値');
+        },conflict);
+        const before=await guardB();
+        await click('#managedImportApply');
+        assert(await page.locator('#managedImportApply').isDisabled());
+        assert.match(await page.locator('#managedImportError').innerText(),/変更|変わりました/);
+        assert.equal(await guardB(),before);
+      }
+      if(['stored','preexisting'].includes(conflict))assert.equal(await page.evaluate(()=>localStorage.getItem(STORE_KEY)),'別画面の保存値');
+      await click('#managedImportCancel');
+      await page.evaluate(old=>{if(old===null)localStorage.removeItem(STORE_KEY);else localStorage.setItem(STORE_KEY,old);},old);
+      focusB[conflict]=true;
+    }
+    pass('#88-B 確認前後の保存競合・正本・設定・入力変更による確定中止');
+
+    // 代表規模で実ブラウザの確認・反映（描画・自動保存含む）を実測。上限20000は関数テスト。
+    const timingsB=[];
+    for(const size of [500,3000]){
+      const raw=await page.evaluate(size=>{
+        const used=new Set(),s=schema7Blank(used);
+        for(let i=0;i<size/50;i++){
+          const org=schema7Node(3,'架空課'+i,used);s.current.push(org);
+          for(let j=0;j<49;j++)org.children.push(schema7Node(5,'架空業務'+j,used));
+        }
+        setState(s);ui.autosave=true;ui.mode='edit';state.meta.title='架空規模試験';commit();
+        const rows=managedParseRows(managedCsvText(state,'current'));
+        for(const row of rows)if(row[8]==='L5')row[5]='修正業務';
+        return [MANAGED_HEADER,...rows].map(r=>r.map(managedCsvCell).join(',')).join('\r\n');
+      },size);
+      const p=path.join(out,'88b-focus-'+size+'.csv');await fs.writeFile(p,raw);
+      await menu('mFile','#btnManagedImport');await page.locator('#managedImportFile').setInputFiles(p);
+      await page.waitForFunction(()=>$('#managedFileStatus').textContent.includes('読み込みました'),{},{timeout:60000});
+      const initial=await guardB();
+      const t=Date.now();await page.locator('#managedImportReview').click({timeout:60000});
+      assert(await page.locator('#managedImportApply').isEnabled({timeout:60000}));
+      const reviewMs=Date.now()-t;
+      assert.equal(await guardB(),initial);assert.match(await page.locator('#managedImportSummary').innerText(),new RegExp('読取 '+size+'件'));
+      if(size===3000)await snap('88b-focus-large');
+      const u=Date.now();await page.locator('#managedImportApply').click({timeout:60000});
+      await page.locator('#actionChoices [data-choice="none"]').waitFor({timeout:60000});const applyMs=Date.now()-u;
+      await copyChoiceB('none');
+      const actual=await page.evaluate(()=>({count:schema7Index(state).size,changed:[...schema7Index(state).values()].filter(e=>e.layer===5&&e.node.text==='修正業務').length,saved:localStorage.getItem(STORE_KEY)===JSON.stringify(state)}));
+      assert.deepEqual(actual,{count:size,changed:size-size/50,saved:true});
+      timingsB.push({size,reviewMs,applyMs,changed:actual.changed});
+      await saveB('88b-focus-'+size+'.json');
+    }
+    report.managedFocus={checks:focusB,timings:timingsB};
+    console.log('#88-B 実ブラウザ規模 '+JSON.stringify(timingsB));
+    pass('#88-B 500/3000行の実ブラウザ確認・一括反映・描画・保存');
+    report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
+
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
     try{
