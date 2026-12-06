@@ -272,3 +272,45 @@ test('#88-B 独立した一括編集候補・所属と状態の解決',()=>{
   };
   new Function('document','location','localStorage','window','assert',code+'\n('+check.toString()+')();')(document,{pathname:'/test'},storage,{addEventListener(){}},assert);
 });
+
+
+test('#88-B 例外状態・自動生成親整理・大規模再検証',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'..','org-transition-maker.html'),'utf8');
+  const code=html.split('<script>')[1].split('</script>')[0].split('/* ---------- 起動 ---------- */')[0];
+  const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(){return {width:10};}};}};
+  const document={querySelector(){return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(){},body:stub};
+  const storage={getItem(){return null;},setItem(){},removeItem(){}};
+  const check=()=>{
+    let n=0;const random={getRandomValues(b){b.fill(0);new DataView(b.buffer).setUint32(0,++n);return b;}};
+    const used=new Set(),s=schema7Blank(used,random),node=(l,v,status)=>schema7Node(l,v,used,status,random);
+    const a=node(3,'架空課'),w=node(5,'自動親'),v=node(5,'通常親'),d=node(6,'詳細'),x=node(5,'例外業務','abolished');
+    w.details=[d];w.autoDetailParent=true;a.children=[w,v,x];s.revised=[a];
+    const rows=managedParseRows(managedCsvText(s,'revised')),encode=rows=>[MANAGED_HEADER,...rows].map(r=>r.map(managedCsvCell).join(',')).join('\r\n');
+    const byId=(t,id)=>t.find(r=>r[7]==='id:'+id);
+    const changed=structuredClone(rows);byId(changed,x.id)[5]='例外改名';byId(changed,d.id)[5]='通常親';
+    const p=managedImportSession(s,encode(changed),',',random),plan=managedPlanInput(s,p);
+    assert.equal(plan.issues.length,0);assert.equal(plan.removedParents.length,1);
+    const I=schema7Validate(plan.next);
+    assert(!I.has(w.id));assert.equal(I.get(d.id).parentId,v.id);assert.equal(I.get(x.id).node.status,'abolished');
+    const protectedRows=structuredClone(changed);byId(protectedRows,w.id)[5]='独立親';
+    const protect=managedPlanInput(s,managedImportSession(s,encode(protectedRows),',',random));
+    assert.equal(protect.issues.length,0);assert.equal(protect.removedParents.length,0);
+    assert(!schema7Index(protect.next).get(w.id).node.autoDetailParent);
+    assert.equal(managedPlanInput(s,managedImportSession(s,encode(rows),',',random)).changed,false);
+    // 代表規模と上限。全行の照合・候補生成・再計算を別計測。
+    for(const size of [500,5000,20000]){
+      const big=schema7Blank(used,random);
+      for(let i=0;i<size/50;i++){
+        const org=node(3,'架空課'+i);big.current.push(org);
+        for(let j=0;j<49;j++)org.children.push(node(5,'架空業務'+j));
+      }
+      const raw=managedCsvText(big,'current'),start=performance.now();
+      const session=managedImportSession(big,raw,',',random),parsed=performance.now();
+      assert.equal(managedPlanInput(big,session).changed,false);
+      const planned=performance.now();
+      assert.equal(managedPlanInput(big,session).changed,false);
+      console.log('#88-B '+size+'行 セッション '+(parsed-start).toFixed(1)+'ms 候補 '+(planned-parsed).toFixed(1)+'ms 再検証 '+(performance.now()-planned).toFixed(1)+'ms');
+    }
+  };
+  new Function('document','location','localStorage','window','assert','performance',code+'\n('+check.toString()+')();')(document,{pathname:'/test'},storage,{addEventListener(){}},assert,performance);
+});
