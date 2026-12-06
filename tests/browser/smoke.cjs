@@ -826,6 +826,48 @@ async function main() {
     await page.waitForFunction(()=>buildIndex().has('c_bureau'));
     await assertDiagram();await click('#btnZoomFit');await snap('94-schema7-quality');
     const mixed=await snapshot();
+    // #95: 実UIから切り替え、データ・分析・出力の不変条件を確認。
+    {
+      const read95=()=>page.evaluate(()=>{
+        const {visibleLayers,...settings}=state.meta.settings;
+        const view=buildSvg('export');
+        return {data:JSON.stringify({...state,meta:{...state.meta,settings}}),rows:JSON.stringify(transitionRows()),checks:JSON.stringify(runChecks()),
+          mask:visibleLayers,columns:schema7LayoutColumns(state,buildIndex()).layers,org:Object.keys(view.anchors.org),task:Object.keys(view.anchors.task),
+          valid:!(/NaN|Infinity|undefined/.test(view.svg))};
+      });
+      const baseline=await read95(),results=[];
+      const toggle=async(layer)=>{
+        const button=page.locator('[data-menu="mView"]');
+        if(await button.getAttribute('aria-expanded')!=='true')await button.click();
+        await page.locator((layer===6?'#chkDetails':'#chkLayer'+layer)+' + span').click();
+      };
+      for(const layer of [1,2,3,4,5,6]){
+        await toggle(layer);
+        const actual=await read95();
+        assert.equal(actual.mask[layer-1],false);
+        assert.equal(actual.data,baseline.data);assert.equal(actual.rows,baseline.rows);assert.equal(actual.checks,baseline.checks);assert(actual.valid);
+        if(layer===5)assert(await page.locator('#chkDetails').isDisabled());
+        results.push({layer,columns:actual.columns,org:actual.org,task:actual.task});
+        if(await page.locator('[data-menu="mView"]').getAttribute('aria-expanded')==='true')await page.keyboard.press('Escape');
+        await click('#btnZoomFit');await snap('95-hide-L'+layer);
+        await toggle(layer);
+      }
+      for(const layer of [1,2,3,4])await toggle(layer);
+      await toggle(5);
+      const work=await read95();
+      assert.deepEqual(work.columns,[5]);assert.equal(work.org.length,0);assert(work.task.includes('c_direct'));assert.equal(work.data,baseline.data);
+      if(await page.locator('[data-menu="mView"]').getAttribute('aria-expanded')==='true')await page.keyboard.press('Escape');
+      await click('#btnZoomFit');await snap('95-work-only');
+      const saved95=await download('mFile','#btnSave','95-work-only.json');
+      assert.deepEqual(JSON.parse(saved95).meta.settings.visibleLayers,[false,false,false,false,true,true]);
+      await loadJson(path.join(out,'95-work-only.json'));await page.waitForFunction(()=>state.meta.settings.visibleLayers[0]===false);
+      assert.deepEqual(await read95(),work);
+      await fs.writeFile(path.join(out,'95-layer-comparison.json'),JSON.stringify({baseline,results,work},null,2));
+      await loadJson(path.join(root,'samples/sample-schema7-quality.json'));await page.waitForFunction(()=>state.meta.settings.visibleLayers.every(Boolean));
+      assert.deepEqual(await snapshot(),mixed);
+      pass('#95 六層実UI切替・業務のみ・全非表示拒否・保存再読込・データ比較');
+    }
+
     assert.deepEqual(await page.evaluate(()=>schema7LayoutColumns(state).layers),[1,2,3,4,5]);
     assert(await page.evaluate(()=>{const o=buildSvg('export');return ['c_direct','c_system','c_receive'].every(id=>o.anchors.task[id])&&o.anchors.org.c_empty&&!/NaN|data-kind=/.test(o.svg);}));
     await rect('node','c_bureau').click();
