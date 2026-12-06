@@ -167,3 +167,154 @@ test('#88-A 管理CSVの独立解析・可逆性・次回現行計画',()=>{
   const run=new Function('document','location','localStorage','window','assert','parseForTest','decodeName','HEADER','Buffer','performance',code+'\n('+scenarios.toString()+')();');
   run(document,{pathname:'/test'},storage,{addEventListener(){}},assert,parseForTest,decodeName,HEADER,Buffer,performance);
 });
+
+test('#88-B 本体管理入力の厳格解析・全件照合（反映前）',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'..','org-transition-maker.html'),'utf8');
+  const code=html.split('<script>')[1].split('</script>')[0].split('/* ---------- 起動 ---------- */')[0];
+  const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(){return {width:10};}};}};
+  const document={querySelector(){return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(){},body:stub};
+  const storage={getItem(){return null;},setItem(){},removeItem(){}};
+  const check=()=>{
+    let n=0;const random={getRandomValues(b){b.fill(0);new DataView(b.buffer).setUint32(0,++n);return b;}};
+    const used=new Set(),s=schema7Blank(used,random),node=(l,v,status)=>schema7Node(l,v,used,status,random);
+    const a=node(2,'架空部'),b=node(4,''),c=node(4,''),w=node(5,'=1+1'),d=node(6,'引用",\\\t\r\n😀');
+    a.children=[b,c,w];w.details=[d];s.current=[a];s.revised=[node(3,'改正課','new')];
+    const before=JSON.stringify(s);
+    for(const side of ['current','revised']){
+      const csv=managedCsvText(s,side);
+      const bytes=new TextEncoder().encode(csv);
+      const rows=managedParseInput(managedDecodeCsvBytes(bytes));
+      const result=managedMatchInput(s,rows);
+      assert.equal(result.side,side);
+      const independent=parseForTest(bytes);
+      assert.deepEqual(rows.map(r=>({names:r.names,management:r.management,status:MANAGED_STATUS[r.status]})),independent);
+      const tsv=managedParseRows(csv).map(row=>row.map(managedCsvCell).join('\t'));
+      tsv.unshift(MANAGED_HEADER.join('\t'));
+      assert.deepEqual(managedParseInput(tsv.join('\r'),'\t'),rows);
+      assert.equal(managedMatchInput(s,rows.slice().reverse()).side,side);
+    }
+    const csv=managedCsvText(s,'current'),lines=csv.trimEnd().split('\r\n'),header=lines[0],first=lines[1];
+    const rejects=[header,header+'\n'+first, csv+first+'\n',csv.replace('ord:0','ord:00'),csv.replace('root:','id:x'),csv.replace('side:current','side:revised'),csv.replace('otm-managed:1','otm-managed:2'),csv.replace('fnv64:','sha256:'),csv.replace('架空部','00123'),csv.replace('架空部','t:\\q'),csv.replace('架空部','t:'+'字'.repeat(256)),csv+'\n',csv.replace(first,first.slice(0,-1)),csv.replace(first,first+',')];
+    for(const input of rejects)assert.throws(()=>managedMatchInput(s,managedParseInput(input)));
+    const fresh=JSON.parse(before);fresh.current[0].name='別部';
+    assert.throws(()=>managedMatchInput(fresh,managedParseInput(csv)));
+    const newLine=['通常','','架空部','','','新業務','','','','','','','','',''].join(',');
+    assert.equal(managedMatchInput(s,managedParseInput(csv+newLine)).rows.at(-1).id,null);
+    assert.throws(()=>managedMatchInput(s,managedParseInput(csv+newLine+',extra')));
+    for(const input of ['\uFEFF'+csv,'x'.repeat(MANAGED_LIMITS.chars+1),header+'\n'+(newLine+'\n').repeat(MANAGED_LIMITS.rows+1)])assert.throws(()=>managedParseInput(input));
+    assert.throws(()=>managedDecodeCsvBytes(Uint8Array.of(255)));
+    assert.throws(()=>managedDecodeCsvBytes(new Uint8Array(MANAGED_LIMITS.bytes+1)));
+    for(const value of ['', '総務課','t:ABC','00123','2026/12/01','\\'.repeat(255),'😀'.repeat(127)+'字','引用",\\\t\r\n']){
+      assert.equal(managedDecodeName(managedEncodeName(value)),value);
+    }
+    // 操作ガイドの入力例が本体の復号規則と一致すること。
+    for(const [cell,name] of [['t:00123','00123'],['t:=1+1','=1+1'],['t:C:\\\\new','C:\\new'],['t:t:ABC','t:ABC'],['t:',''],['t:\\t\\n\\r','\t\n\r']]){
+      assert.equal(managedDecodeName(cell),name);
+    }
+    assert.equal(managedDecodeName(''),null);
+    assert.equal(JSON.stringify(s),before);
+    const big=schema7Blank(used,random);
+    for(let i=0;i<100;i++){const org=node(3,'架空課'+i);big.current.push(org);for(let j=0;j<49;j++)org.children.push(node(5,'架空業務'+j));}
+    const raw=managedCsvText(big,'current'),start=performance.now();
+    assert.equal(managedMatchInput(big,managedParseInput(raw)).rows.length,5000);
+    console.log('#88-B 5000行 解析・照合: '+(performance.now()-start).toFixed(1)+' ms');
+  };
+  new Function('document','location','localStorage','window','assert','parseForTest','performance',code+'\n('+check.toString()+')();')(document,{pathname:'/test'},storage,{addEventListener(){}},assert,parseForTest,performance);
+});
+
+test('#88-B 独立した一括編集候補・所属と状態の解決',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'..','org-transition-maker.html'),'utf8');
+  const code=html.split('<script>')[1].split('</script>')[0].split('/* ---------- 起動 ---------- */')[0];
+  const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(){return {width:10};}};}};
+  const document={querySelector(){return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(){},body:stub};
+  const storage={getItem(){return null;},setItem(){},removeItem(){}};
+  const check=()=>{
+    let n=0;const random={getRandomValues(b){b.fill(0);new DataView(b.buffer).setUint32(0,++n);return b;}};
+    const used=new Set(),s=schema7Blank(used,random),node=(l,v,status)=>schema7Node(l,v,used,status,random);
+    const a=node(2,'架空部'),b=node(4,''),c=node(4,''),w=node(5,'業務'),d=node(6,'詳細','abolished'),e=node(6,'別詳細');
+    a.children=[b,c,w];w.details=[d,e];s.current=[a];s.revised=[node(3,'改正課','new')];
+    const before=JSON.stringify(s),csv=managedCsvText(s,'current');
+    const plan=(raw,side='current')=>{const session=managedImportSession(s,raw,',',random);assert.equal(session.side,side);return [session,managedPlanInput(s,session)];};
+    const table=managedParseRows(csv),encode=rows=>[MANAGED_HEADER,...rows].map(r=>r.map(managedCsvCell).join(',')).join('\r\n');
+    assert.equal(plan(csv)[1].changed,false);
+    assert.equal(plan(encode(table.slice().reverse()))[1].changed,false);
+    const rename=structuredClone(table);rename[0][2]='改名部';
+    let [session,p]=plan(encode(rename));
+    assert(p.issues.length>0);assert.equal(p.next,null);
+    while(p.issues.length){
+      for(const issue of p.issues){
+        const oldId=session.ids.get(issue.key.slice(7));
+        const old=schema7Index(s).get(oldId);
+        assert(old);session.resolutions.set(issue.key,old.parentId??'root:');
+      }
+      p=managedPlanInput(s,session);
+    }
+    assert.equal(p.next.current[0].name,'改名部');
+    assert.deepEqual(p.next.current[0].children.map(x=>x.id),[b.id,c.id,w.id]);
+    assert.equal(p.next.current[0].children[2].details[0].status,'abolished');
+    const moved=structuredClone(table);
+    moved.find(row=>row[7]==='id:'+w.id)[4]='t:';
+    [session,p]=plan(encode(moved));assert(p.issues.some(x=>x.key.startsWith('parent:')));
+    session.resolutions.set(p.issues[0].key,c.id);p=managedPlanInput(s,session);
+    while(p.issues.length){
+      for(const issue of p.issues)session.resolutions.set(issue.key,w.id);
+      p=managedPlanInput(s,session);
+    }
+    assert.equal(schema7Index(p.next).get(w.id).parentId,c.id);
+    assert.equal(schema7Index(p.next).get(d.id).parentId,w.id);
+    const added=structuredClone(table);
+    added.push(['通常','','架空部','新課','','','','','','','','','','','']);
+    added.push(['通常','','架空部','新課','','新業務','','','','','','','','','']);
+    [session,p]=plan(encode(added));assert.equal(p.issues.length,0);
+    const first=p.next.current[0].children.at(-1);
+    assert.equal(first.name,'新課');assert.equal(first.children[0].text,'新業務');
+    assert.equal(managedPlanInput(s,session).next.current[0].children.at(-1).id,first.id);
+    const changed=structuredClone(table);changed.find(row=>row[7]==='id:'+w.id)[0]='廃止';
+    p=plan(encode(changed))[1];assert.equal(p.issues.length,0);
+    assert(p.next.current[0].children[2].details.every(x=>x.status==='abolished'));
+    assert.equal(JSON.stringify(s),before);
+  };
+  new Function('document','location','localStorage','window','assert',code+'\n('+check.toString()+')();')(document,{pathname:'/test'},storage,{addEventListener(){}},assert);
+});
+
+
+test('#88-B 例外状態・自動生成親整理・大規模再検証',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'..','org-transition-maker.html'),'utf8');
+  const code=html.split('<script>')[1].split('</script>')[0].split('/* ---------- 起動 ---------- */')[0];
+  const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(){return {width:10};}};}};
+  const document={querySelector(){return stub;},querySelectorAll(){return [];},createElement(){return stub;},createTextNode(){return stub;},addEventListener(){},body:stub};
+  const storage={getItem(){return null;},setItem(){},removeItem(){}};
+  const check=()=>{
+    let n=0;const random={getRandomValues(b){b.fill(0);new DataView(b.buffer).setUint32(0,++n);return b;}};
+    const used=new Set(),s=schema7Blank(used,random),node=(l,v,status)=>schema7Node(l,v,used,status,random);
+    const a=node(3,'架空課'),w=node(5,'自動親'),v=node(5,'通常親'),d=node(6,'詳細'),x=node(5,'例外業務','abolished');
+    w.details=[d];w.autoDetailParent=true;a.children=[w,v,x];s.revised=[a];
+    const rows=managedParseRows(managedCsvText(s,'revised')),encode=rows=>[MANAGED_HEADER,...rows].map(r=>r.map(managedCsvCell).join(',')).join('\r\n');
+    const byId=(t,id)=>t.find(r=>r[7]==='id:'+id);
+    const changed=structuredClone(rows);byId(changed,x.id)[5]='例外改名';byId(changed,d.id)[5]='通常親';
+    const p=managedImportSession(s,encode(changed),',',random),plan=managedPlanInput(s,p);
+    assert.equal(plan.issues.length,0);assert.equal(plan.removedParents.length,1);
+    const I=schema7Validate(plan.next);
+    assert(!I.has(w.id));assert.equal(I.get(d.id).parentId,v.id);assert.equal(I.get(x.id).node.status,'abolished');
+    const protectedRows=structuredClone(changed);byId(protectedRows,w.id)[5]='独立親';
+    const protect=managedPlanInput(s,managedImportSession(s,encode(protectedRows),',',random));
+    assert.equal(protect.issues.length,0);assert.equal(protect.removedParents.length,0);
+    assert(!schema7Index(protect.next).get(w.id).node.autoDetailParent);
+    assert.equal(managedPlanInput(s,managedImportSession(s,encode(rows),',',random)).changed,false);
+    // 代表規模と上限。全行の照合・候補生成・再計算を別計測。
+    for(const size of [500,5000,20000]){
+      const big=schema7Blank(used,random);
+      for(let i=0;i<size/50;i++){
+        const org=node(3,'架空課'+i);big.current.push(org);
+        for(let j=0;j<49;j++)org.children.push(node(5,'架空業務'+j));
+      }
+      const raw=managedCsvText(big,'current'),start=performance.now();
+      const session=managedImportSession(big,raw,',',random),parsed=performance.now();
+      assert.equal(managedPlanInput(big,session).changed,false);
+      const planned=performance.now();
+      assert.equal(managedPlanInput(big,session).changed,false);
+      console.log('#88-B '+size+'行 セッション '+(parsed-start).toFixed(1)+'ms 候補 '+(planned-parsed).toFixed(1)+'ms 再検証 '+(performance.now()-planned).toFixed(1)+'ms');
+    }
+  };
+  new Function('document','location','localStorage','window','assert','performance',code+'\n('+check.toString()+')();')(document,{pathname:'/test'},storage,{addEventListener(){}},assert,performance);
+});
