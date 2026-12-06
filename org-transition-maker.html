@@ -6637,9 +6637,17 @@ function managedRenderReview(p){
     const groups=new Map();
     for(const issue of plan.issues){if(!groups.has(issue.group))groups.set(issue.group,[]);groups.get(issue.group).push(issue);}
     const selector=(issue,keys)=>{
-      const control=issue.text?h('input',{type:'text','aria-label':issue.message,maxlength:'16384'}):
-        h('select',{'aria-label':issue.message},h('option',{value:''},'選択してください'),...issue.options.map(o=>h('option',{value:o.value},o.label)));
-      return h('div',{class:'managed-row'},control,h('button',{class:'btn',type:'button',onclick:()=>{
+      const control=issue.text?h('input',{type:'text','aria-label':issue.message,maxlength:'16384'}):h('select',{'aria-label':issue.message});
+      let search=null;
+      if(!issue.text){
+        const update=()=>{
+          const q=search?.value||'',matches=issue.options.filter(o=>o.label.includes(q)),shown=matches.slice(0,100);
+          control.replaceChildren(h('option',{value:''},matches.length>100?'候補 '+matches.length+'件：検索して絞り込んでください':'選択してください'),...shown.map(o=>h('option',{value:o.value},o.label)));
+        };
+        if(issue.options.length>100){search=h('input',{type:'search',placeholder:'所属名で候補を検索','aria-label':'所属候補の検索'});search.addEventListener('input',update);}
+        update();
+      }
+      return h('div',{class:'managed-row'},search,control,h('button',{class:'btn',type:'button',onclick:()=>{
         if(!control.value)return;
         for(const key of keys)p.session.resolutions.set(key,control.value);
         managedRecalculate();
