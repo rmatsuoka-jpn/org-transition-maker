@@ -279,6 +279,58 @@ report.push(...schema7LayoutScenarios(quality7));
     assert(!view.legendUsed.has('split')&&!view.legendUsed.has('merge'),'#95 詳細の共通親だけでは分割統合と表示しない '+style);
   }
 }
+
+{
+  // #95 独立監査 P2-01：実在しない局の非表示で真の分割・統合を失わない。
+  const s=defaultState(),c=mkNode(4,'現行係'),r=mkNode(4,'改正後係');
+  const task=(name,details)=>{const t=mkTask(name);t.details=details.map(v=>mkDetail(v));return t;};
+  const a=task('分割元',['A']),b=task('統合元1',['B']),d=task('統合元2',['D']);
+  const x=task('分割先1',['X']),y=task('分割先2',['Y']),z=task('統合先',['Z']);
+  c.children=[a,b,d];r.children=[x,y,z];s.current=[c];s.revised=[r];
+  const link=(f,t)=>({id:newObjectId(),relation:'individual',fromId:f.id,toId:t.id,color:''});
+  s.links=[link(a.details[0],x.details[0]),link(a.details[0],y.details[0]),link(b.details[0],z.details[0]),link(d.details[0],z.details[0])];
+  setState(s);const saved=JSON.stringify([state.current,state.revised,state.links,state.notes]);
+  for(const style of ['curve','elbow','straight']){
+    state.meta.settings.arrowStyle=style;
+    for(const mask of [[true,true,true,true,true,true],[true,true,true,true,true,false],[false,true,true,true,true,false]]){
+      state.meta.settings.visibleLayers=mask;const view=buildSvg('export');
+      assert(view.legendUsed.has('split')&&view.legendUsed.has('merge')&&!/NaN|Infinity|undefined/.test(view.svg),'#95 真の分割統合を維持 '+style+' '+mask.join());
+    }
+    state.meta.settings.visibleLayers=[false,false,false,true,false,true];
+    const view=buildSvg('export');
+    assert(view.projectionLabels.some(p=>p.label.includes('分割')&&p.label.includes('統合')&&p.label.includes('4本')),'#95 同じ投影端点でも真の分割統合を文字で明示 '+style);
+    assert(JSON.stringify([state.current,state.revised,state.links,state.notes])===saved,'#95 真の関係の表示は正本を変更しない '+style);
+  }
+}
+{
+  // #95 独立監査 P2-02：投影集約の両端の印刷参照に元リンク本数・種類を保持。
+  const s=defaultState(),c=mkNode(2,'現行部'),r=mkNode(2,'改正後部'),cs=mkNode(3,'現行課'),rs=mkNode(3,'改正後課');
+  r.originId=c.id;rs.originId=cs.id;c.children=[cs];r.children=[rs];s.current=[c];s.revised=[r];
+  const source=mkTask('共通移管');source.details=[mkDetail('元1'),mkDetail('元2')];
+  for(let i=0;i<8;i++){
+    const a=mkNode(4,'係'+i),b=mkNode(4,'係'+i);b.originId=a.id;cs.children.push(a);rs.children.push(b);
+    for(let j=0;j<9;j++){const k=mkTask('定例'+i+'-'+j);a.children.push(k);b.children.push(cloneTask(k,true));}
+    if(i===0)a.children.push(source);
+    const t=mkTask('移管先'+i);t.details=[mkDetail('先1'),mkDetail('先2')];b.children.push(t);
+    for(let j=0;j<2;j++)s.links.push({id:newObjectId(),relation:'individual',fromId:source.details[j].id,toId:t.details[j].id,color:''});
+  }
+  s.meta.settings.alignLevel=4;s.meta.settings.arrowStyle='elbow';s.meta.settings.visibleLayers[5]=false;setState(s);
+  for(const paper of ['A4','A3']){
+    state.meta.settings.printPaper=paper;const before=JSON.stringify(state),pages=makePrintPages(),links=displayLinks(buildIndex());
+    assert(pages&&pages.length>1,'#95 集約参照の複数頁印刷 '+paper);
+    const pageOf=id=>pages.findIndex(p=>p.anchors.task[id]);
+    const cross=links.filter(l=>pageOf(l.fromId)!==pageOf(l.toId));
+    assert(cross.length>0&&links.every(l=>l.members.length===2),'#95 ページをまたぐ集約を実際に作る '+paper);
+    for(const p of pages){
+      const expected=cross.filter(l=>[pageOf(l.fromId),pageOf(l.toId)].includes(pages.indexOf(p)));
+      const refs=[...p.svg.matchAll(/<g class="print-reference(?: print-reference-detail)?">.*?<\/g>/g)].map(m=>m[0]);
+      for(const l of expected)assert(refs.some(v=>v.includes('#'+l.number+'</text>')),'#95 集約参照番号の両端 '+paper+' #'+l.number);
+      assert(refs.filter(v=>v.includes('個別集約 2本')).length===expected.length,'#95 集約参照の種類・本数の両端 '+paper);
+      assert(!/NaN|Infinity|undefined/.test(p.svg),'#95 集約参照の有限座標 '+paper);
+    }
+    assert(JSON.stringify(state)===before,'#95 印刷時に正本を変更しない '+paper);
+  }
+}
 {
   const q=schema7Parse(quality7),before=JSON.stringify(q),analysis=schema7Analyze(q),counts=schema7SummaryCounts(analysis);
   assert(!analysis.leaks.length&&!analysis.orphans.length,'#94-A 品質確認用JSON：業務・詳細の漏れ・出所不明なし');

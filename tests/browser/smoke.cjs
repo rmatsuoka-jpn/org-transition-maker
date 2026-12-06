@@ -793,6 +793,41 @@ async function main() {
     }
     pass('#64 ページ間参照・同一番号の両端・A4/A3実PDF');
 
+    // #95 独立監査 P2-02：同じ既存の複数頁fixtureを詳細非表示の2本集約へ拡張。
+    const projectedPrint=await page.evaluate(()=>{
+      const s=structuredClone(state),I=schema7Index(s),links=s.links.slice(),source=I.get(links[0].fromId).parentTask;
+      const extra=mkDetail('移管元2');source.details.push(extra);
+      for(const l of links){
+        const t=I.get(l.toId).parentTask,d=mkDetail('移管先2');t.details.push(d);
+        s.links.push({...l,id:newObjectId(),fromId:extra.id,toId:d.id});
+      }
+      s.meta.settings.visibleLayers[5]=false;setState(s);renderAll();return state;
+    });
+    await fs.writeFile(path.join(out,'95-audit-print-fixture.json'),JSON.stringify(projectedPrint,null,2));
+    report.projectionPrint95=[];
+    for(const paper of ['A4','A3']){
+      await click('[data-menu="mExport"]');await page.locator('input[name=printPaper][value='+paper+']').check();await page.keyboard.press('Escape');
+      const expected=await page.evaluate(()=>{
+        const pages=makePrintPages(),pageOf=id=>pages.findIndex(p=>p.anchors.task[id]);
+        return displayLinks(buildIndex()).map(l=>({number:l.number,count:l.members.length,from:pageOf(l.fromId),to:pageOf(l.toId)})).filter(l=>l.from!==l.to);
+      });
+      assert(expected.length>0&&expected.every(l=>l.count===2&&l.from>=0&&l.to>=0));
+      await menu('mExport','#btnPrint');
+      const svgs=await page.locator('#printArea .printPage').evaluateAll(els=>els.map(el=>el.innerHTML));
+      for(let i=0;i<svgs.length;i++){
+        const refs=expected.filter(l=>l.from===i||l.to===i);
+        const parts=[...svgs[i].matchAll(/<g class="print-reference(?: print-reference-detail)?">.*?<\/g>/g)].map(m=>m[0]);
+        for(const l of refs)assert(parts.some(v=>v.includes('#'+l.number+'</text>')));
+        assert.equal(parts.filter(v=>v.includes('個別集約 2本')).length,refs.length);
+        await fs.writeFile(path.join(out,'95-audit-print-'+paper+'-page-'+(i+1)+'.svg'),svgs[i]);
+      }
+      report.projectionPrint95.push({paper,pages:svgs.length,expected});
+      await page.pdf({path:path.join(out,'95-audit-print-'+paper+'.pdf'),preferCSSPageSize:true,printBackground:true});
+      await page.evaluate(()=>document.querySelector('#printArea').innerHTML='');
+    }
+    pass('#95 投影集約の参照番号・種類・元本数を両端に保持 A4/A3');
+
+
     // #97 外部入力の表示・CSV実出力・SVG・印刷。架空データの文字列と保存モデルを照合する。
     const special97=await page.evaluate(()=>{
       const d=defaultState(),dep=mkNode(2,'架空部'),sec=mkNode(3,'架空課'),team=mkNode(4,'架空係');
@@ -1009,6 +1044,20 @@ async function main() {
         }
       }finally{if(oldPage)await oldPage.close();if(tempDir)await fs.rm(tempDir,{recursive:true,force:true});}
       await fs.writeFile(path.join(out,'95-p2-label-comparison.json'),JSON.stringify(result,null,2));
+      // #95 独立監査 P2-01：実在しない局を追加で非表示にしても真の分割・統合を維持。
+      const realRelations=await page.evaluate(()=>{
+        const original=state.meta.settings.visibleLayers.slice(),styles=[];
+        state.meta.settings.visibleLayers[0]=false;
+        for(const style of ['curve','elbow','straight']){
+          state.meta.settings.arrowStyle=style;const v=buildSvg('export');
+          styles.push({style,split:v.legendUsed.has('split'),merge:v.projectionLabels.some(p=>p.label.includes('統合')),finite:!(/NaN|Infinity|undefined/.test(v.svg))});
+        }
+        renderAll();return {styles,original};
+      });
+      assert(realRelations.styles.every(v=>v.split&&v.merge&&v.finite));
+      await snap('95-audit-real-relations');
+      await page.evaluate(mask=>{state.meta.settings.visibleLayers=mask;renderAll();},realRelations.original);
+      await fs.writeFile(path.join(out,'95-audit-real-relations.json'),JSON.stringify(realRelations,null,2));
       // 検索中CSVと検索終了後CSVは実ファイルで比較する。
       await menu('mView','#btnSearch');await page.locator('#searchQuery').fill('受付');
       await page.waitForFunction(()=>ui.search?.ids.length>0);
