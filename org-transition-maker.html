@@ -476,7 +476,7 @@
       <button class="btn ghost" data-menu="mFile" title="ファイル" aria-label="ファイル" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>ファイル<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="menu" id="mFile">
         <button class="mi" id="btnNew"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>新規作成</button>
-        <button class="mi" id="btnNextCurrent">改正後を次回の現行にする…</button>
+        <button class="mi" id="btnNextCurrent"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h12m-4-4 4 4-4 4M21 17H9m4-4-4 4 4 4"/></svg>改正後を次回の現行にする…</button>
         <button class="mi" id="btnTutorial"><svg class="i" viewBox="0 0 24 24"><path d="M3 5h7a2 2 0 0 1 2 2v13a3 3 0 0 0-3-3H3zM21 5h-7a2 2 0 0 0-2 2v13a3 3 0 0 1 3-3h6z"/></svg>チュートリアルを実施</button>
         <hr>
         <button class="mi" id="btnOpen"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>開く…<span class="sub">JSON</span></button>
@@ -499,7 +499,7 @@
         <button class="mi" id="btnDeptZip"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h18v14H3zM3 3h18v4H3zM12 7v3m0 2v3m0 2v2"/></svg>部ごとにPNGで保存（ZIP）</button>
         <hr>
         <button class="mi" id="btnCsv"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>遷移サマリー（CSV）<span class="sub">Excel</span></button>
-        <button class="mi" id="btnManagedCsv">組織・業務一覧CSV<span class="sub">一覧編集用</span></button>
+        <button class="mi" id="btnManagedCsv"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>組織・業務一覧CSV<span class="sub">一覧編集用</span></button>
         <label class="mrow"><input type="checkbox" id="chkIncludeNotes"> 付箋を出力に含める</label>
         <div class="mlabel">印刷用紙</div><div class="mrow"><div class="choices" id="printPaper" role="group" aria-label="印刷用紙"><label><input type="radio" name="printPaper" value="A4">A4横</label><label><input type="radio" name="printPaper" value="A3">A3横</label></div></div>
         <button class="mi" id="btnPrint"><svg class="i" viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>印刷 / PDF</button>
@@ -6385,7 +6385,7 @@ function backupNextCurrent(){
     return true;
   }catch(e){$('#nextCurrentBackupStatus').textContent='JSONを出力できませんでした。'+e.message;return false;}
 }
-function switchNextCurrent(p,title,storage=localStorage){
+function switchNextCurrent(p,title,storage){
   if(JSON.stringify(state)!==p.source||ui.autosave!==p.autosave)throw Error('図または自動保存設定が変更されました。もう一度操作してください。');
   // 編集・ドラッグ処理を途中で破棄しない。
   if(inlineName||panDrag||objectDrag||pendingRename||pendingAction)throw Error('編集中の操作を終えてから実行してください。');
@@ -6399,6 +6399,7 @@ function switchNextCurrent(p,title,storage=localStorage){
   let attempted=false,switched=false;
   try{
     if(p.autosave){
+      storage=storage??localStorage;
       if(storage.getItem(STORE_KEY)!==p.priorStored)throw Error('ブラウザの保存領域が変更されました。');
       attempted=true;storage.setItem(STORE_KEY,raw);
       if(storage.getItem(STORE_KEY)!==raw)throw Error('新しい図の保存結果を確認できません。');
