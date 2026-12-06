@@ -2688,7 +2688,7 @@ function buildSvgLayout(mode, options = {}){
   const arrows = [];
   const curve = state.meta.settings.arrowStyle === 'curve', elbow = state.meta.settings.arrowStyle === 'elbow';
   const ah = ARROW_HEAD;
-  const anchorOf=(type,id)=>type==='organization'?ctx.anchors.org[id]:type==='team'?ctx.anchors.box[id]||ctx.anchors.org[id]:ctx.anchors.task[id];
+  const anchorOf=(type,id)=>type==='organization'?ctx.anchors.org[id]:type==='team'?ctx.anchors.box[id]||(!options.printTeamBoxIds?.has(id)?ctx.anchors.org[id]:undefined):ctx.anchors.task[id];
   const items = links.map(l => ({ l, a: anchorOf(l.fromKind, l.fromId), b: anchorOf(l.toKind, l.toId), col: linkColor(l, I) })).filter(o => o.a && o.b);
   // 異なる元区分・色を同じ表示端点へ投影した場合、独立した端子と経路にする。
   const pairGroups=new Map();
@@ -2704,11 +2704,11 @@ function buildSvgLayout(mode, options = {}){
     if(!compact||type!=='organization'||a.col===undefined||a.col>=workCol)continue;
     const bandIndex=bandBounds.findIndex(b=>a.y>=b.bodyTop&&a.y<b.bottom);if(bandIndex<0)continue;
     const key=side+'|'+bandIndex,slot=routeSlots.get(key)||0;routeSlots.set(key,slot+1);
-    projectionPadding[bandIndex]=Math.max(projectionPadding[bandIndex]||0,(slot+1)*12);
+    projectionPadding[bandIndex]=Math.max(projectionPadding[bandIndex]||0,(slot+1)*24);
     const colKey=key+'|'+a.col,jogSlot=columnSlots.get(colKey)||0;columnSlots.set(colKey,jogSlot+1);
     const distance=16+jogSlot*4,nextCol=a.col+1;
     ctx.structureNeeded[side][nextCol]=Math.max(ctx.structureNeeded[side][nextCol],distance+4-widths[side][nextCol]);
-    const y=bandBounds[bandIndex].bodyTop-5-slot*12;
+    const y=bandBounds[bandIndex].bodyTop-5-slot*24;
     o[end+'Access']={actual:a,jog:a.x+dir*distance};o[end]={...a,x:center,y};
   }
   const requiredProjectionPadding=Array.from({length:projectionPadding.length},(_,i)=>projectionPadding[i]||0);
@@ -6031,7 +6031,7 @@ function makePrintPagesAtGap(centerGap,structureWidths){
   const pageH = Math.floor(full.W * (paper === 'A3' ? 279 / 404 : 192 / 281));
   const printRefRows = new Map();
   const estimatedLegend = new Set(full.legendUsed);
-  const noteOptions = { centerGap, noteSides: full.noteSides, noteWidths: full.noteWidths, structureWidths:full.structureWidths };
+  const noteOptions = { centerGap, noteSides: full.noteSides, noteWidths: full.noteWidths, structureWidths:full.structureWidths, printTeamBoxIds:new Set(Object.keys(full.anchors.box)) };
   let needed=full.structureWidths;
   const observe=p=>{needed=mergeStructureWidths(needed,p.structureWidths);return p;};
   const wider=()=>JSON.stringify(needed)!==JSON.stringify(full.structureWidths);
