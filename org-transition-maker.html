@@ -2819,6 +2819,7 @@ function buildSvgLayout(mode, options = {}){
     // 折れ線の非接続交点は見た目だけ切る。矢じり・操作用経路は同じ端点。
     // 中央部分の線種は設定を維持し、組織箱への取り付きだけを直角に迂回する。
     const start=o.aAccess,end=o.bAccess;
+    if(elbow&&!isMerge){const target=end?.actual;arrowPart([o],false,arrowHead(target?target.x-3:x2,target?target.y:y2,0,col));}
     const accessStart=start?`M${start.actual.x+3},${start.actual.y} L${start.jog},${start.actual.y} L${start.jog},${sy} L${sx},${sy} `:'';
     const accessEnd=end?` M${x2-ah*(elbow||curve?1:Math.cos(ang))},${y2-ah*(elbow||curve?0:Math.sin(ang))} L${end.jog},${y2-ah*(elbow||curve?0:Math.sin(ang))} L${end.jog},${end.actual.y} L${end.actual.x-3-ah},${end.actual.y}`:'';
     const visual=accessStart+(elbow?visiblePaths[i]:d)+accessEnd;
