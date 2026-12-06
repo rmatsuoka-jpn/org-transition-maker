@@ -6134,7 +6134,7 @@ const MANAGED_HEADER=Object.freeze(['状態','L1','L2','L3','L4','L5','L6','内�
 const MANAGED_LIMITS=Object.freeze({name:255,encoded:512,rows:20000,chars:8*1024*1024,bytes:24*1024*1024+3});
 const MANAGED_STATUS=Object.freeze({normal:'通常',new:'新設',abolished:'廃止',renamed:'名称変更'});
 function managedPlainName(name){
-  return /^[A-Za-z\u3041-\u3096\u30a1-\u30fa\u30fc\u3400-\u4dbf\u4e00-\u9fff々]+$/u.test(name)&&
+  return !/[^A-Za-z\u3041-\u3096\u30a1-\u30fa\u30fc\u3400-\u4dbf\u4e00-\u9fff々]/u.test(name)&&
     /[\u3041-\u3096\u30a1-\u30fa\u30fc\u3400-\u4dbf\u4e00-\u9fff々]/u.test(name)&&
     !(name.includes('年')&&(name.includes('月')||name.includes('日')));
 }
