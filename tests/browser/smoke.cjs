@@ -1702,13 +1702,73 @@ async function main() {
     // #88-A 実ファイル出力、元図の退避と次回現行の切替・失敗保護。
     await page.goto(pathToFileURL(path.join(root,'org-transition-maker.html')).href);
     if(await page.locator('#newProjectDlg[open]').count())await click('#projectCancel');
+
+    // P2-01: 実際の編集履歴と操作中のUIを、図の描画後に失敗する条件で復元する。
+    await page.evaluate(()=>{
+      setState(sampleState());ui.autosave=true;ui.mode='edit';ui.zoom=1.5;
+      state.meta.title='架空の復元試験A';if(!commit())throw Error('履歴A');
+      state.meta.title='架空の復元試験B';if(!commit())throw Error('履歴B');
+      undo();
+      toggleDeptFold(state.current[1].id);
+      const ids=[TUTORIAL_SAMPLE_IDS.task,TUTORIAL_SAMPLE_IDS.drag];
+      selectTask(ids[0],{});selectTask(ids[1],{ctrl:true});
+      startTutorial();tutorialMove(3);
+      if(tutorialTargets.filter(el=>el.closest('#diagram')).length!==2)throw Error('移動対象2件が必要');
+      $('#tutorialJump').click(); // 初期値1とは異なる移動位置2を作る。
+      const wrap=$('#canvasWrap');wrap.scrollLeft=120;wrap.scrollTop=160;
+    });
+    const restored88=await snapshot();
+    const rollbackUi88=await page.evaluate(()=>{
+      const wrap=$('#canvasWrap');
+      const fingerprint=()=>JSON.stringify({
+        state,undoStack,redoStack,lastSnap,dirty,stored:localStorage.getItem(STORE_KEY),autosave:ui.autosave,
+        selected:ui.selected,multi:ui.multi,anchor:ui.anchor,folded:[...ui.foldedDepts],search:ui.search??null,
+        searchHidden:$('#searchBar').hidden,query:$('#searchQuery').value,
+        tutorial,tutorialJumpIndex,tutorialHidden:$('#tutorial').hidden,
+        tutorialTextTop:$('#tutorialText').scrollTop,left:wrap.scrollLeft,top:wrap.scrollTop,zoom:ui.zoom,mode:ui.mode
+      });
+      const failAfterDraw=()=>{
+        const before=fingerprint(),source=JSON.stringify(state),priorStored=localStorage.getItem(STORE_KEY);
+        const p={source,autosave:ui.autosave,priorStored,plan:schema7PlanNextCurrent(state)};
+        const realToolbar=renderToolbar;let injected=false,failed=false;
+        renderToolbar=()=>{if(!injected){injected=true;throw Error('図描画後の失敗試験');}realToolbar();};
+        try{switchNextCurrent(p,'次回');}
+        catch(e){failed=e.message.includes('図描画後の失敗試験')&&!e.message.includes('画面の再描画に失敗');}
+        finally{renderToolbar=realToolbar;}
+        return {injected,failed,unchanged:fingerprint()===before};
+      };
+      const ready=tutorialJumpIndex===2&&ui.multi.length===2&&ui.foldedDepts.size===1&&undoStack.length===1&&redoStack.length===1&&(wrap.scrollTop>0||wrap.scrollLeft>0);
+      const tutorialResult=failAfterDraw();
+      endTutorial();openSearch();$('#searchQuery').value='管理';updateSearch('管理');
+      if(ui.search.ids.length<2)throw Error('検索対象2件以上が必要');
+      cycleSearch(1);
+      const searchResult=failAfterDraw();
+      closeSearch();renderAll();
+      return {ready,tutorialResult,searchResult};
+    });
+    assert.deepEqual(rollbackUi88,{ready:true,tutorialResult:{injected:true,failed:true,unchanged:true},searchResult:{injected:true,failed:true,unchanged:true}});
+    assert.deepEqual(await snapshot(),restored88);
+    await click('#btnUndo');assert.notEqual((await snapshot()).meta.title,restored88.meta.title);
+    await click('#btnRedo');assert.deepEqual(await snapshot(),restored88);
+    await click('#btnRedo');assert.equal((await snapshot()).meta.title,'架空の復元試験B');
+    await click('#btnUndo');assert.deepEqual(await snapshot(),restored88);
+    await page.locator('#titleInput').fill('架空の復元後編集');await page.locator('#titleInput').press('Tab');
+    assert.equal((await snapshot()).meta.title,'架空の復元後編集');
+    assert(await page.evaluate(()=>ui.autosave&&localStorage.getItem(STORE_KEY)===JSON.stringify(state)));
+    await click('#btnUndo');assert.deepEqual(await snapshot(),restored88);
+    await click('#btnRedo');assert.equal((await snapshot()).meta.title,'架空の復元後編集');
+    assert.deepEqual(JSON.parse(await download('mFile','#btnSave','88-recovered.json')),await snapshot());
+    pass('#88-A P2-01 描画途中失敗後のUI・履歴復元、編集・Undo/Redo・JSON保存・自動保存');
     await page.evaluate(()=>{
       const used=new Set(),s=schema7Blank(used),n=(l,name,status)=>schema7Node(l,name,used,status);
       const c=n(3,'現行課'),r=n(2,'改正後部'),w=n(5,'=1+1'),d=n(6,'00123'),removed=n(4,'廃止係','abolished');
       c.children=[n(5,'既存業務')];w.details=[d];r.children=[n(4,''),w,removed];
       s.current=[c];s.revised=[r];s.meta.settings.visibleLayers=[true,true,false,false,true,false];s.meta.settings.hidden=[r.id];
       s.notes=[{id:schema7NewId(used),targetId:r.id,text:'架空メモ',color:'yellow'}];
-      setState(s);ui.autosave=true;dirty=true;undoStack=['架空履歴'];redoStack=['架空再履歴'];persist();renderAll();
+      setState(s);ui.autosave=true;ui.zoom=1;
+      const title=s.meta.title;state.meta.title='架空履歴A';if(!commit())throw Error('履歴A');
+      state.meta.title=title;if(!commit())throw Error('履歴B');
+      state.meta.title='架空履歴C';if(!commit())throw Error('履歴C');undo();
     });
     const fingerprint88=()=>page.evaluate(()=>JSON.stringify([state,undoStack,redoStack,lastSnap,dirty,localStorage.getItem(STORE_KEY)]));
     const before88=await fingerprint88(),old88=await snapshot();
@@ -1772,6 +1832,13 @@ async function main() {
     assert.equal(next88.current[0].children[0].name,'');assert.equal(next88.current[0].children.length,2);
     assert.deepEqual(next88.revised,[]);assert.deepEqual(next88.notes,[]);
     assert(await page.evaluate(()=>undoStack.length===0&&redoStack.length===0&&localStorage.getItem(STORE_KEY)===JSON.stringify(state)&&state.meta.settings.visibleLayers.every(Boolean)));
+    // 新図の履歴は独立し、最初の編集を元に戻しても旧図には戻らない。
+    await page.locator('#titleInput').fill('次回の架空図・編集');await page.locator('#titleInput').press('Tab');
+    assert.equal((await snapshot()).meta.title,'次回の架空図・編集');
+    await click('#btnUndo');assert.deepEqual(await snapshot(),next88);
+    await click('#btnRedo');assert.equal((await snapshot()).meta.title,'次回の架空図・編集');
+    await click('#btnUndo');assert.deepEqual(await snapshot(),next88);
+    assert(await page.evaluate(()=>!undoStack.length&&localStorage.getItem(STORE_KEY)===JSON.stringify(state)));
     const [saved88]=await Promise.all([page.waitForEvent('download'),menu('mFile','#btnSave')]);
     await saved88.saveAs(path.join(out,'88-next.json'));
     assert.deepEqual(JSON.parse(await fs.readFile(path.join(out,'88-next.json'),'utf8')),next88);
