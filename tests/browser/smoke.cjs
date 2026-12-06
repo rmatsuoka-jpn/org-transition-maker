@@ -891,6 +891,13 @@ async function main() {
       await snap('95-projection-group');
       await page.locator('#diagram .projection-label rect[data-id="'+ids.members[0]+'"]').click();
       assert((await page.locator('#panel').innerText()).includes('元リンク 2本'));
+      await page.locator('#panel label').filter({hasText:/^青緑$/}).click();
+      const colored=await snapshot();
+      assert.deepEqual(colored.links,baseline.links.map(l=>l.id===ids.members[0]?{...l,color:'#00875F'}:l));
+      assert.equal(await page.evaluate(()=>buildSvg('edit').projectionLabels.filter(p=>p.o.l.relation==='individual').length),2);
+      await click('#btnUndo');assert.deepEqual(await snapshot(),baseline);
+      await click('#btnRedo');assert.deepEqual(await snapshot(),colored);
+      await click('#btnUndo');assert.deepEqual(await snapshot(),baseline);
       // 透明な当たり判定パスの実座標を使い、集約矢印を実クリックする。
       const point=await page.evaluate(id=>{
         const el=[...document.querySelectorAll('#diagram .linkhit')].find(e=>e.dataset.id===id);
@@ -1006,6 +1013,7 @@ async function main() {
       await menu('mView','#btnSearch');await page.locator('#searchQuery').fill('受付');
       await page.waitForFunction(()=>ui.search?.ids.length>0);
       const activeCsv=await download('mExport','#btnCsv','95-p2-search-active.csv');
+      assert(await page.evaluate(()=>!!ui.search?.ids.length),'CSV出力中も検索状態を保持');
       await page.keyboard.press('Escape');
       if(await page.locator('#searchBar').isVisible())await page.keyboard.press('Escape');
       const closedCsv=await download('mExport','#btnCsv','95-p2-search-closed.csv');
@@ -1022,6 +1030,32 @@ async function main() {
       });
       assert(optimized.planned&&optimized.same&&optimized.undone);
       if(optimized.applied)assert(optimized.redone&&optimized.before>optimized.after);
+      // 確実に交差のある最小架空ケースで、整列適用・所属保持・Undo/Redoまで確認。
+      const optimizedApplied=await page.evaluate(()=>{
+        const s=defaultState(),c=mkNode(4,'架空現行係'),r=mkNode(4,'架空改正後係'),a=mkTask('A'),b=mkTask('B'),x=mkTask('A'),y=mkTask('B');
+        c.children=[a,b];r.children=[y,x];s.current=[c];s.revised=[r];
+        s.links=[{id:newObjectId(),relation:'individual',fromId:a.id,toId:x.id,color:''},{id:newObjectId(),relation:'individual',fromId:b.id,toId:y.id,color:''}];
+        s.meta.title='架空の交差確認';s.meta.settings.visibleLayers[5]=false;s.meta.settings.alignLevel=4;
+        setState(s);renderAll();
+        const original=JSON.stringify(state),plan=planOrderOptimization(),planned=JSON.stringify(state)===original;
+        const applied=applyOrderOptimization(plan),after=JSON.stringify(state),originalState=JSON.parse(original);
+        const sorted=v=>JSON.stringify([...v].sort((a,b)=>a.id.localeCompare(b.id)));
+        const same=JSON.stringify(state.current)===JSON.stringify(originalState.current)&&JSON.stringify(state.links)===JSON.stringify(originalState.links)&&JSON.stringify(state.notes)===JSON.stringify(originalState.notes)&&JSON.stringify(state.meta)===JSON.stringify(originalState.meta)&&state.revised[0].id===r.id&&sorted(state.revised[0].children)===sorted(originalState.revised[0].children);
+        if(applied)undo();const undone=JSON.stringify(state)===original;
+        if(applied)redo();const redone=JSON.stringify(state)===after;
+        return {before:plan.before,after:plan.after,planned,applied,same,undone,redone};
+      });
+      assert(optimizedApplied.applied&&optimizedApplied.before>optimizedApplied.after&&optimizedApplied.planned&&optimizedApplied.same&&optimizedApplied.undone&&optimizedApplied.redone);
+      await loadJson(path.join(root,'samples/sample-elbow-arrows.json'));
+      await page.waitForFunction(title=>state.meta.title===title,"【サンプル】折れ線・曲線・直線の比較");
+      const elbowCheck=await page.evaluate(()=>{
+        const before=JSON.stringify([state.current,state.revised,state.links,state.notes]),rows=JSON.stringify(transitionRows());
+        state.meta.settings.visibleLayers[5]=false;state.meta.settings.arrowStyle='elbow';renderAll();
+        const v=buildSvg('edit');
+        return {labels:v.projectionLabels.length,valid:!(/NaN|Infinity|undefined/.test(v.svg)),data:before===JSON.stringify([state.current,state.revised,state.links,state.notes]),rows:rows===JSON.stringify(transitionRows())};
+      });
+      assert(elbowCheck.valid&&elbowCheck.data&&elbowCheck.rows);
+      await page.evaluate(()=>{setPanelOpen(false);setZoom(1.07);});await snap('95-p2-elbow-sample');
       await loadJson(path.join(root,'samples/sample-schema7-quality.json'));await page.waitForFunction(()=>state.meta.settings.visibleLayers.every(Boolean));assert.deepEqual(await snapshot(),mixed);
       const folded=await page.evaluate(()=>{
         const id='c_legacy_dept',task='c_plan_task',before=JSON.stringify(state);
@@ -1032,8 +1066,21 @@ async function main() {
         return {first,hidden,restored,unchanged:before===JSON.stringify(state)};
       });
       assert.deepEqual(folded,{first:true,hidden:true,restored:true,unchanged:true});
+      const sameName=await page.evaluate(()=>{
+        const before=JSON.stringify([state.current,state.revised,state.links,state.notes]),rows=JSON.stringify(transitionRows());
+        setLayerVisibility(2,false);setLayerVisibility(3,false);
+        const v=buildSvg('edit'),I=buildIndex(),a=I.get('r_document'),b=I.get('r_archive');
+        return {sameText:a.node.text===b.node.text,distinct:a.parentId!==b.parentId&&v.anchors.task[a.node.id]?.y!==v.anchors.task[b.node.id]?.y,affiliation:v.svg.includes('所属：')&&v.svg.includes('総務部')&&v.svg.includes('部を置かない情報課'),data:before===JSON.stringify([state.current,state.revised,state.links,state.notes]),rows:rows===JSON.stringify(transitionRows())};
+      });
+      assert.deepEqual(sameName,{sameText:true,distinct:true,affiliation:true,data:true,rows:true});
+      await page.setViewportSize({width:900,height:800});
+      await page.evaluate(()=>{setUiSize('large',false);setZoom(1.25);setPanelOpen(true);renderAll();});
+      await assertDiagram();await click('[data-menu="mView"]');assert(await page.locator('#chkLayer2').isVisible());await page.keyboard.press('Escape');
+      await page.mouse.move(2,2);await snap('95-p2-narrow-large-125');
+      await page.setViewportSize(originalViewport);await page.evaluate(()=>{setUiSize('medium',false);setZoom(1);});
+      await loadJson(path.join(root,'samples/sample-schema7-quality.json'));await page.waitForFunction(()=>state.meta.settings.visibleLayers.every(Boolean));assert.deepEqual(await snapshot(),mixed);
       await page.evaluate(()=>{setPanelOpen(true);renderAll();});
-      await fs.writeFile(path.join(out,'95-p2-remaining.json'),JSON.stringify({searchCsvEqual:true,optimized,folded},null,2));
+      await fs.writeFile(path.join(out,'95-p2-remaining.json'),JSON.stringify({searchCsvEqual:true,optimized,optimizedApplied,folded,sameName,elbowCheck,narrow:{width:900,uiSize:'large',appZoom:125}},null,2));
       pass('#95 P2 密集ラベル3線種・実SVG比較・検索CSV・折りたたみ再表示・整列データ');
     }
 
