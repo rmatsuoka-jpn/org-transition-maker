@@ -931,8 +931,8 @@ function displayLinks(I,showDetail=x=>schema7LayerEnabled(state.meta.settings.vi
     const [fromId,fromKind]=from,[toId,toKind]=to;
     const displayScope=schema7LinkScope(l,I),projected=fromId!==l.fromId||toId!==l.toId;
     const key=JSON.stringify([fromId,toId,fromKind,toKind,l.relation,displayScope,l.color]);
-    if(!groups.has(key))groups.set(key,{...l,fromId,fromKind,toId,toKind,displayScope,projected,number:i+1,members:[]});
-    const group=groups.get(key);group.projected||=projected;group.members.push(l.id);
+    if(!groups.has(key))groups.set(key,{...l,fromId,fromKind,toId,toKind,displayScope,projected,number:i+1,members:[],fromOrigins:new Set(),toOrigins:new Set()});
+    const group=groups.get(key);group.projected||=projected;group.members.push(l.id);group.fromOrigins.add(l.fromId);group.toOrigins.add(l.toId);
   });
   return [...groups.values()];
 }
@@ -2715,8 +2715,10 @@ function buildSvgLayout(mode, options = {}){
   const groupBy = keyFn => { const m = new Map(); items.forEach(o => { const k = keyFn(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }); return m; };
   const styleKey=o=>o.col+'|'+schema7LinkLegendKey(o.l,I)+(o.l.projected?'|'+o.l.relation:'');
   // 投影で生じた共通端点を、実データの分割・統合と誤認させない。
-  const splitKey=o=>o.parallel||o.aAccess||o.bAccess||compact&&o.l.projected?'projected|'+o.l.id:(o.l.relation==='organization'||o.l.projected?o.l.relation+'|':'')+o.l.fromId;
-  const mergeKey=o=>o.parallel||o.aAccess||o.bAccess||compact&&o.l.projected?'projected|'+o.l.id:o.l.toId+'|'+styleKey(o);
+  const independent=o=>o.parallel||o.aAccess||o.bAccess||compact&&o.l.projected;
+  const originKey=(l,side)=>{const origins=l[side+'Origins'];return origins.size===1?[...origins][0]:'group|'+l.id;};
+  const splitKey=o=>independent(o)?'projected|'+o.l.id:(o.l.relation==='organization'||o.l.projected?o.l.relation+'|':'')+originKey(o.l,'from');
+  const mergeKey=o=>independent(o)?'projected|'+o.l.id:originKey(o.l,'to')+'|'+styleKey(o);
   // 係移管と個別移管が同じ箱に混在するとき、括弧の端点を近くの空きへ移す。
   const individualRows={current:new Map(),revised:new Map()};
   for(const o of items)for(const [side,type,id,a] of [['current',o.l.fromKind,o.l.fromId,o.a],['revised',o.l.toKind,o.l.toId,o.b]]){
@@ -2748,7 +2750,7 @@ function buildSvgLayout(mode, options = {}){
     const x1=o.a.x+3+(splits.get(splitKey(o)).length>1?splitGap:0),x2=o.b.x-3-(isMerged(o)?mergeGap:ah);
     // 個別始点が係括弧を横切るときは、短い迂回を括弧より中央側に置く。
     const mixed=o.l.fromKind!=='team'&&teamSources.has(I.get(o.l.fromId)?.organization.id);
-    return {from:o.parallel||o.aAccess||o.bAccess?o.l.id:o.l.fromId,to:o.parallel||o.aAccess||o.bAccess?o.l.id:o.l.toId,style:styleKey(o),x1,y1:o.a.y,x2,y2:o.b.y,startJog:mixed?Math.max(x1+2,o.a.x+11):x1+2};
+    return {from:independent(o)?o.l.id:originKey(o.l,'from'),to:independent(o)?o.l.id:originKey(o.l,'to'),style:styleKey(o),x1,y1:o.a.y,x2,y2:o.b.y,startJog:mixed?Math.max(x1+2,o.a.x+11):x1+2};
   });
   // 水平経路にも迂回が発生し得るので、全枝の端点を使って中央のレーン範囲を決める。
   if(elbow)for(const b of branches){minX=Math.max(minX,b.startJog+2);maxX=Math.min(maxX,b.x2-4);}
