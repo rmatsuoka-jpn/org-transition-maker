@@ -2340,12 +2340,11 @@ function layoutNotes(ctx,I,enabled,options,totalW,margin,bandBounds,baseGap,widt
   const groups={current:[],revised:[]};
   for(const n of state.notes){
     if(allowed&&!allowed.has(n.id))continue;
-    const info=I.get(n.targetId);if(!info||!ctx.includes(n.targetId))continue;
-    const projected=info.kind==='detail'&&!ctx.showDetail(info);
-    const a=ctx.noteAnchors[projected?info.parentTask.id:n.targetId];if(!a)continue;
+    const info=I.get(n.targetId);if(!info||!ctx.includes(n.targetId)||!ctx.visible(info))continue;
+    const a=ctx.noteAnchors[n.targetId];if(!a)continue;
     const band=bandBounds.find(b=>a.y>=b.top&&a.y<b.bottom);
     if(!band)continue;
-    const content=cleanNoteText((projected?'詳細：'+info.node.text+'\n':'')+(n.text||'（メモ未入力）'));
+    const content=cleanNoteText(n.text||'（メモ未入力）');
     const lines=wrap(content,fs,noteW-pad*2-fs,false);
     groups[info.side].push({n,a,band,lines});
   }
@@ -2687,8 +2686,9 @@ function buildSvgLayout(mode, options = {}){
   const items = links.map(l => ({ l, a: anchorOf(l.fromKind, l.fromId), b: anchorOf(l.toKind, l.toId), col: linkColor(l, I) })).filter(o => o.a && o.b);
   const groupBy = keyFn => { const m = new Map(); items.forEach(o => { const k = keyFn(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }); return m; };
   const styleKey=o=>o.col+'|'+schema7LinkLegendKey(o.l,I)+(o.l.projected?'|'+o.l.relation:'');
-  const splitKey=o=>(o.l.relation==='organization'||o.l.projected?o.l.relation+'|':'')+o.l.fromId;
-  const mergeKey=o=>o.l.toId+'|'+styleKey(o);
+  // 投影で生じた共通端点を、実データの分割・統合と誤認させない。
+  const splitKey=o=>o.l.projected?'projected|'+o.l.id:(o.l.relation==='organization'?'organization|':'')+o.l.fromId;
+  const mergeKey=o=>o.l.projected?'projected|'+o.l.id:o.l.toId+'|'+styleKey(o);
   // 係移管と個別移管が同じ箱に混在するとき、括弧の端点を近くの空きへ移す。
   const individualRows={current:new Map(),revised:new Map()};
   for(const o of items)for(const [side,type,id,a] of [['current',o.l.fromKind,o.l.fromId,o.a],['revised',o.l.toKind,o.l.toId,o.b]]){
@@ -4292,14 +4292,18 @@ function copyToRevised(approved=false){
 /* ---------- リンク作成モード ---------- */
 function startLink(source){
   if (ui.mode !== 'edit') return;
-  if(!state.meta.settings.visibleLayers[5]&&(source?.type==='detail'||source?.ids?.some(id=>buildIndex().get(id)?.kind==='detail'))){state.meta.settings.visibleLayers[5]=true;commit({panel:false});}
+  const mask=state.meta.settings.visibleLayers,I=buildIndex();
+  const layers=(source?.ids||[source?.id]).map(id=>I.get(id)?.layer).filter(Boolean);
+  if(layers.some(l=>!schema7LayerEnabled(mask,l))){for(const l of layers){mask[l-1]=true;if(l===6)mask[4]=true;}commit({panel:false});}
   ui.linkMode = true; ui.linkSource = source || null; ui.pendingTarget = null;
   renderDiagram(); renderToolbar();
 }
 /* 改正後側から開始：移行先（係 または 業務）を先に決めておく */
 function startAddFrom(teamId, type = 'team'){
   if (ui.mode !== 'edit') return;
-  if(!state.meta.settings.visibleLayers[5]&&(type==='detail'||type==='detailParent')){state.meta.settings.visibleLayers[5]=true;commit({panel:false});}
+  const mask=state.meta.settings.visibleLayers,layer=buildIndex().get(teamId)?.layer;
+  const layers=[layer,...(type==='detail'||type==='detailParent'?[5,6]:type==='task'?[5]:[])].filter(Boolean);
+  if(layers.some(l=>!schema7LayerEnabled(mask,l))){for(const l of layers){mask[l-1]=true;if(l===6)mask[4]=true;}commit({panel:false});}
   ui.linkMode = true; ui.linkSource = null; ui.pendingTarget = { type, id: teamId };
   renderDiagram(); renderToolbar();
 }
