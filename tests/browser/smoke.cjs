@@ -2524,8 +2524,12 @@ async function main() {
     await click('#tutorialJump');await task105.click();
     assert(await page.evaluate(()=>tutorialTargets[0]?.id==='btnPanel'));
     await click('#btnPanel');await page.waitForFunction(()=>tutorialTargets[0]?.hasAttribute('data-tutorial-detail-add'));
-    await click('#tutorialJump');await snap('118-narrow-panel');
-    assert(await page.evaluate(()=>!$('#toast').classList.contains('show')||!tutorialIntersection($('#toast').getBoundingClientRect(),$('#panel').getBoundingClientRect())));
+    await click('#tutorialJump');
+    // 前段で実コピー通知の消失を待ったため、ここは配置確認用に同じ長さの通知を明示的に表示する。
+    await page.evaluate(()=>toast('改正後側に複製しました。廃止指定の組織・業務は複製していません。'));
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert(await page.evaluate(()=>$('#toast').classList.contains('show')&&!tutorialIntersection($('#toast').getBoundingClientRect(),$('#panel').getBoundingClientRect())&&!tutorialIntersection($('#toast').getBoundingClientRect(),$('#tutorial').getBoundingClientRect())));
+    await snap('118-narrow-panel');
     await page.waitForFunction(()=>!$('#toast').classList.contains('show'));await snap('118-narrow-panel-clear');
     const panelBefore118=await snapshot();await add118.click();
     const narrowDetail118=await page.evaluate(id=>buildIndex().get(id).node.details.at(-1).id,tutIds.task);
