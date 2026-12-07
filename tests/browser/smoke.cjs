@@ -49,7 +49,15 @@ async function main() {
       if(needsConfirm)await page.locator('#actionChoices [data-choice="apply"]').click();
     };
     const snapshot = () => page.evaluate(() => JSON.parse(JSON.stringify(state)));
-    const menu = async (m, s) => { await click('[data-menu="' + m + '"]'); await click(s); };
+    const openGroup=async id=>{
+      const group=page.locator('#'+id);
+      if(await group.count()&&!await group.evaluate(el=>el.open))await click('#'+id+'Summary');
+    };
+    const menu = async (m, s) => {
+      await click('[data-menu="' + m + '"]');
+      if(s==='#btnCopy'||s==='#btnNextCurrent')await openGroup('menuHandover');
+      await click(s);
+    };
     const snap = async name => {
       await page.evaluate(() => document.fonts.ready);
       await page.screenshot({ path: path.join(out, name + '.png'), animations: 'disabled' });
@@ -641,7 +649,7 @@ async function main() {
     const current64=await snapshot();
     const n64=await page.evaluate(()=>[...buildIndex().values()].filter(x=>x.side==='current'&&x.kind==='task').length);
     assert.equal(n64,73);assert.equal(current64.current.length,6);
-    await click('#btnCopy');
+    await menu('mFile','#btnCopy');
     if(await page.locator('#actionDlg[open]').isVisible())await apply();
     const copied64=await snapshot();
     assert(copied64.revised.length);
@@ -701,7 +709,7 @@ async function main() {
     assert(!(await page.locator('#searchCount').innerText()).includes('/0'));
     await snap('64-05-search');await page.keyboard.press('Escape');
     await click('#btnZoomIn');await click('#btnZoomFit');
-    await click('[data-menu="mExport"]');await page.locator('#chkSlideExport').check();await page.keyboard.press('Escape');
+    await click('[data-menu="mExport"]');await openGroup('menuImageOptions');await page.locator('#chkSlideExport').check();await page.keyboard.press('Escape');
     const slide64=await download('mExport','#btnPng','64-city-slide.png');
     assert.equal(slide64.readUInt32BE(16)*9,slide64.readUInt32BE(20)*16);
     const slideSvg64=(await download('mExport','#btnSvg','64-city-slide.svg')).toString('utf8');
@@ -724,7 +732,7 @@ async function main() {
     report.print64=[];
     for(const paper of ['A4','A3']){
       await click('[data-menu="mExport"]');
-      await page.locator('input[name=printPaper][value='+paper+']').check();
+      await openGroup('menuPrintOptions');await page.locator('input[name=printPaper][value='+paper+']').check();
       await page.keyboard.press('Escape');
       const printState64=await snapshot();
       await menu('mExport','#btnPrint');
@@ -779,7 +787,7 @@ async function main() {
     report.crossPage64=[];
     for(const paper of ['A4','A3']){
       await click('[data-menu="mExport"]');
-      await page.locator('input[name=printPaper][value='+paper+']').check();await page.keyboard.press('Escape');
+      await openGroup('menuPrintOptions');await page.locator('input[name=printPaper][value='+paper+']').check();await page.keyboard.press('Escape');
       const expected=await page.evaluate(()=>{
         const pages=makePrintPages(),pageOf=id=>pages.findIndex(p=>p.anchors.task[id]);
         return displayLinks(buildIndex()).map(l=>({number:l.number,from:pageOf(l.fromId),to:pageOf(l.toId)})).filter(l=>l.from!==l.to);
@@ -808,7 +816,7 @@ async function main() {
     await fs.writeFile(path.join(out,'95-audit-print-fixture.json'),JSON.stringify(projectedPrint,null,2));
     report.projectionPrint95=[];
     for(const paper of ['A4','A3']){
-      await click('[data-menu="mExport"]');await page.locator('input[name=printPaper][value='+paper+']').check();await page.keyboard.press('Escape');
+      await click('[data-menu="mExport"]');await openGroup('menuPrintOptions');await page.locator('input[name=printPaper][value='+paper+']').check();await page.keyboard.press('Escape');
       const expected=await page.evaluate(()=>{
         const pages=makePrintPages(),pageOf=id=>pages.findIndex(p=>p.anchors.task[id]);
         return displayLinks(buildIndex()).map(l=>({number:l.number,count:l.members.length,from:pageOf(l.fromId),to:pageOf(l.toId)})).filter(l=>l.from!==l.to);
@@ -2197,7 +2205,18 @@ async function main() {
     assert.match(await page.locator('#tutorialProgress').innerText(),/3 \/ 7/);
     assert.equal(await tutFingerprint(),stableTut);
     // コピーを実行するとサンプル固定IDの移管先がなくなる。案内を継続でき、Undo後に対象が復活する。
-    await click('#tutorialBack');await click('#btnCopy');await apply();
+    await click('#tutorialBack');
+    await page.waitForFunction(()=>tutorialTargets[0]?.dataset.menu==='mFile');
+    await click('[data-menu="mFile"]');
+    if(await page.locator('#menuHandover').evaluate(el=>el.open))await click('#menuHandoverSummary');
+    await page.waitForFunction(()=>tutorialTargets[0]?.id==='menuHandoverSummary');
+    await snap('117-tutorial-file');
+    await click('#menuHandoverSummary');
+    await page.waitForFunction(()=>tutorialTargets[0]?.id==='btnCopy');
+    await snap('117-tutorial-copy');
+    await click('#btnCopy');await page.locator('#actionDlg[open]').waitFor();
+    await page.keyboard.press('Escape');assert.equal(await tutFingerprint(),stableTut);
+    await menu('mFile','#btnCopy');await apply();
     assert((await snapshot()).revised.length);
     await click('#tutorialNext');await click('#tutorialNext');
     assert.match(await page.locator('#tutorialStatus').innerText(),/対象が見つからない/);
@@ -2362,6 +2381,113 @@ async function main() {
     await fs.writeFile(path.join(out,'116-ai-example-parsed.json'),JSON.stringify({source:'authored-example-not-ai-output',parsed:exampleParsed116},null,2));
     report.import116={entryPoints:true,copySuccessAndFailureInjected:true,counts:true,warning:true,conflictBlocked:true,selection:true,keyboard:true,cancelUnchanged:true,narrowBounds:true,revisedAppendAndUndo:true,exampleParsed:true,independentAiComparison:'not-run'};
     pass('#116 標準取り込み・AI導線・件数・警告と中止・取消・フォーカス・狭幅文字大');
+
+    // #117：実クリック・キーボードによるメニューの開閉と正本分離。
+    await page.waitForFunction(()=>!$('#toast').classList.contains('show'));
+    await page.setViewportSize({width:1440,height:1000});
+    await page.evaluate(()=>{setUiSize('medium',false);closeMenus();setPanelOpen(false);});
+    const fp117=()=>page.evaluate(()=>JSON.stringify({state,undoStack,redoStack,lastSnap,dirty,stored:localStorage.getItem(STORE_KEY),autosave:ui.autosave,svg:buildSvg('export').svg}));
+    const before117=await fp117();
+    const view117=page.locator('[data-menu="mView"]');
+    await view117.click();
+    assert.equal(await page.locator('#mView .menu-layer-grid > .mrow').count(),6);
+    assert.equal(await page.locator('.menu-layer-grid').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),2);
+    assert.equal(await page.locator('#toolbar > .tb-left #btnCopy,#mMore #btnCopy,#moreCopy').count(),0);
+    for(const id of ['menuDepts','menuFilter','menuLayout','menuDesign','menuScreen']){
+      if(await page.locator('#'+id).evaluate(el=>el.open))await click('#'+id+'Summary');
+    }
+    await snap('117-view-closed');
+    const deptExpected117=await page.evaluate(()=>{
+      const changed=state.meta.settings.onlyChanged?changedDepts():new Set();
+      return ['current','revised'].map(side=>sideName(side)+' '+visibleDepts(side,changed).length+'/'+scopeOrganizations(side).length+'部').join(' ／ ');
+    });
+    assert.equal(await page.locator('#deptSummaryCount').innerText(),deptExpected117);
+    await page.locator('#menuDeptsSummary').focus();
+    await page.keyboard.press('Enter');
+    assert(await page.locator('#menuDepts').evaluate(el=>el.open));
+    await page.waitForFunction(()=>localStorage.getItem('otm:menu-open:menuDepts')==='1');
+    assert(await page.locator('#mView').isVisible());
+    await snap('117-view-depts');
+    await click('#menuDeptsSummary');
+    await click('#menuFilterSummary');await click('#menuLayoutSummary');await click('#menuDesignSummary');await click('#menuScreenSummary');
+    await snap('117-view-expanded');
+    await page.keyboard.press('Escape');
+    assert(await view117.evaluate(el=>el===document.activeElement));
+    assert.equal(await view117.getAttribute('aria-expanded'),'false');
+    assert.equal(await fp117(),before117);
+    await view117.click();assert(await page.locator('#menuFilter').evaluate(el=>el.open));
+    for(const id of ['menuFilter','menuLayout','menuDesign','menuScreen'])await click('#'+id+'Summary');
+    await page.keyboard.press('Escape');
+    await click('[data-menu="mFile"]');
+    if(await page.locator('#menuHandover').evaluate(el=>el.open))await click('#menuHandoverSummary');
+    await snap('117-file');
+    await click('#menuHandoverSummary');assert(await page.locator('#btnCopy').isVisible());
+    assert(await page.locator('#btnNextCurrent').isVisible());await snap('117-handover');
+    await page.keyboard.press('Escape');
+    await click('[data-menu="mExport"]');await snap('117-export');
+    for(const id of ['menuImageOptions','menuPrintOptions','menuSharedOptions'])await openGroup(id);
+    await snap('117-export-options');
+    await page.keyboard.press('Escape');
+    assert.equal(await fp117(),before117);
+    await page.setViewportSize({width:720,height:680});await page.evaluate(()=>setUiSize('large',false));
+    await view117.click();
+    assert.equal(await page.locator('.menu-layer-grid').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),1);
+    assert(await page.locator('#mView').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&e.scrollWidth<=e.clientWidth+1;}));
+    await snap('117-narrow-view');
+    await page.keyboard.press('Escape');
+    await click('[data-menu="mFile"]');assert(await page.locator('#menuHandover').evaluate(el=>el.open));
+    await page.locator('#btnCopy').scrollIntoViewIfNeeded();await snap('117-narrow-file');
+    await page.keyboard.press('Escape');assert.equal(await fp117(),before117);
+    await page.setViewportSize({width:1440,height:1000});await page.evaluate(()=>setUiSize('medium',false));
+    await fs.writeFile(path.join(out,'117-before.json'),before117);
+    await fs.writeFile(path.join(out,'117-after.json'),await fp117());
+    // 選択による件数更新・フォーカス・Undo、外側クリック。
+    await view117.click();await openGroup('menuDepts');
+    const deptBefore117=await snapshot();
+    const firstDept117=page.locator('#deptList input').first();
+    await page.locator('#menuDeptsSummary').focus();await page.keyboard.press('Tab');
+    assert(await firstDept117.evaluate(el=>el===document.activeElement));
+    const firstId117=await firstDept117.getAttribute('data-scope-id');
+    await firstDept117.click();
+    assert((await snapshot()).meta.settings.hidden.includes(firstId117));
+    assert(await page.locator('#deptList input').first().evaluate(el=>el===document.activeElement));
+    const count117=()=>page.evaluate(()=>['current','revised'].map(side=>sideName(side)+' '+visibleDepts(side,state.meta.settings.onlyChanged?changedDepts():new Set()).length+'/'+scopeOrganizations(side).length+'部').join(' ／ '));
+    assert.equal(await page.locator('#deptSummaryCount').innerText(),await count117());
+    assert.notEqual(await count117(),deptExpected117);
+    await page.locator('#titleInput').click();assert.equal(await view117.getAttribute('aria-expanded'),'false');
+    await click('#btnUndo');assert.deepEqual(await snapshot(),deptBefore117);
+    // 長名称の実データを描画し、メニュー内の折返し・狭幅を確認。
+    await page.evaluate(()=>{const x=JSON.parse(JSON.stringify(state));setState(x);state.meta.headers=state.meta.headers.map((v,i)=>'架空の非常に長い階層名称'+(i+1)+'長名称確認'.repeat(4));scopeOrganizations('current')[0].name='架空の非常に長い部の名称'.repeat(5);renderAll();});
+    for(const width of [1440,720]){
+      await page.setViewportSize({width,height:width===1440?1000:680});
+      await page.evaluate(w=>setUiSize(w===1440?'medium':'large',false),width);
+      await view117.click();await openGroup('menuDepts');
+      assert(await page.locator('#mView').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+      assert(await page.locator('#deptList').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+      await snap('117-long-'+width);await page.keyboard.press('Escape');
+    }
+    // 狭幅・文字大で第2ステップの実操作（入口→見出し→コピー→取消）。
+    await page.evaluate(()=>{restartTutorial(true);setPanelOpen(false);setUiSize('large',false);});
+    await page.waitForFunction(()=>!$('#toast').classList.contains('show'));
+    const narrowTut117=await snapshot();
+    await click('#tutorialNext');
+    await page.waitForFunction(()=>tutorialTargets[0]?.dataset.menu==='mFile');
+    await click('[data-menu="mFile"]');
+    if(await page.locator('#menuHandover').evaluate(el=>el.open))await click('#menuHandoverSummary');
+    await page.waitForFunction(()=>tutorialTargets[0]?.id==='menuHandoverSummary');
+    await page.locator('#menuHandoverSummary').scrollIntoViewIfNeeded();await snap('117-narrow-tutorial-file');
+    await click('#menuHandoverSummary');await page.waitForFunction(()=>tutorialTargets[0]?.id==='btnCopy');
+    await page.locator('#btnCopy').scrollIntoViewIfNeeded();await snap('117-narrow-tutorial-copy');
+    await click('#btnCopy');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
+    assert.deepEqual(await snapshot(),narrowTut117);
+    await page.evaluate(()=>endTutorial());
+    // UI専用開閉設定が実リロードで復元される（図のデータと別）。
+    await page.waitForFunction(()=>localStorage.getItem('otm:menu-open:menuHandover')==='1');
+    await page.reload();
+    assert(await page.locator('#menuHandover').evaluate(el=>el.open));
+    assert(await page.locator('#menuDepts').evaluate(el=>el.open));
+    report.menu117={groups:true,layerGrid:true,deptSummary:true,keyboardAndFocus:true,openState:true,unchanged:true,narrowBounds:true,tutorialRoute:true,selectionUndo:true,longNames:true,narrowTutorialCancel:true,reload:true};
+    pass('#117 メニュー構成・開閉・件数・キーボード・正本分離・狭幅文字大');
 
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));

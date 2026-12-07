@@ -68,6 +68,22 @@
   .menu hr{border:none;border-top:1px solid var(--line);margin:6px 4px}
   .menu .mrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;font-size:var(--ui-size)}
   .menu .mlabel{color:var(--muted);font-size:var(--ui-size);font-weight:600;padding:6px 10px 2px;letter-spacing:.02em}
+  #toolbar #mView{width:min(390px,calc(100vw - 16px))}
+  #toolbar #mFile,#toolbar #mExport{width:min(360px,calc(100vw - 16px))}
+  .menu-group{border-top:1px solid var(--line);margin:5px 4px}
+  .menu-group summary{cursor:pointer;padding:9px 6px;font-size:var(--ui-size);font-weight:600;overflow-wrap:anywhere;border-radius:6px}
+  .menu-group summary:hover{background:var(--hover)}
+  .menu-group summary:focus-visible{outline:2px solid var(--sel);outline-offset:-2px}
+  .menu-hint{font-size:var(--ui-size);color:var(--muted);margin:4px 10px 8px;line-height:1.5;overflow-wrap:anywhere}
+  .menu-summary-count{display:block;font-weight:400;color:var(--muted);padding-left:16px}
+  .menu-layer-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 4px}
+  .menu-layer-grid .mrow{flex-wrap:nowrap;min-width:0;gap:6px}
+  .menu-layer-grid .mrow>span{min-width:0;overflow-wrap:anywhere}
+  #deptList label{overflow-wrap:anywhere;min-width:0}
+  #deptList input{flex:none}
+  #mFile .mi,#mExport .mi{flex-wrap:wrap;overflow-wrap:anywhere}
+  @media(max-width:420px){.menu-layer-grid{grid-template-columns:minmax(0,1fr)}}
+  body[data-ui-size="large"] .menu-layer-grid{grid-template-columns:minmax(0,1fr)}
   .switch{position:relative;width:34px;height:20px;flex:none}
   .switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
   .switch input:focus-visible+span{outline:2px solid var(--sel);outline-offset:2px}
@@ -373,7 +389,7 @@
   @media(max-width:1150px){
     #toolbar .tb-right{justify-content:flex-start}
     #toolbar .compact-only{display:block}
-    #toolbar #btnCopy,#toolbar #badgeLeak,#toolbar #badgeOrphan{display:none}
+    #toolbar #badgeLeak,#toolbar #badgeOrphan{display:none}
     #toolbar .btn[data-menu]:not([data-menu="mMore"]),#toolbar #btnLink,#toolbar .tb-center .seg button{font-size:0;gap:0;padding:0;width:var(--ui-control);justify-content:center}
     #toolbar #btnPanel{gap:0;padding:0;width:var(--ui-control);justify-content:center}
     #panelButtonLabel{display:none}
@@ -460,7 +476,6 @@
       <button id="segPreview" title="編集用の表示を消して仕上がりを確認" aria-label="プレビュー"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>プレビュー</button>
     </div>
     <span class="divider edit-only"></span>
-    <button class="btn ghost edit-only" id="btnCopy" title="現行の組織と業務を改正後側へ複製"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>改正後へコピー</button>
     <button class="btn ghost edit-only" id="btnLink" title="業務の移行を矢印でつなぐ" aria-label="リンク作成"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h12"/><path d="m13 6 6 6-6 6"/></svg>リンク作成</button>
   </div>
   <div class="tb-right">
@@ -470,7 +485,6 @@
     <div class="menu-wrap compact-only edit-only">
       <button class="btn ghost icon" data-menu="mMore" title="その他の操作" aria-label="その他の操作" aria-expanded="false">…</button>
       <div class="menu" id="mMore">
-        <button class="mi" id="moreCopy">改正後へコピー</button>
         <button class="mi" id="moreLeak">引き継ぎ漏れ</button>
         <button class="mi" id="moreOrphan">出所不明</button>
       </div>
@@ -482,54 +496,70 @@
     <div class="menu-wrap">
       <button class="btn ghost" data-menu="mView" title="表示設定" aria-label="表示設定" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>表示設定<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="menu" id="mView">
-        <label class="mrow"><input type="checkbox" id="chkSlideFrame"> 16:9の枠を表示（画面のみ）</label>
         <button class="mi" id="btnSearch"><svg class="i" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>図内検索<span class="sub">Ctrl+F</span></button>
-        <hr>
-        <div class="mlabel">操作画面の文字サイズ</div>
-        <div class="mrow"><div class="choices" id="uiSizeChoices" role="group" aria-label="操作画面の文字サイズ"><label><input type="radio" name="uiSize" value="small">小</label><label><input type="radio" name="uiSize" value="medium" checked>中</label><label><input type="radio" name="uiSize" value="large">大</label></div></div>
-        <hr>
-        <button class="mi" id="btnDiagramSize">図の文字サイズ・列幅…</button>
-        <div class="mrow"><span>変更件数を表示</span><label class="switch"><input type="checkbox" id="chkCounts" aria-label="変更件数を表示"><span></span></label></div>
-        <div class="mrow"><span>凡例を表示</span><label class="switch"><input type="checkbox" id="chkLegend" aria-label="凡例を表示"><span></span></label></div>
-        <div class="mlabel">矢印の形</div>
-        <div class="mrow"><div class="seg" id="segArrow"><button data-v="curve">曲線</button><button data-v="elbow">折れ線</button><button data-v="straight">直線</button></div></div>
-        <button class="mi edit-only" id="btnOptimizeOrder">並び順を整える…</button>
-        <div class="mlabel">中央の幅</div>
-        <div class="mrow"><input type="range" id="rngGap" min="80" max="420" step="10" style="width:100%"></div>
-        <div class="mlabel" id="elbowDensity" hidden>折れ線の間隔を確保するため、中央の幅を自動で広げています。</div>
-        <hr>
-        <div class="mrow"><span>変更のある部だけ表示</span><label class="switch"><input type="checkbox" id="chkOnlyChanged" aria-label="変更のある部だけ表示"><span></span></label></div>
+        <p class="menu-hint">以下の図の設定は画像・印刷にも反映（CSVは全データ）。</p>
         <div class="mlabel">揃える単位</div><div class="mrow"><div class="choices" id="alignLevel" role="group" aria-label="揃える単位"><label><input type="radio" name="alignLevel" value="1">局</label><label><input type="radio" name="alignLevel" value="2">部</label><label><input type="radio" name="alignLevel" value="3">課</label><label><input type="radio" name="alignLevel" value="4">係</label></div></div>
-        <div class="mrow"><span>変化のない帯をたたむ</span><label class="switch"><input type="checkbox" id="chkCollapse" aria-label="変化のない帯をたたむ"><span></span></label></div>
-        <div class="mrow"><span>変化のない業務を省く</span><label class="switch"><input type="checkbox" id="chkOmitTasks" aria-label="変化のない業務を省く"><span></span></label></div>
         <div class="mlabel">表示するレイヤー（左右共通）</div>
-        <div class="mrow"><span id="layerLabel1">局</span><label class="switch"><input type="checkbox" id="chkLayer1" aria-labelledby="layerLabel1"><span></span></label></div>
+        <div class="menu-layer-grid"><div class="mrow"><span id="layerLabel1">局</span><label class="switch"><input type="checkbox" id="chkLayer1" aria-labelledby="layerLabel1"><span></span></label></div>
         <div class="mrow"><span id="layerLabel2">部</span><label class="switch"><input type="checkbox" id="chkLayer2" aria-labelledby="layerLabel2"><span></span></label></div>
         <div class="mrow"><span id="layerLabel3">課</span><label class="switch"><input type="checkbox" id="chkLayer3" aria-labelledby="layerLabel3"><span></span></label></div>
         <div class="mrow"><span id="layerLabel4">係</span><label class="switch"><input type="checkbox" id="chkLayer4" aria-labelledby="layerLabel4"><span></span></label></div>
         <div class="mrow"><span id="layerLabel5">業務</span><label class="switch"><input type="checkbox" id="chkLayer5" aria-labelledby="layerLabel5"><span></span></label></div>
-        <div class="mrow"><span id="layerLabel6">詳細</span><label class="switch"><input type="checkbox" id="chkDetails" aria-labelledby="layerLabel6"><span></span></label></div>
+        <div class="mrow"><span id="layerLabel6">詳細</span><label class="switch"><input type="checkbox" id="chkDetails" aria-labelledby="layerLabel6"><span></span></label></div></div>
         <div class="mlabel" id="layerVisibilityHint" hidden>業務を非表示にすると詳細も隠れます（詳細の設定は保持）。</div>
-        <div class="mlabel">表示する部（出力にも反映）</div>
+        <div class="mrow"><span>変更のある部だけ表示</span><label class="switch"><input type="checkbox" id="chkOnlyChanged" aria-label="変更のある部だけ表示"><span></span></label></div>
+        <details class="menu-group" id="menuDepts"><summary id="menuDeptsSummary">表示する部 <span class="menu-summary-count" id="deptSummaryCount"></span></summary>
+        <p class="menu-hint">選択した部のうち、変更のある部だけ表示の設定も反映します。</p>
         <div id="deptList" style="max-height:220px;overflow:auto;padding:0 6px"></div>
-        <hr>
-        <div class="mlabel">見出し</div>
+        </details>
+        <details class="menu-group" id="menuFilter"><summary id="menuFilterSummary">絞り込み設定</summary>
+        <div class="mrow"><span>変化のない帯をたたむ</span><label class="switch"><input type="checkbox" id="chkCollapse" aria-label="変化のない帯をたたむ"><span></span></label></div>
+        <div class="mrow"><span>変化のない業務を省く</span><label class="switch"><input type="checkbox" id="chkOmitTasks" aria-label="変化のない業務を省く"><span></span></label></div>
+        </details>
+        <details class="menu-group" id="menuLayout"><summary id="menuLayoutSummary">配置・整列</summary>
+        <button class="mi edit-only" id="btnOptimizeOrder">並び順を整える…</button>
+        <div class="mlabel">中央の幅</div>
+        <div class="mrow"><input type="range" id="rngGap" min="80" max="420" step="10" style="width:100%"></div>
+        <div class="mlabel" id="elbowDensity" hidden>折れ線の間隔を確保するため、中央の幅を自動で広げています。</div>
+        </details>
+        <details class="menu-group" id="menuDesign"><summary id="menuDesignSummary">図のデザイン</summary>
+        <div class="mlabel">矢印の形</div>
+        <div class="mrow"><div class="seg" id="segArrow"><button data-v="curve">曲線</button><button data-v="elbow">折れ線</button><button data-v="straight">直線</button></div></div>
+        <div class="mrow"><span>変更件数を表示</span><label class="switch"><input type="checkbox" id="chkCounts" aria-label="変更件数を表示"><span></span></label></div>
+        <div class="mrow"><span>凡例を表示</span><label class="switch"><input type="checkbox" id="chkLegend" aria-label="凡例を表示"><span></span></label></div>
+        <button class="mi" id="btnDiagramSize">図の文字サイズ・列幅…</button>
         <button class="mi" id="btnHeaders"><svg class="i" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>タイトル・階層名を変更</button>
+        </details>
+        <details class="menu-group" id="menuScreen"><summary id="menuScreenSummary">操作画面の設定（画面のみ）</summary>
+        <div class="mlabel">操作画面の文字サイズ</div>
+        <div class="mrow"><div class="choices" id="uiSizeChoices" role="group" aria-label="操作画面の文字サイズ"><label><input type="radio" name="uiSize" value="small">小</label><label><input type="radio" name="uiSize" value="medium" checked>中</label><label><input type="radio" name="uiSize" value="large">大</label></div></div>
+        <label class="mrow"><input type="checkbox" id="chkSlideFrame"> 16:9の枠を表示（画面のみ）</label>
+        </details>
       </div>
     </div>
     <span class="divider"></span>
     <div class="menu-wrap">
       <button class="btn ghost" data-menu="mFile" title="ファイル" aria-label="ファイル" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>ファイル<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="menu" id="mFile">
+        <div class="mlabel">新規作成・開く・保存</div>
         <button class="mi" id="btnNew"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>新規作成</button>
-        <button class="mi" id="btnNextCurrent"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h12m-4-4 4 4-4 4M21 17H9m4-4-4 4 4 4"/></svg>改正後を次回の現行にする…</button>
-        <button class="mi" id="btnTutorial"><svg class="i" viewBox="0 0 24 24"><path d="M3 5h7a2 2 0 0 1 2 2v13a3 3 0 0 0-3-3H3zM21 5h-7a2 2 0 0 0-2 2v13a3 3 0 0 1 3-3h6z"/></svg>チュートリアルを実施</button>
-        <hr>
         <button class="mi" id="btnOpen"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>開く…<span class="sub">JSON</span></button>
-        <button class="mi" id="btnImport"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 15 3 3-3 3"/></svg>テキストを取り込む…<span class="sub">初回登録・追加・置換（7列）</span></button>
-        <button class="mi" id="btnManagedImport">登録済み一覧を一括編集…<span class="sub">管理CSV / TSV（15列）</span></button>
         <button class="mi" id="btnSave"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>保存<span class="sub">Ctrl+S</span></button>
         <hr>
+        <div class="mlabel">データの取り込み</div>
+        <button class="mi" id="btnImport"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 15 3 3-3 3"/></svg>テキストを取り込む…<span class="sub">初回登録・追加・置換（7列）</span></button>
+        <button class="mi" id="btnManagedImport">登録済み一覧を一括編集…<span class="sub">管理CSV / TSV（15列）</span></button>
+        <details class="menu-group" id="menuHandover"><summary id="menuHandoverSummary">組織改正・引き継ぎ</summary>
+        <button class="mi edit-only" id="btnCopy" title="現行の組織と業務を改正後側へ複製"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>現行を改正後へコピー…</button>
+        <p class="menu-hint edit-only">現行（左）→ 改正後（右）のひな形を作成。既存の改正後は置き換えます。</p>
+        <button class="mi" id="btnNextCurrent"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h12m-4-4 4 4-4 4M21 17H9m4-4-4 4 4 4"/></svg>改正後を次回の現行にする…</button>
+        <p class="menu-hint">改正後（右）→ 次回の現行（左）。元の図を保護して次回用の図を作成。</p>
+        </details>
+        <hr>
+        <div class="mlabel">チュートリアル</div>
+        <button class="mi" id="btnTutorial"><svg class="i" viewBox="0 0 24 24"><path d="M3 5h7a2 2 0 0 1 2 2v13a3 3 0 0 0-3-3H3zM21 5h-7a2 2 0 0 0-2 2v13a3 3 0 0 1 3-3h6z"/></svg>チュートリアルを実施</button>
+        <hr>
+        <div class="mlabel">自動保存・保存データ消去</div>
         <div class="mrow" title="ブラウザ内に自動保存します（共用端末ではOFF推奨）"><span>ブラウザに自動保存</span><label class="switch"><input type="checkbox" id="chkAutosave" aria-label="ブラウザに自動保存"><span></span></label></div>
         <button class="mi danger" id="btnClearStore"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>ブラウザの保存データを消去</button>
         <div id="storageWarning" class="app-version" role="status" hidden></div>
@@ -539,17 +569,30 @@
     <div class="menu-wrap">
       <button class="btn primary" data-menu="mExport" title="出力" aria-label="出力" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>出力<svg class="i caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="menu" id="mExport">
-        <label class="mrow"><input type="checkbox" id="chkSlideExport"> 画像を16:9で出力（余白追加）</label>
+        <div class="mlabel">画像・説明資料</div>
         <button class="mi" id="btnClip"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>画像をコピー<span class="sub">PowerPointへ貼付</span></button>
         <button class="mi" id="btnPng"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>PNG画像で保存</button>
         <button class="mi" id="btnSvg"><svg class="i" viewBox="0 0 24 24"><path d="M4 20 20 4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/><path d="M4 4h6M14 20h6"/></svg>SVGで保存</button>
         <button class="mi" id="btnDeptZip"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h18v14H3zM3 3h18v4H3zM12 7v3m0 2v3m0 2v2"/></svg>部ごとにPNGで保存（ZIP）</button>
+        <details class="menu-group" id="menuImageOptions"><summary id="menuImageOptionsSummary">画像の設定</summary>
+        <label class="mrow"><input type="checkbox" id="chkSlideExport"> 画像を16:9で出力（余白追加）</label>
+        <p class="menu-hint">画像コピー・PNG・SVG・部別PNGに適用。印刷・CSVには適用しません。</p>
+        </details>
         <hr>
+        <div class="mlabel">Excel用データ</div>
         <button class="mi" id="btnCsv"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>遷移サマリー（CSV）<span class="sub">Excel</span></button>
         <button class="mi" id="btnManagedCsv"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>組織・業務一覧CSV<span class="sub">一覧編集用</span></button>
-        <label class="mrow"><input type="checkbox" id="chkIncludeNotes"> 付箋を出力に含める</label>
-        <div class="mlabel">印刷用紙</div><div class="mrow"><div class="choices" id="printPaper" role="group" aria-label="印刷用紙"><label><input type="radio" name="printPaper" value="A4">A4横</label><label><input type="radio" name="printPaper" value="A3">A3横</label></div></div>
+        <hr>
+        <div class="mlabel">印刷・PDF</div>
         <button class="mi" id="btnPrint"><svg class="i" viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>印刷 / PDF</button>
+        <details class="menu-group" id="menuPrintOptions"><summary id="menuPrintOptionsSummary">印刷の設定</summary>
+        <div class="mlabel">印刷用紙</div><div class="mrow"><div class="choices" id="printPaper" role="group" aria-label="印刷用紙"><label><input type="radio" name="printPaper" value="A4">A4横</label><label><input type="radio" name="printPaper" value="A3">A3横</label></div></div>
+        <p class="menu-hint">印刷・PDFにのみ適用。</p>
+        </details>
+        <details class="menu-group" id="menuSharedOptions"><summary id="menuSharedOptionsSummary">画像・印刷 共通設定</summary>
+        <label class="mrow"><input type="checkbox" id="chkIncludeNotes"> 付箋を出力に含める</label>
+        <p class="menu-hint">画像コピー・PNG・SVG・部別PNG・印刷/PDFに適用。CSVには含めません。</p>
+        </details>
       </div>
     </div>
   </div>
@@ -3561,7 +3604,7 @@ function layoutSide(side, X, dir, ctx){
     if(editing){
       const xs=dir>0?X[0]:X[workCol],wAll=dir>0?X[workCol]+W[workCol]-X[0]:X[0]+W[0]-X[workCol];
       if(!state[side].length){
-        const msg=side==='revised'?'「改正後へコピー」で複製するか、下のボタンで部を追加':'下のボタンで部を追加';
+        const msg=side==='revised'?'「ファイル」→「組織改正・引き継ぎ」で現行をコピーするか、下のボタンで部を追加':'下のボタンで部を追加';
         ctx.shapes.push(txt(xs+wAll/2,y,24,msg,{fs:12,fill:'#999',anchor:'middle'}));y+=36;
       }
       const buttonW=wAll/4;
@@ -3828,17 +3871,23 @@ function renderToolbar(){
 function renderDeptList(){
   const box = $('#deptList'); if (!box) return;
   const hidden = new Set(state.meta.settings.hidden || []);
+  const activeScope=box.contains(document.activeElement)?document.activeElement.dataset.scopeId:null;
   box.innerHTML = '';
+  const changed=state.meta.settings.onlyChanged?changedDepts():new Set();
+  const I=buildIndex();
+  const counts=['current','revised'].map(side=>sideName(side)+' '+visibleDepts(side,changed,I).length+'/'+scopeOrganizations(side,I).length+'部');
+  $('#deptSummaryCount').textContent=counts.join(' ／ ');
   const group = (side) => {
     const scopes=scopeOrganizations(side);if(!scopes.length)return;
     box.append(h('div', { style: 'font-size:var(--ui-size);color:#98A2B3;margin:6px 4px 2px' }, sideName(side)));
     scopes.forEach(d => box.append(h('label', { style: 'display:flex;gap:8px;align-items:center;padding:4px;border-radius:6px;cursor:pointer;font-size:var(--ui-size)' },
-      h('input', { type: 'checkbox', checked: !hidden.has(d.id), onchange: e => {
+      h('input', { type: 'checkbox', 'data-scope-id':d.id, checked: !hidden.has(d.id), onchange: e => {
         const set = new Set(state.meta.settings.hidden || []); e.target.checked ? set.delete(d.id) : set.add(d.id);
         state.meta.settings.hidden = [...set]; commit({ panel: false });
       } }), d.name || '（名称未入力）')));
   };
   group('current'); group('revised');
+  if(activeScope)[...box.querySelectorAll('input')].find(el=>el.dataset.scopeId===activeScope)?.focus({preventScroll:true});
   if (state.meta.settings.hidden && state.meta.settings.hidden.length)
     box.append(h('button', { class: 'btn small', style: 'margin:6px 4px', onclick: e => { e.stopPropagation(); state.meta.settings.hidden = []; commit({ panel: false }); } }, 'すべて表示'));
 }
@@ -4064,11 +4113,11 @@ function panelHome(){
     guideSec('flow','基本の流れ',
       guideSteps('［ファイル］→［新規作成］でサンプルあり／白紙を選ぶ。',
         '左（現行）の組織・業務を入力する。',
-        '［改正後へコピー］で右側に複製する。',
+        '［ファイル］→［組織改正・引き継ぎ］→［現行を改正後へコピー…］。',
         '右側を編集し、移管・新設・廃止を設定する。',
         'チェック結果を確認し、保存・出力する。'),
-      guideNote('改正後へコピーすると右側を置き換えます。'),
-      h('p',null,'［ファイル］→［チュートリアルを実施］（再実行前にJSON保存）。案内は［一時退避］で縮小。')),
+      guideNote('コピーは右側を置き換えます。'),
+      h('p',null,'［ファイル］→［チュートリアルを実施］（先にJSON保存）。［一時退避］で縮小。')),
     guideSec('import','取り込み',
       guideSteps('［テキストを取り込む］（初回登録・追加／置換）を開く。',
         '取り込み先と方法を選び、固定7列の表を貼り付ける。',
@@ -4100,7 +4149,7 @@ function panelHome(){
       guideList('拡大・縮小：Ctrl＋ホイール。',
         '画面移動：余白をドラッグ。',
         '図内検索：Ctrl+F。対象を指すと移管先を強調。',
-        '［表示設定］：部／課／係の行揃え、絞り込み、詳細表示。',
+        '［表示設定］：行揃え、6レイヤー、部の表示。その他は用途別。',
         '部を右クリック→［部を折りたたむ］。'),
       guideNote('絞り込み・詳細表示は出力にも反映します。一時的な折りたたみ・検索は反映しません。'),
       guideMore('display-detail','図・操作画面の調整',guideList('［図の文字サイズ・列幅…］や矢印の形を調整。','［並び順を整える…］で自動整列。','操作画面の文字サイズや編集パネルの幅も調整できます。'))),
@@ -4108,15 +4157,15 @@ function panelHome(){
       guideSteps('対象を右クリック→［付箋を追加］。',
         '右パネルで文字・色を編集。',
         '［付箋の一覧］から対象へ移動。'),
-      h('p',null,'資料に載せる場合は［出力］→［付箋を出力に含める］。')),
+      h('p',null,'資料に載せる場合は［出力］→［画像・印刷 共通設定］→［付箋を出力に含める］。')),
     guideSec('output','保存・出力',
       guideList('［ファイル］→［保存］（Ctrl+S）、［開く…］で作業再開。',
         '［出力］→画像コピー／PNG／SVG／遷移サマリー（CSV）。',
-        '［組織・業務一覧CSV］：現行／改正後の全一覧。L1〜L6は図の階層、H〜O列は管理情報。編集後はファイルメニューの［登録済み一覧を一括編集］で確認・反映。',
-        '［ファイル］→［改正後を次回の現行にする…］：元のJSONを先に保存し、次回用の図を作成。',
-        '［印刷用紙］を選び、［印刷 / PDF］で出力。'),
-      guideNote('再編集にはJSONが必要。共有端末ではブラウザ自動保存をオフにし、消去の結果を確認してください。自動保存できない場合もJSONで保存してください。'),
-      guideMore('output-detail','画像の便利な出力',guideList('［画像を16:9で出力（余白追加）］：スライド用。','［部ごとにPNGで保存（ZIP）］：部別資料用。'))),
+        '［組織・業務一覧CSV］：現行／改正後の一覧。H〜O列は管理情報。編集後は［ファイル］→［登録済み一覧を一括編集］。',
+        '［組織改正・引き継ぎ］→［改正後を次回の現行にする…］：元図を保存し次回用の図を作成。',
+        '［印刷の設定］で用紙を選び［印刷 / PDF］。'),
+      guideNote('再編集・自動保存失敗時はJSON保存。共有端末は自動保存をオフにし、消去結果を確認。'),
+      guideMore('output-detail','画像の便利な出力',guideList('［画像の設定］→［画像を16:9で出力（余白追加）］。','［部ごとにPNGで保存（ZIP）］：部別資料用。'))),
     guideSec('about','このアプリについて',
       h('div',{class:'app-about'},h('img',{src:'data:image/webp;base64,UklGRj4CAABXRUJQVlA4IDICAABQDgCdASpgAGAAPm00l0gkIqIhJlSZYIANiWMA1EPq/AcQHypuAfjPeAeYDoK/5HfHt5cfYRgHaX2BcIEMUG06AQz1Leisp+GwjSHov3cvM9H92ghAzabDcYWh/U8KX/3WoDHOjhSvG2ZNHTcEocTn6I1zASFTKrkWCgAA/vunpK5xw1ACQsSdFbM3qFk26n28lXPWledOFp5JBhRz9dJoE2P3q+a/krLyskiIBbipL8May0Ca5cBFC0Qn7J5zi5Y5pWPbmUiw/e0MQrz7q26WtKpJTkmjkkigpjydSIaU7/vvyqBSDi2gL+RlvtmAEWR4jvdGDhpVaXEwDZaS8TW7CfMpcT1mggQUIWc6af3HOufpN76Pfm0bkZy2cE09i5Rcp6P7vYlINAvEzdRFy7lz6SeP75V8Hqa2cO8LzzHpMFShlqOOB7fBATC3OSR5ORpYN5rKOT131nPLGEC8ZBI7kwObs3H2AOKCLcmbqXABDrT4fEVmMfB/zdglxh6LMVWRez1xPJlrfLF8AzqgGSPLi5e4sA/YsXgdeOZrRcP0jgYzr7Ksz1AUxKr3vL6Dx/kt7wKuw7XZiUv9rX7R1Ow+uFs2rdo4fZ4Wx2AUgFqP3oSPGdZ63Uue7VcUaMZ1BFvrFX8lGOAZjCAINMDDQQZrNg1XetKvlV8IQgq+VF6Q2NvorNtDZZ1EmCu0sWqKOQ/OOR1Uh6Tt+NY0vUnprq9OXey2apOnrV0Jrks8eSAAAAAA',alt:'作者の芽のマーク',width:48,height:48}),h('div',null,h('strong',null,'組織・業務遷移図メーカー'),h('p',{class:'app-version'},'Version '+APP_VERSION),h('p',null,'© 2026 R.Matsu（MIT License）'))),
       h('p',null,'最新版・使い方：github.com/rmatsuoka-jpn/org-transition-maker')),
@@ -7189,7 +7238,7 @@ $('#welcomeTutorial').onclick=()=>{if(!welcomeDialog)return;closeProjectDialog()
 // 案内はSVGの生成処理・保存・履歴から独立。生成IDを保持し、改名や再描画でも同じ対象を探す。
 const TUTORIAL_STEPS=[
   ['現行と改正後のつながりを見る','左が現行、右が改正後です。青い目印の移管矢印にマウスを合わせ、移管元と移管先を確認しましょう。'],
-  ['改正後へコピーする','［改正後へコピー］（狭い画面では［…］）で右側のひな形を作れます。廃止指定は除外し、既存の右側とリンクは置き換わります。試したら直後に［元に戻す］で見本を復元しましょう。'],
+  ['改正後へコピーする','［ファイル］→［組織改正・引き継ぎ］→［現行を改正後へコピー…］で右側のひな形を作れます。廃止指定は除外し、既存の右側とリンクは置き換わります。試したら直後に［元に戻す］で見本を復元しましょう。'],
   ['業務を選んで編集する','青枠の業務（見本では「文書の収受・発送」）をクリックして選択し、編集パネルで確認します。ダブルクリックで名称を変え、Enterで確定。確認が出たら変更範囲を選びます。Escで取消できます。'],
   ['業務をドラッグして移管する','① 現行の業務（見本では「公印の管理」）を、② 改正後の係（見本では「人事係」）の業務一覧の箱へドラッグしましょう。継続コピーの削除確認が出たら内容を確認します。組織も移管できます。'],
   ['操作を元に戻す','［元に戻す］（Ctrl+Z）で直前の編集を取り消せます。［やり直し］（Ctrl+Y）で復元できます。'],
@@ -7247,7 +7296,10 @@ function tutorialElements(){
     case 0:return [...document.querySelectorAll('#diagram g[data-rel-links]')].filter(el=>{
       try{return visible(el)&&JSON.parse(el.dataset.relLinks).includes(tutorial.arrow);}catch(e){return false;}
     });
-    case 1:return [query('#btnCopy')||query('#moreCopy')||query('[data-menu="mMore"]')].filter(Boolean);
+    case 1:{
+      if(!$('#mFile').classList.contains('open'))return [query('[data-menu="mFile"]')].filter(Boolean);
+      return [($('#menuHandover').open?query('#btnCopy'):null)||query('#menuHandoverSummary')].filter(Boolean);
+    }
     case 2:return [rect('task',tutorial.task)].filter(Boolean);
     case 3:return [rect('task',tutorial.drag),rect('taskbox',tutorial.team)].filter(Boolean);
     case 4:return [query('#btnUndo')].filter(Boolean);
@@ -7271,6 +7323,7 @@ function tutorialClip(el){
     if(panel.getClientRects().length){const p=panel.getBoundingClientRect();if(tutorialIntersection(p,clip))clip.right=Math.max(clip.left,Math.min(clip.right,p.left));}
     return clip;
   }
+  const menu=el.closest?.('.menu');if(menu)return tutorialIntersection(screen,menu.getBoundingClientRect())||{left:0,top:0,right:0,bottom:0};
   if(el.closest?.('#panel'))return tutorialIntersection(screen,panel.getBoundingClientRect())||{left:0,top:0,right:0,bottom:0};
   return screen;
 }
@@ -7294,7 +7347,7 @@ function tutorialTargetBounds(el,clip){
 }
 function tutorialLabel(el){
   if(tutorial.step===3)return el.dataset.id===tutorial.drag?'① 移管元':'② 移管先';
-  if(tutorial.step===1&&el.dataset.menu==='mMore')return 'ここを開く';
+  if(tutorial.step===1&&(el.dataset.menu==='mFile'||el.id==='menuHandoverSummary'))return 'ここを開く';
   if(tutorial.step===0)return '矢印に注目';
   if(el.id==='btnPanel')return 'パネル';
   if(el.id==='segPreview')return 'プレビュー';
@@ -7501,8 +7554,18 @@ document.querySelectorAll('[data-menu]').forEach(b => b.addEventListener('click'
 }));
 document.addEventListener('click', e => { if (!e.target.closest('.menu')) closeMenus(); });
 document.querySelectorAll('.menu .mi').forEach(b => b.addEventListener('click', () => closeMenus()));
+// メニューの開閉は図の正本・履歴・出力と独立したブラウザ設定。
+document.querySelectorAll('.menu-group').forEach(group=>{
+  const key='otm:menu-open:'+group.id;
+  const saved=getUiPref(key);
+  if(saved==='1'||saved==='0')group.open=saved==='1';
+  group.addEventListener('toggle',()=>{
+    saveUiPref(key,group.open?'1':'0');
+    refreshTutorialHighlights();
+  });
+});
+document.querySelectorAll('.menu').forEach(menu=>menu.addEventListener('scroll',()=>scheduleTutorialMarkers(),{passive:true}));
 $('#btnCopy').onclick = copyToRevised;
-$('#moreCopy').onclick=copyToRevised;
 $('#moreLeak').onclick=()=>cycleIssue('leak');
 $('#moreOrphan').onclick=()=>cycleIssue('orphan');
 document.querySelectorAll('#uiSizeChoices input').forEach(e=>e.onchange=()=>{if(e.checked){setUiSize(e.value);positionMenu($('#mView'),$('[data-menu="mView"]'));}});
@@ -7596,7 +7659,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.key === 'Escape'){
-    if (document.querySelector('.menu.open')){ closeMenus(); return; }
+    if (document.querySelector('.menu.open')){ const opener=document.querySelector('[data-menu].active');closeMenus();opener?.focus({preventScroll:true});return; }
     if (ui.linkMode){ exitLinkMode(); return; }
     if (closeCtx()) return;
     if(ui.search){e.preventDefault();closeSearch();return;}
