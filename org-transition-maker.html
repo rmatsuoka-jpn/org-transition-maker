@@ -5253,7 +5253,7 @@ function selectTask(id, mod){
 }
 
 /* ---------- 右クリックメニュー ---------- */
-function closeCtx(){ const m = $('#ctx'); if (m.classList.contains('open')){ m.classList.remove('open'); return true; } return false; }
+function closeCtx(){ const m = $('#ctx'); if (m.classList.contains('open')){ m.classList.remove('open'); scheduleTutorialMarkers(); return true; } return false; }
 function openCtx(x, y, title, items){
   const m = $('#ctx'); m.innerHTML = '';
   if (title) m.append(h('div', { class: 'ch' }, title));
@@ -5266,6 +5266,7 @@ function openCtx(x, y, title, items){
   const r = m.getBoundingClientRect();
   m.style.left = Math.max(8,Math.min(x, innerWidth - r.width - 8)) + 'px';
   m.style.top = Math.max(8,Math.min(y, innerHeight - r.height - 8)) + 'px';
+  scheduleTutorialMarkers();
 }
 function editField(sel, field){ ui.multi = sel.kind === 'task' ? [sel.id] : []; ui.selected = sel; ui.focusField = field; setPanelOpen(true); renderAll(); }
 function statusItems(target, opts){
@@ -5631,7 +5632,7 @@ $('#renameDlg').addEventListener('cancel',e=>{e.preventDefault();finishRename('c
 function finishInlineName(apply,done){
   if(!inlineName){done?.(true);return;}
   const edit=inlineName,input=$('#inlineName'),value=input.value;
-  inlineName=null;input.hidden=true;input.style.opacity='';input.style.pointerEvents='';
+  inlineName=null;input.hidden=true;input.style.opacity='';input.style.pointerEvents='';scheduleTutorialMarkers();
   if(apply&&!edit.composing)renameValue(edit.id,value,{done});
   else done?.(false);
 }
@@ -5647,7 +5648,7 @@ function beginInlineName(id){
   const el=nameRect(id,kind);if(!el)return;
   el.scrollIntoView({block:'nearest',inline:'nearest'});
   const input=$('#inlineName');inlineName={id,kind,composing:false};lastNameClick=null;
-  input.value=kind==='node'?x.node.name:x.node.text;input.hidden=false;positionInlineName();input.focus({preventScroll:true});input.select();
+  input.value=kind==='node'?x.node.name:x.node.text;input.hidden=false;positionInlineName();input.focus({preventScroll:true});input.select();scheduleTutorialMarkers();
 }
 function nextInlineRow(id,backward){
   const I=buildIndex(),x=I.get(id);if(!x)return null;
@@ -7098,8 +7099,8 @@ $('#welcomeTutorial').onclick=()=>{if(!welcomeDialog)return;closeProjectDialog()
 const TUTORIAL_STEPS=[
   ['現行と改正後のつながりを見る','左が現行、右が改正後です。青い目印の移管矢印にマウスを合わせ、移管元と移管先を確認しましょう。'],
   ['改正後へコピーする','［改正後へコピー］（狭い画面では［…］）で右側のひな形を作れます。廃止指定は除外し、既存の右側とリンクは置き換わります。試したら直後に［元に戻す］で見本を復元しましょう。'],
-  ['業務を選んで編集する','青枠の「文書の収受・発送」をクリックすると編集パネルで内容を確認できます。ダブルクリックで名称を変え、Enterで確定、Escで取消できます。組織も同様に編集できます。'],
-  ['業務をドラッグして移管する','① 現行の「公印の管理」を、② 改正後の「人事係」の業務一覧の箱へドラッグしましょう。継続コピーの削除確認が出たら内容を確認します。組織も移管できます。'],
+  ['業務を選んで編集する','青枠の業務（見本では「文書の収受・発送」）をクリックして選択し、編集パネルで確認します。ダブルクリックで名称を変え、Enterで確定。確認が出たら変更範囲を選びます。Escで取消できます。'],
+  ['業務をドラッグして移管する','① 現行の業務（見本では「公印の管理」）を、② 改正後の係（見本では「人事係」）の業務一覧の箱へドラッグしましょう。継続コピーの削除確認が出たら内容を確認します。組織も移管できます。'],
   ['操作を元に戻す','［元に戻す］（Ctrl+Z）で直前の編集を取り消せます。［やり直し］（Ctrl+Y）で復元できます。'],
   ['AI用プロンプトを使う','［AI用プロンプトを開く］から指示文をコピーし、普段使っている所属団体で認められた生成AIに渡すと、取り込み用の表を作れます。生成結果を原文と照合してから［テキストで取込］へ。今回は画面を見るだけでOKです。'],
   ['仕上がりを確認して保存する','［プレビュー］で仕上がりを確認します。［ファイル］→［保存］で再編集用JSON、［出力］で画像や印刷用資料を作れます。今回は実際に保存・印刷しなくて構いません。']
@@ -7318,11 +7319,11 @@ function positionTutorialPopup(){
   const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
   const obstacles=[];
   const add=(rect,weight)=>{const b=tutorialIntersection(rect,area);if(b)obstacles.push({b,weight});};
+  let anchor=null;
   for(const target of tutorialTargets){
     const clip=tutorialClip(target),b=tutorialIntersection(tutorialTargetBounds(target,clip),clip);
-    if(b)add({left:b.left-12,top:b.top-12,right:b.right+12,bottom:b.bottom+12},8);
+    if(b){anchor??=b;add({left:b.left-12,top:b.top-12,right:b.right+12,bottom:b.bottom+12},8);}
   }
-  const anchor=obstacles[0]?.b;
   for(const node of document.querySelectorAll('#panel,#panelResize,.menu.open,#ctx.open,#zoomCtl,#searchBar,#inlineName,#linkHint,#dropHint')){
     if(node.getClientRects().length&&getComputedStyle(node).visibility!=='hidden')add(node.getBoundingClientRect(),node.id==='panel'?3:5);
   }

@@ -44,7 +44,7 @@
 
 1. [Releases](https://github.com/rmatsuoka-jpn/org-transition-maker/releases) から `org-transition-maker.html` と同じ版の操作マニュアルをダウンロードします。
 2. HTMLファイルをダブルクリックし、Microsoft EdgeまたはGoogle Chromeで開きます。
-3. 初回はサンプルやチュートリアルで試すか、白紙から作成できます。
+3. 初回はサンプルやポップアップ型チュートリアルで基本操作を試すか、白紙から作成できます。編集は1つの画面（タブ・ブラウザ）で行ってください。
 
 基本の流れは、現行の組織・業務を入力 → 改正後へコピー → 改正後を編集・移管 → チェック → 保存・出力です。再編集するためにはJSONで保存してください。
 
