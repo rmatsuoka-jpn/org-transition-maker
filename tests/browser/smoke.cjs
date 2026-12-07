@@ -2187,14 +2187,23 @@ async function main() {
     const stableTut=await tutFingerprint();
     const start105=await checkPopup();assert.deepEqual(start105,{fixed:true,inside:true,below:true,noOverlap:true,panelClear:true});
     assert(await page.evaluate(()=>schema7Validate(state).get(TUTORIAL_SAMPLE_IDS.task).layer===5&&schema7Validate(state).get(TUTORIAL_SAMPLE_IDS.team).layer===4));
+    await page.waitForFunction(()=>!$('#toast').classList.contains('show'));
     await snap('105-start');
     await click('#tutorialNext');await snap('105-copy');
-    // コピー確定とUndoは実操作、初回の正本に戻る。履歴は別に確認する。
+    // 案内の移動だけでは正本・履歴・自動保存を変えない。
     assert.equal(await tutFingerprint(),stableTut);
     await click('#tutorialBack');assert.match(await page.locator('#tutorialProgress').innerText(),/1 \/ 7/);
     await click('#tutorialNext');await click('#tutorialNext');
     assert.match(await page.locator('#tutorialProgress').innerText(),/3 \/ 7/);
     assert.equal(await tutFingerprint(),stableTut);
+    // コピーを実行するとサンプル固定IDの移管先がなくなる。案内を継続でき、Undo後に対象が復活する。
+    await click('#tutorialBack');await click('#btnCopy');await apply();
+    assert((await snapshot()).revised.length);
+    await click('#tutorialNext');await click('#tutorialNext');
+    assert.match(await page.locator('#tutorialStatus').innerText(),/対象が見つからない/);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),JSON.parse(stableTut).state);
+    await page.waitForFunction(()=>tutorialTargets.length===2);
+    await click('#tutorialBack');
     const outputDuring105=await page.evaluate(()=>{
       const marker=document.querySelector('.tutorial-marker'),forbidden=/tutorial-target|tutorial-marker|tutorialRetreat|チュートリアル/;
       const pages=makePrintPages(()=>{});
@@ -2211,6 +2220,9 @@ async function main() {
     await click('#tutorialNext');
     await page.waitForFunction(()=>tutorialTargets.length===2);
     const drag105=await checkPopup();assert(drag105.noOverlap&&drag105.inside);
+    const freePaper105=await page.evaluate(()=>!tutorialIntersection($('#tutorial').getBoundingClientRect(),$('#diagram').getBoundingClientRect()));
+    assert(freePaper105,'図の外に空きがある代表画面では図を覆わない');
+    await page.waitForFunction(()=>!$('#toast').classList.contains('show'));
     await snap('105-transfer');
     await drag(rect('task',tutIds.drag),async()=>{
       const box=await rect('taskbox',tutIds.team).boundingBox();assert(box);
@@ -2225,7 +2237,9 @@ async function main() {
     await click('#tutorialNext');
     await click('#tutorialAi');assert(await page.locator('#importDlg').isVisible());assert(await page.locator('#tutorial').isHidden());
     await page.keyboard.press('Escape');assert(await page.locator('#tutorialAi').isVisible());
-    await click('#tutorialNext');await click('[data-menu="mFile"]');await snap('105-menu');
+    await click('#tutorialNext');await click('#segPreview');await assertDiagram();await click('#segEdit');
+    await page.waitForFunction(()=>!$('#toast').classList.contains('show'));
+    await click('[data-menu="mFile"]');await snap('105-menu');
     await page.keyboard.press('Escape');
     const cancellation105=await tutFingerprint();
     await menu('mFile','#btnTutorial');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
@@ -2256,7 +2270,7 @@ async function main() {
     });
     assert(clean105);await click('#tutorialEnd');assert.equal(await tutFingerprint(),completion105);
     assert(await page.evaluate(()=>!tutorial&&$('#tutorial').hidden&&!document.querySelector('.tutorial-target,.tutorial-marker')&&!tutorialMarkerFrame));
-    report.tutorial105={start105,drag105,narrow105,clean105,outputDuring105,initialNavigationUnchanged:true,cancelUnchanged:true,completeUnchanged:true};
+    report.tutorial105={start105,drag105,narrow105,clean105,outputDuring105,freePaper105,copyUndo:true,missingTargetRecovery:true,preview:true,initialNavigationUnchanged:true,cancelUnchanged:true,completeUnchanged:true};
     pass('#105 ポップアップ、7ステップ、編集・実ドラッグ・退避・狭幅文字大・取消・完了・出力分離');
     report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
 

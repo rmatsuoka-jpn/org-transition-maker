@@ -7228,7 +7228,7 @@ function revealTutorialTarget(el,also=null){
 }
 function drawTutorialMarkers(pulse=false){
   const layer=$('#tutorialMarkers');layer.textContent='';
-  if(tutorial)positionTutorialPopup();
+  if(tutorial)positionTutorialPopup(pulse);
   if(!tutorial||tutorial.step===TUTORIAL_STEPS.length)return;
   if(pulse)tutorialPulseStart=Date.now();
   // スクロール・メニュー開閉で目印を描き直しても、同じ短い演出を延長しない。
@@ -7310,7 +7310,7 @@ function syncTutorialRetreat(){
   el.textContent=retreated?'案内を表示':'一時退避';
   el.setAttribute('aria-expanded',String(!retreated));
 }
-function positionTutorialPopup(){
+function positionTutorialPopup(reposition=false){
   const el=$('#tutorial'),gap=8,toolbar=$('#toolbar').getBoundingClientRect();
   const area={left:gap,top:Math.min(Math.max(gap,toolbar.bottom+gap),Math.max(gap,window.innerHeight-64)),right:window.innerWidth-gap,bottom:window.innerHeight-gap};
   el.style.maxHeight=Math.max(48,area.bottom-area.top)+'px';
@@ -7327,9 +7327,11 @@ function positionTutorialPopup(){
   for(const node of document.querySelectorAll('#panel,#panelResize,.menu.open,#ctx.open,#zoomCtl,#searchBar,#inlineName,#linkHint,#dropHint')){
     if(node.getClientRects().length&&getComputedStyle(node).visibility!=='hidden')add(node.getBoundingClientRect(),node.id==='panel'?3:5);
   }
-  // 対象の四辺・各障害物の四辺・画面端の候補から、重なりが最小で対象に近いものを選ぶ。
+  // 図の余白も候補に含める。操作対象やパネルとの重なり回避を最優先し、次に図を覆わない位置を選ぶ。
+  const diagram=$('#diagram'),paper=diagram?.getClientRects?.().length?tutorialIntersection(diagram.getBoundingClientRect(),tutorialClip(diagram)):null;
   const xs=new Set([area.left,maxX]),ys=new Set([area.top,maxY]);
-  for(const {b} of obstacles){
+  if(Number.isFinite(size.left)&&Number.isFinite(size.top)){xs.add(clamp(size.left,area.left,maxX));ys.add(clamp(size.top,area.top,maxY));}
+  for(const {b} of [...obstacles,...(paper?[{b:paper}]:[])]){
     for(const x of [b.left-w-gap,b.right+gap,b.left,b.right-w])xs.add(clamp(x,area.left,maxX));
     for(const y of [b.top-h-gap,b.bottom+gap,b.top,b.bottom-h])ys.add(clamp(y,area.top,maxY));
   }
@@ -7339,13 +7341,16 @@ function positionTutorialPopup(){
     let overlap=0;
     for(const {b,weight} of obstacles){const x=tutorialIntersection(box,b);if(x)overlap+=(x.right-x.left)*(x.bottom-x.top)*weight;}
     const distance=anchor?Math.hypot(left+w/2-(anchor.left+anchor.right)/2,top+h/2-(anchor.top+anchor.bottom)/2):Math.hypot(left-area.left,top-maxY);
-    if(!best||overlap<best.overlap||(overlap===best.overlap&&distance<best.distance))best={left,top,overlap,distance};
+    const onPaper=paper&&tutorialIntersection(box,paper),covered=onPaper?(onPaper.right-onPaper.left)*(onPaper.bottom-onPaper.top):0;
+    // 同じ程度に安全な位置なら、再描画のたびには動かさない。
+    const movement=!reposition&&Number.isFinite(size.left)&&Number.isFinite(size.top)?Math.hypot(left-size.left,top-size.top):0;
+    if(!best||overlap<best.overlap||(overlap===best.overlap&&(covered<best.covered||(covered===best.covered&&(movement<best.movement||(movement===best.movement&&distance<best.distance))))))best={left,top,overlap,covered,movement,distance};
   }
   el.style.left=best.left+'px';el.style.top=best.top+'px';
 }
 function toggleTutorialRetreat(){
   if(!tutorial)return;
-  tutorial.retreated=!tutorial.retreated;syncTutorialRetreat();drawTutorialMarkers();
+  tutorial.retreated=!tutorial.retreated;syncTutorialRetreat();positionTutorialPopup(true);drawTutorialMarkers();
   $('#tutorialRetreat').focus({preventScroll:true});
 }
 $('#tutorialRetreat').onclick=toggleTutorialRetreat;
