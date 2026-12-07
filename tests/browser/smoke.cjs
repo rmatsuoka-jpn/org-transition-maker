@@ -2525,7 +2525,7 @@ async function main() {
     assert.equal(await page.evaluate(id=>buildIndex().get(id)?.node.text,narrowDetail118),'狭幅で追加した詳細');
     await snap('118-narrow-panel-added');await click('#btnUndo');await click('#btnUndo');assert.deepEqual(await snapshot(),panelBefore118);
     await click('#btnPanel');await click('#tutorialNext');assert.equal(await page.evaluate(()=>tutorialStepId()),'transfer');
-    await click('#tutorialJump');assert(await markerPopup118());await snap('118-narrow-transfer-destination');await click('#tutorialJump');assert(await markerPopup118());await snap('118-narrow-transfer-source');
+    await click('#tutorialJump');assert(await markerPopup118());assert((await checkPopup()).noOverlap);await snap('118-narrow-transfer-destination');await click('#tutorialJump');assert(await markerPopup118());assert((await checkPopup()).noOverlap);await snap('118-narrow-transfer-source');
     await click('#btnZoomFit');await click('#tutorialRetreat');
     const transferBefore118=await snapshot();
     await drag(rect('task',tutIds.drag),async()=>{const box=await rect('taskbox',tutIds.team).boundingBox();assert(box);return {x:box.x+3,y:box.y+box.height/2};},async()=>{
@@ -2538,7 +2538,7 @@ async function main() {
     await click('#tutorialAi');assert(await page.locator('#importDlg').isVisible());await page.keyboard.press('Escape');assert(await page.locator('#tutorialAi').isVisible());
     await click('#tutorialNext');await snap('118-narrow-output');await click('#tutorialNext');await snap('118-narrow-complete');
     assert.equal(await page.evaluate(()=>tutorialStepId()),'complete');await click('#tutorialEnd');
-    report.tutorial118={narrowCopyUndo:true,narrowPanelAddUndo:true,narrowTransferUndoRedo:true,narrowComplete:true,wrongSelection:true,panelTargetRecovery:true,uiSizes:true,markerControls:true,markerPopup:true,toastPanelClear:true,navigationUnchanged:true};pass('#118 狭幅文字大 コピー・詳細追加・実ドラッグ・Undo/Redo・完走');
+    report.tutorial118={narrowCopyUndo:true,narrowPanelAddUndo:true,narrowTransferUndoRedo:true,narrowComplete:true,wrongSelection:true,panelTargetRecovery:true,uiSizes:true,markerControls:true,markerPopup:true,transferTargetsClear:true,toastPanelClear:true,navigationUnchanged:true};pass('#118 狭幅文字大 コピー・詳細追加・実ドラッグ・Undo/Redo・完走');
     // UI専用開閉設定が実リロードで復元される（図のデータと別）。
     await page.waitForFunction(()=>localStorage.getItem('otm:menu-open:menuHandover')==='1');
     await page.reload();
