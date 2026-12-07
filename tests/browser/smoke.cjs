@@ -1722,7 +1722,7 @@ async function main() {
       toggleDeptFold(state.current[1].id);
       const ids=[TUTORIAL_SAMPLE_IDS.task,TUTORIAL_SAMPLE_IDS.drag];
       selectTask(ids[0],{});selectTask(ids[1],{ctrl:true});
-      startTutorial();tutorialMove(3);
+      startTutorial();tutorialMove(TUTORIAL_STEPS.findIndex(x=>x[0]==='transfer'));
       if(tutorialTargets.filter(el=>el.closest('#diagram')).length!==2)throw Error('移動対象2件が必要');
       $('#tutorialJump').click(); // 初期値1とは異なる移動位置2を作る。
       const wrap=$('#canvasWrap');wrap.scrollLeft=120;wrap.scrollTop=160;
@@ -2200,9 +2200,9 @@ async function main() {
     await click('#tutorialNext');await snap('105-copy');
     // 案内の移動だけでは正本・履歴・自動保存を変えない。
     assert.equal(await tutFingerprint(),stableTut);
-    await click('#tutorialBack');assert.match(await page.locator('#tutorialProgress').innerText(),/1 \/ 7/);
+    await click('#tutorialBack');assert.match(await page.locator('#tutorialProgress').innerText(),/1 \/ 8/);
     await click('#tutorialNext');await click('#tutorialNext');
-    assert.match(await page.locator('#tutorialProgress').innerText(),/3 \/ 7/);
+    assert.match(await page.locator('#tutorialProgress').innerText(),/3 \/ 8/);
     assert.equal(await tutFingerprint(),stableTut);
     // コピーを実行するとサンプル固定IDの移管先がなくなる。案内を継続でき、Undo後に対象が復活する。
     await click('#tutorialBack');
@@ -2218,11 +2218,11 @@ async function main() {
     await page.keyboard.press('Escape');assert.equal(await tutFingerprint(),stableTut);
     await menu('mFile','#btnCopy');await apply();
     assert((await snapshot()).revised.length);
-    await click('#tutorialNext');await click('#tutorialNext');
+    await click('#tutorialNext');await click('#tutorialNext');await click('#tutorialNext');
     assert.match(await page.locator('#tutorialStatus').innerText(),/対象が見つからない/);
     await click('#btnUndo');assert.deepEqual(await snapshot(),JSON.parse(stableTut).state);
     await page.waitForFunction(()=>tutorialTargets.length===2);
-    await click('#tutorialBack');
+    await click('#tutorialBack');await click('#tutorialBack');
     const outputDuring105=await page.evaluate(()=>{
       const marker=document.querySelector('.tutorial-marker'),forbidden=/tutorial-target|tutorial-marker|tutorialRetreat|チュートリアル/;
       const pages=makePrintPages(()=>{});
@@ -2235,6 +2235,20 @@ async function main() {
     if(await page.locator('#renameDlg[open]').isVisible())await click('#renameSource');
     assert.equal(await page.evaluate(id=>buildIndex().get(id).node.text,tutIds.task),'架空の名称編集');
     await click('#btnUndo');
+    // #118: 編集パネルは直接編集と別ステップ。対象外の選択では追加ボタンを案内しない。
+    await click('#tutorialNext');assert.match(await page.locator('#tutorialProgress').innerText(),/4 \/ 8/);
+    await task105.click();await page.evaluate(()=>{if(!ui.panelOpen)togglePanel();});
+    const add118=page.locator('#panel [data-tutorial-detail-add="'+tutIds.task+'"]');
+    await page.waitForFunction(()=>tutorialTargets[0]?.hasAttribute('data-tutorial-detail-add'));
+    const before118=await snapshot();await click('#tutorialJump');await snap('118-panel');
+    await add118.click();const detail118=await page.evaluate(id=>buildIndex().get(id).node.details.at(-1).id,tutIds.task);
+    await page.locator('#panel [data-task-input="'+detail118+'"]').fill('架空の詳細業務');
+    await page.locator('#panel [data-task-input="'+detail118+'"]').press('Tab');
+    await snap('118-panel-added');
+    assert.equal(await page.evaluate(id=>buildIndex().get(id)?.node.text,detail118),'架空の詳細業務');
+    await click('#btnUndo');await click('#btnUndo');assert.deepEqual(await snapshot(),before118);
+    await click('#btnRedo');await click('#btnRedo');assert.equal(await page.evaluate(id=>buildIndex().get(id)?.node.text,detail118),'架空の詳細業務');
+    await click('#btnUndo');await click('#btnUndo');assert.deepEqual(await snapshot(),before118);
     await page.evaluate(()=>{setPanelOpen(false);setZoom(.65);});
     await click('#tutorialNext');
     await page.waitForFunction(()=>tutorialTargets.length===2);
@@ -2291,7 +2305,7 @@ async function main() {
     assert(clean105);await click('#tutorialEnd');assert.equal(await tutFingerprint(),completion105);
     assert(await page.evaluate(()=>!tutorial&&$('#tutorial').hidden&&!document.querySelector('.tutorial-target,.tutorial-marker')&&!tutorialMarkerFrame));
     report.tutorial105={start105,drag105,narrow105,clean105,outputDuring105,freePaper105,copyUndo:true,missingTargetRecovery:true,preview:true,initialNavigationUnchanged:true,cancelUnchanged:true,completeUnchanged:true};
-    pass('#105 ポップアップ、7ステップ、編集・実ドラッグ・退避・狭幅文字大・取消・完了・出力分離');
+    pass('#105 ポップアップ、8ステップ、編集・実ドラッグ・退避・狭幅文字大・取消・完了・出力分離');
     report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
 
     // #116：同一画面への2導線、実入力、警告・中止、非破壊、狭幅文字大。
