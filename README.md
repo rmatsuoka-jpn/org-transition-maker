@@ -61,7 +61,9 @@
 
 旧正式版（v1.0.0・v1.0.1）の保存JSONは直接開けません。原本を保管し、v2.0.0正式公開時に任意配布予定の独立JSON変換HTMLで変換してから新版で開いてください。
 
-[次期版の操作マニュアル原稿（暫定）](docs/manual/manual-v200-draft.md) ／ [詳細操作・仕様ガイド（開発版）](docs/USER_GUIDE.md)
+次期版の操作マニュアル（暫定・正式配布前）：[PDF（図入り）](docs/manual/manual-v200-draft-revised.pdf) ／ [Word（編集用）](docs/manual/manual-v200-draft-revised.docx) ／ [Markdown原稿](docs/manual/manual-v200-draft.md)
+
+[詳細操作・仕様ガイド（開発版）](docs/USER_GUIDE.md)
 
 ### 基本の作業手順
 
