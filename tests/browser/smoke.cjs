@@ -2383,6 +2383,7 @@ async function main() {
     pass('#116 標準取り込み・AI導線・件数・警告と中止・取消・フォーカス・狭幅文字大');
 
     // #117：実クリック・キーボードによるメニューの開閉と正本分離。
+    await page.waitForFunction(()=>!$('#toast').classList.contains('show'));
     await page.setViewportSize({width:1440,height:1000});
     await page.evaluate(()=>{setUiSize('medium',false);closeMenus();setPanelOpen(false);});
     const fp117=()=>page.evaluate(()=>JSON.stringify({state,undoStack,redoStack,lastSnap,dirty,stored:localStorage.getItem(STORE_KEY),autosave:ui.autosave,svg:buildSvg('export').svg}));
@@ -2440,7 +2441,52 @@ async function main() {
     await page.setViewportSize({width:1440,height:1000});await page.evaluate(()=>setUiSize('medium',false));
     await fs.writeFile(path.join(out,'117-before.json'),before117);
     await fs.writeFile(path.join(out,'117-after.json'),await fp117());
-    report.menu117={groups:true,layerGrid:true,deptSummary:true,keyboardAndFocus:true,openState:true,unchanged:true,narrowBounds:true,tutorialRoute:true};
+    // 選択による件数更新・フォーカス・Undo、外側クリック。
+    await view117.click();await openGroup('menuDepts');
+    const deptBefore117=await snapshot();
+    const firstDept117=page.locator('#deptList input').first();
+    await page.locator('#menuDeptsSummary').focus();await page.keyboard.press('Tab');
+    assert(await firstDept117.evaluate(el=>el===document.activeElement));
+    const firstId117=await firstDept117.getAttribute('data-scope-id');
+    await firstDept117.click();
+    assert((await snapshot()).meta.settings.hidden.includes(firstId117));
+    assert(await page.locator('#deptList input').first().evaluate(el=>el===document.activeElement));
+    const count117=()=>page.evaluate(()=>['current','revised'].map(side=>sideName(side)+' '+visibleDepts(side,state.meta.settings.onlyChanged?changedDepts():new Set()).length+'/'+scopeOrganizations(side).length+'部').join(' ／ '));
+    assert.equal(await page.locator('#deptSummaryCount').innerText(),await count117());
+    assert.notEqual(await count117(),deptExpected117);
+    await page.locator('#titleInput').click();assert.equal(await view117.getAttribute('aria-expanded'),'false');
+    await click('#btnUndo');assert.deepEqual(await snapshot(),deptBefore117);
+    // 長名称の実データを描画し、メニュー内の折返し・狭幅を確認。
+    await page.evaluate(()=>{const x=JSON.parse(JSON.stringify(state));setState(x);state.meta.headers=state.meta.headers.map((v,i)=>'架空の非常に長い階層名称'+(i+1)+'長名称確認'.repeat(4));scopeOrganizations('current')[0].name='架空の非常に長い部の名称'.repeat(5);renderAll();});
+    for(const width of [1440,720]){
+      await page.setViewportSize({width,height:width===1440?1000:680});
+      await page.evaluate(w=>setUiSize(w===1440?'medium':'large',false),width);
+      await view117.click();await openGroup('menuDepts');
+      assert(await page.locator('#mView').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+      assert(await page.locator('#deptList').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+      await snap('117-long-'+width);await page.keyboard.press('Escape');
+    }
+    // 狭幅・文字大で第2ステップの実操作（入口→見出し→コピー→取消）。
+    await page.evaluate(()=>{restartTutorial(true);setPanelOpen(false);setUiSize('large',false);});
+    await page.waitForFunction(()=>!$('#toast').classList.contains('show'));
+    const narrowTut117=await snapshot();
+    await click('#tutorialNext');
+    await page.waitForFunction(()=>tutorialTargets[0]?.dataset.menu==='mFile');
+    await click('[data-menu="mFile"]');
+    if(await page.locator('#menuHandover').evaluate(el=>el.open))await click('#menuHandoverSummary');
+    await page.waitForFunction(()=>tutorialTargets[0]?.id==='menuHandoverSummary');
+    await page.locator('#menuHandoverSummary').scrollIntoViewIfNeeded();await snap('117-narrow-tutorial-file');
+    await click('#menuHandoverSummary');await page.waitForFunction(()=>tutorialTargets[0]?.id==='btnCopy');
+    await page.locator('#btnCopy').scrollIntoViewIfNeeded();await snap('117-narrow-tutorial-copy');
+    await click('#btnCopy');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
+    assert.deepEqual(await snapshot(),narrowTut117);
+    await page.evaluate(()=>endTutorial());
+    // UI専用開閉設定が実リロードで復元される（図のデータと別）。
+    await page.waitForFunction(()=>localStorage.getItem('otm:menu-open:menuHandover')==='1');
+    await page.reload();
+    assert(await page.locator('#menuHandover').evaluate(el=>el.open));
+    assert(await page.locator('#menuDepts').evaluate(el=>el.open));
+    report.menu117={groups:true,layerGrid:true,deptSummary:true,keyboardAndFocus:true,openState:true,unchanged:true,narrowBounds:true,tutorialRoute:true,selectionUndo:true,longNames:true,narrowTutorialCancel:true,reload:true};
     pass('#117 メニュー構成・開閉・件数・キーボード・正本分離・狭幅文字大');
 
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
