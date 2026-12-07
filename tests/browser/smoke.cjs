@@ -2193,6 +2193,9 @@ async function main() {
         panelClear:!$('#panel').getClientRects().length||!tutorialIntersection($('#panel').getBoundingClientRect(),r)};
     });
     const stableTut=await tutFingerprint();
+    const markerControls118=()=>page.evaluate(()=>[...document.querySelectorAll('.tutorial-marker-label')].every(l=>[...document.querySelectorAll('#toolbar summary,#toolbar .menu-hint,#toolbar .mlabel')].every(c=>!tutorialIntersection(l.getBoundingClientRect(),c.getBoundingClientRect()))));
+    const markerPopup118=()=>page.evaluate(()=>[...document.querySelectorAll('.tutorial-marker,.tutorial-marker-label')].every(m=>!tutorialIntersection(m.getBoundingClientRect(),$('#tutorial').getBoundingClientRect())));
+    const baselineSvg118=await page.evaluate(()=>buildSvg('export').svg);
     const start105=await checkPopup();assert.deepEqual(start105,{fixed:true,inside:true,below:true,noOverlap:true,panelClear:true});
     assert(await page.evaluate(()=>schema7Validate(state).get(TUTORIAL_SAMPLE_IDS.task).layer===5&&schema7Validate(state).get(TUTORIAL_SAMPLE_IDS.team).layer===4));
     await page.waitForFunction(()=>!$('#toast').classList.contains('show'));
@@ -2210,7 +2213,7 @@ async function main() {
     await click('[data-menu="mFile"]');
     if(await page.locator('#menuHandover').evaluate(el=>el.open))await click('#menuHandoverSummary');
     await page.waitForFunction(()=>tutorialTargets[0]?.id==='menuHandoverSummary');
-    await snap('117-tutorial-file');
+    assert(await markerControls118());await snap('117-tutorial-file');
     await click('#menuHandoverSummary');
     await page.waitForFunction(()=>tutorialTargets[0]?.id==='btnCopy');
     await snap('117-tutorial-copy');
@@ -2237,10 +2240,14 @@ async function main() {
     await click('#btnUndo');
     // #118: 編集パネルは直接編集と別ステップ。対象外の選択では追加ボタンを案内しない。
     await click('#tutorialNext');assert.match(await page.locator('#tutorialProgress').innerText(),/4 \/ 8/);
+    await rect('task',tutIds.drag).click();assert(await page.evaluate(()=>tutorialTargets[0]?.dataset.id===tutorial.task));
     await task105.click();await page.evaluate(()=>{if(!ui.panelOpen)togglePanel();});
     const add118=page.locator('#panel [data-tutorial-detail-add="'+tutIds.task+'"]');
     await page.waitForFunction(()=>tutorialTargets[0]?.hasAttribute('data-tutorial-detail-add'));
-    const before118=await snapshot();await click('#tutorialJump');await snap('118-panel');
+    const before118=await snapshot();
+    await page.locator('#panel').getByRole('button',{name:'削除',exact:true}).first().click();assert.match(await page.locator('#tutorialStatus').innerText(),/対象が見つからない/);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),before118);await task105.click();await page.waitForFunction(()=>tutorialTargets[0]?.hasAttribute('data-tutorial-detail-add'));
+    await click('#tutorialJump');await snap('118-panel');await page.waitForFunction(()=>!$('#toast').classList.contains('show'));await snap('118-panel-clear');
     await add118.click();const detail118=await page.evaluate(id=>buildIndex().get(id).node.details.at(-1).id,tutIds.task);
     await page.locator('#panel [data-task-input="'+detail118+'"]').fill('架空の詳細業務');
     await page.locator('#panel [data-task-input="'+detail118+'"]').press('Tab');
@@ -2262,15 +2269,15 @@ async function main() {
       return {x:box.x+3,y:box.y+box.height/2};
     },async()=>{
       assert(await page.evaluate(()=>getComputedStyle($('#tutorial')).pointerEvents==='none'&&getComputedStyle($('#tutorial')).opacity==='0'));
-      assert(await page.locator('#dropHint').isVisible());
+      assert(await page.locator('#dropHint').isVisible());await snap('118-normal-drag');
     });
     if(await page.locator('#actionDlg[open]').isVisible())await click('#actionChoices [data-choice="delete"]');
     assert(await page.evaluate(({drag,team})=>state.links.some(l=>l.fromId===drag&&l.toId===team)||[...buildIndex().values()].some(x=>x.side==='revised'&&x.organization?.id===team&&(x.node.originId===drag||state.links.some(l=>l.fromId===drag&&l.toId===x.node.id))),tutIds));
-    await click('#tutorialNext');await click('#btnUndo');
-    await click('#tutorialNext');
+    await click('#tutorialNext');await snap('118-normal-history');await click('#btnUndo');
+    await click('#tutorialNext');await snap('118-normal-import');
     await click('#tutorialAi');assert(await page.locator('#importDlg').isVisible());assert(await page.locator('#tutorial').isHidden());
     await page.keyboard.press('Escape');assert(await page.locator('#tutorialAi').isVisible());
-    await click('#tutorialNext');await click('#segPreview');await assertDiagram();await click('#segEdit');
+    await click('#tutorialNext');await snap('118-normal-output');await click('#segPreview');await assertDiagram();await click('#segEdit');
     await page.waitForFunction(()=>!$('#toast').classList.contains('show'));
     await click('[data-menu="mFile"]');await snap('105-menu');
     await page.keyboard.press('Escape');
@@ -2484,16 +2491,22 @@ async function main() {
     await page.evaluate(()=>{restartTutorial(true);setPanelOpen(false);setUiSize('large',false);});
     await page.waitForFunction(()=>!$('#toast').classList.contains('show'));
     const narrowTut117=await snapshot();
+    await snap('118-narrow-start');
+    for(const [size,expected] of [['small',14],['medium',16],['large',18]]){await page.evaluate(s=>setUiSize(s,false),size);assert.equal(await page.locator('#tutorialText').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)),expected);}
+    const navBefore118=await tutFingerprint(),navSvg118=await page.evaluate(()=>buildSvg('export').svg);
     await click('#tutorialNext');
     await page.waitForFunction(()=>tutorialTargets[0]?.dataset.menu==='mFile');
     await click('[data-menu="mFile"]');
     if(await page.locator('#menuHandover').evaluate(el=>el.open))await click('#menuHandoverSummary');
     await page.waitForFunction(()=>tutorialTargets[0]?.id==='menuHandoverSummary');
-    await page.locator('#menuHandoverSummary').scrollIntoViewIfNeeded();await snap('117-narrow-tutorial-file');
+    await page.locator('#menuHandoverSummary').scrollIntoViewIfNeeded();assert(await markerControls118());
+    assert(await page.evaluate(()=>!tutorialIntersection($('#mFile').getBoundingClientRect(),$('#tutorial').getBoundingClientRect())));await snap('117-narrow-tutorial-file');
     await click('#menuHandoverSummary');await page.waitForFunction(()=>tutorialTargets[0]?.id==='btnCopy');
     await page.locator('#btnCopy').scrollIntoViewIfNeeded();await snap('117-narrow-tutorial-copy');
     await click('#btnCopy');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
-    assert.deepEqual(await snapshot(),narrowTut117);
+    assert.deepEqual(await snapshot(),narrowTut117);assert.equal(await tutFingerprint(),navBefore118);assert.equal(await page.evaluate(()=>buildSvg('export').svg),navSvg118);
+    await fs.writeFile(path.join(out,'118-before-navigation.json'),navBefore118);await fs.writeFile(path.join(out,'118-after-navigation.json'),await tutFingerprint());
+    await fs.writeFile(path.join(out,'118-before-navigation.svg'),navSvg118);await fs.writeFile(path.join(out,'118-after-navigation.svg'),await page.evaluate(()=>buildSvg('export').svg));
     // #118 狭幅・文字大のコピー確定、復元、パネル実操作、ドラッグ。
     await menu('mFile','#btnCopy');await apply();
     assert.notDeepEqual(await snapshot(),narrowTut117);await click('#btnUndo');assert.deepEqual(await snapshot(),narrowTut117);
@@ -2503,6 +2516,8 @@ async function main() {
     assert(await page.evaluate(()=>tutorialTargets[0]?.id==='btnPanel'));
     await click('#btnPanel');await page.waitForFunction(()=>tutorialTargets[0]?.hasAttribute('data-tutorial-detail-add'));
     await click('#tutorialJump');await snap('118-narrow-panel');
+    assert(await page.evaluate(()=>!$('#toast').classList.contains('show')||!tutorialIntersection($('#toast').getBoundingClientRect(),$('#panel').getBoundingClientRect())));
+    await page.waitForFunction(()=>!$('#toast').classList.contains('show'));await snap('118-narrow-panel-clear');
     const panelBefore118=await snapshot();await add118.click();
     const narrowDetail118=await page.evaluate(id=>buildIndex().get(id).node.details.at(-1).id,tutIds.task);
     await page.locator('#panel [data-task-input="'+narrowDetail118+'"]').fill('狭幅で追加した詳細');
@@ -2510,7 +2525,7 @@ async function main() {
     assert.equal(await page.evaluate(id=>buildIndex().get(id)?.node.text,narrowDetail118),'狭幅で追加した詳細');
     await snap('118-narrow-panel-added');await click('#btnUndo');await click('#btnUndo');assert.deepEqual(await snapshot(),panelBefore118);
     await click('#btnPanel');await click('#tutorialNext');assert.equal(await page.evaluate(()=>tutorialStepId()),'transfer');
-    await click('#tutorialJump');await snap('118-narrow-transfer-destination');await click('#tutorialJump');await snap('118-narrow-transfer-source');
+    await click('#tutorialJump');assert(await markerPopup118());await snap('118-narrow-transfer-destination');await click('#tutorialJump');assert(await markerPopup118());await snap('118-narrow-transfer-source');
     await click('#btnZoomFit');await click('#tutorialRetreat');
     const transferBefore118=await snapshot();
     await drag(rect('task',tutIds.drag),async()=>{const box=await rect('taskbox',tutIds.team).boundingBox();assert(box);return {x:box.x+3,y:box.y+box.height/2};},async()=>{
@@ -2523,7 +2538,7 @@ async function main() {
     await click('#tutorialAi');assert(await page.locator('#importDlg').isVisible());await page.keyboard.press('Escape');assert(await page.locator('#tutorialAi').isVisible());
     await click('#tutorialNext');await snap('118-narrow-output');await click('#tutorialNext');await snap('118-narrow-complete');
     assert.equal(await page.evaluate(()=>tutorialStepId()),'complete');await click('#tutorialEnd');
-    report.tutorial118={narrowCopyUndo:true,narrowPanelAddUndo:true,narrowTransferUndoRedo:true,narrowComplete:true};pass('#118 狭幅文字大 コピー・詳細追加・実ドラッグ・Undo/Redo・完走');
+    report.tutorial118={narrowCopyUndo:true,narrowPanelAddUndo:true,narrowTransferUndoRedo:true,narrowComplete:true,wrongSelection:true,panelTargetRecovery:true,uiSizes:true,markerControls:true,markerPopup:true,toastPanelClear:true,navigationUnchanged:true};pass('#118 狭幅文字大 コピー・詳細追加・実ドラッグ・Undo/Redo・完走');
     // UI専用開閉設定が実リロードで復元される（図のデータと別）。
     await page.waitForFunction(()=>localStorage.getItem('otm:menu-open:menuHandover')==='1');
     await page.reload();
