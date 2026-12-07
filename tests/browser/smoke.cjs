@@ -256,6 +256,7 @@ async function main() {
     };
     await drag(rect('task',ids.a),rail,async()=>{
       await assertDropToast('team','へ移管');
+      assert.equal(await page.locator('#dropHintHelp').innerText(),'ここにドロップすると係へ移管します');
       assert(await rect('taskbox',ids.team).evaluate(el=>el.classList.contains('drop-target')));
       assert(!(await rect('task',ids.dst).evaluate(el=>el.classList.contains('drop-target'))));
       await snap('12-drop-rail');
@@ -2510,7 +2511,15 @@ async function main() {
     // #118 狭幅・文字大のコピー確定、復元、パネル実操作、ドラッグ。
     await menu('mFile','#btnCopy');await apply();
     assert.notDeepEqual(await snapshot(),narrowTut117);await click('#btnUndo');assert.deepEqual(await snapshot(),narrowTut117);
-    await click('#tutorialNext');await snap('118-narrow-direct');
+    await click('#tutorialNext');
+    // #121 P3-02: コピー確定→Undo→直接編集。通知の表示中を必須にする。
+    assert(await page.locator('#toast').evaluate(el=>el.classList.contains('show')));
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert(await page.evaluate(()=>$('#toast').classList.contains('show')&&!tutorialIntersection($('#toast').getBoundingClientRect(),$('#tutorial').getBoundingClientRect())));
+    await snap('118-narrow-direct');
+    await page.waitForFunction(()=>!$('#toast').classList.contains('show')&&Number(getComputedStyle($('#toast')).opacity)===0);
+    await snap('121-narrow-direct-clear');
+    await click('#tutorialRetreat');await click('#tutorialRetreat');
     await click('#tutorialNext');assert.equal(await page.evaluate(()=>tutorialStepId()),'panel');
     await click('#tutorialJump');await task105.click();
     assert(await page.evaluate(()=>tutorialTargets[0]?.id==='btnPanel'));
@@ -2529,7 +2538,7 @@ async function main() {
     await click('#btnZoomFit');await click('#tutorialRetreat');
     const transferBefore118=await snapshot();
     await drag(rect('task',tutIds.drag),async()=>{const box=await rect('taskbox',tutIds.team).boundingBox();assert(box);return {x:box.x+3,y:box.y+box.height/2};},async()=>{
-      assert(await page.locator('#dropHint').isVisible());assert(await page.evaluate(()=>getComputedStyle($('#tutorial')).pointerEvents==='none'));await snap('118-narrow-drag');
+      assert(await page.locator('#dropHint').isVisible());assert.equal(await page.locator('#dropHintHelp').innerText(),'ここにドロップすると係へ移管します');assert(await page.evaluate(()=>getComputedStyle($('#tutorial')).pointerEvents==='none'));await snap('118-narrow-drag');
     });
     if(await page.locator('#actionDlg[open]').isVisible())await click('#actionChoices [data-choice="delete"]');
     assert(await page.evaluate(({drag,team})=>state.links.some(l=>l.fromId===drag&&l.toId===team)||[...buildIndex().values()].some(x=>x.side==='revised'&&x.organization?.id===team&&(x.node.originId===drag||state.links.some(l=>l.fromId===drag&&l.toId===x.node.id))),tutIds));
@@ -2538,7 +2547,7 @@ async function main() {
     await click('#tutorialAi');assert(await page.locator('#importDlg').isVisible());await page.keyboard.press('Escape');assert(await page.locator('#tutorialAi').isVisible());
     await click('#tutorialNext');await snap('118-narrow-output');await click('#tutorialNext');await snap('118-narrow-complete');
     assert.equal(await page.evaluate(()=>tutorialStepId()),'complete');await click('#tutorialEnd');
-    report.tutorial118={narrowCopyUndo:true,narrowPanelAddUndo:true,narrowTransferUndoRedo:true,narrowComplete:true,wrongSelection:true,panelTargetRecovery:true,uiSizes:true,markerControls:true,markerPopup:true,transferTargetsClear:true,toastPanelClear:true,navigationUnchanged:true};pass('#118 狭幅文字大 コピー・詳細追加・実ドラッグ・Undo/Redo・完走');
+    report.tutorial118={narrowCopyUndo:true,narrowPanelAddUndo:true,narrowTransferUndoRedo:true,narrowComplete:true,wrongSelection:true,panelTargetRecovery:true,uiSizes:true,markerControls:true,markerPopup:true,transferTargetsClear:true,toastPanelClear:true,navigationUnchanged:true,dropHelp121:true,toastDirectClear121:true};pass('#118 狭幅文字大 コピー・詳細追加・実ドラッグ・Undo/Redo・完走');
     // UI専用開閉設定が実リロードで復元される（図のデータと別）。
     await page.waitForFunction(()=>localStorage.getItem('otm:menu-open:menuHandover')==='1');
     await page.reload();

@@ -5573,7 +5573,7 @@ function highlightDrop(d,e){
   const label=target&&(isRow(target)?target.node.text:target.node.name)||'（未入力）';
   $('#dropHintTitle').textContent=!plan?'ここにはドロップできません':operation==='reorder'?label+(plan.after?' の後へ並べ替え':' の前へ並べ替え'):
     operation==='team'?label+'へ移管':label+'（'+(target.kind==='detail'?'詳細':'業務')+'）に紐づけ';
-  $('#dropHintHelp').textContent=operation==='team'?'ここにドロップすると'+lvName(2)+'へ移管します':operation==='row'?'ここにドロップすると'+(target.kind==='detail'?'詳細':'業務')+'に紐づけます':operation==='reorder'?'ここにドロップすると順序を変更します':'有効な移管先・並べ替え先へ移動してください';
+  $('#dropHintHelp').textContent=operation==='team'?'ここにドロップすると'+lvName(target.layer)+'へ移管します':operation==='row'?'ここにドロップすると'+(target.kind==='detail'?'詳細':'業務')+'に紐づけます':operation==='reorder'?'ここにドロップすると順序を変更します':'有効な移管先・並べ替え先へ移動してください';
   if(plan?.type==='organizationLink'){
     $('#dropHintTitle').textContent=label+'と組織自体をつなぐ';
     $('#dropHintHelp').textContent='業務・下位組織が未登録の組織の対応を作成します';
@@ -7280,6 +7280,7 @@ function endTutorial(focus=false){
   if(!tutorial)return;
   tutorial=null;tutorialPulseStart=null;clearTutorialHighlights();$('#tutorial').hidden=true;$('#tutorial').removeAttribute('data-retreated');$('#tutorial').style.removeProperty('left');$('#tutorial').style.removeProperty('top');$('#tutorial').style.removeProperty('max-height');
   if(tutorialMarkerFrame){window.cancelAnimationFrame?.(tutorialMarkerFrame);tutorialMarkerFrame=0;}
+  resetTutorialToastPosition();
   if(focus)$('[data-menu="mFile"]')?.focus();
 }
 function tutorialMove(delta){
@@ -7493,7 +7494,41 @@ function syncTutorialRetreat(){
   el.textContent=retreated?'案内を表示':'一時退避';
   el.setAttribute('aria-expanded',String(!retreated));
 }
+// 通知は案内の操作を覆わない。通常位置を基準に、重なる場合だけ空き位置へ移す。
+function resetTutorialToastPosition(){
+  const t=$('#toast');
+  for(const p of ['left','top','bottom','transform','z-index','width'])t.style.removeProperty(p);
+}
+function positionTutorialToast(area){
+  const t=$('#toast');
+  if(!t.getClientRects?.().length||(!t.classList.contains('show')&&Number(getComputedStyle(t).opacity)===0))return;
+  const popup=$('#tutorial').getBoundingClientRect(),r=t.getBoundingClientRect();
+  if(!tutorialIntersection(r,popup))return;
+  const gap=8,w=r.width,h=r.height,clamp=(v,lo,hi)=>Math.min(Math.max(lo,hi),Math.max(lo,v));
+  const xs=[r.left,popup.left-w-gap,popup.right+gap,area.left,area.right-w];
+  const ys=[r.top,popup.top-h-gap,popup.bottom+gap,area.top,area.bottom-h];
+  const avoid=[...document.querySelectorAll('#panel,#panelResize,.menu.open,#zoomCtl,#searchBar')].filter(el=>el.getClientRects().length).map(el=>el.getBoundingClientRect());
+  for(const el of tutorialTargets){
+    const clip=tutorialClip(el),b=tutorialIntersection(tutorialTargetBounds(el,clip),clip);if(b)avoid.push(b);
+  }
+  let best=null;
+  for(const x of xs)for(const y of ys){
+    const left=clamp(x,area.left,area.right-w),top=clamp(y,area.top,area.bottom-h),b={left,top,right:left+w,bottom:top+h};
+    if(b.right>area.right||b.bottom>area.bottom||tutorialIntersection(b,popup))continue;
+    const overlap=avoid.reduce((sum,a)=>{const q=tutorialIntersection(b,a);return sum+(q?(q.right-q.left)*(q.bottom-q.top):0);},0);
+    const distance=Math.hypot(left-r.left,top-r.top);
+    if(!best||overlap<best.overlap||(overlap===best.overlap&&distance<best.distance))best={left,top,overlap,distance};
+  }
+  if(best){
+    // 測定時の幅を維持し、固定配置の折返し変化を防ぐ。
+    t.style.width=w+'px';t.style.left=best.left+'px';t.style.top=best.top+'px';t.style.bottom='auto';t.style.transform='none';
+  }else{
+    // 極小画面・長い通知で物理的に置けない場合も案内を優先する。
+    t.style.zIndex='17';
+  }
+}
 function positionTutorialPopup(reposition=false){
+  resetTutorialToastPosition();
   const el=$('#tutorial'),gap=8,toolbar=$('#toolbar').getBoundingClientRect();
   const area={left:gap,top:Math.min(Math.max(gap,toolbar.bottom+gap),Math.max(gap,window.innerHeight-64)),right:window.innerWidth-gap,bottom:window.innerHeight-gap};
   el.style.maxHeight=Math.max(48,area.bottom-area.top)+'px';
@@ -7530,6 +7565,7 @@ function positionTutorialPopup(reposition=false){
     if(!best||targetOverlap<best.targetOverlap||(targetOverlap===best.targetOverlap&&(overlap<best.overlap||(overlap===best.overlap&&(covered<best.covered||(covered===best.covered&&(movement<best.movement||(movement===best.movement&&distance<best.distance))))))))best={left,top,targetOverlap,overlap,covered,movement,distance};
   }
   el.style.left=best.left+'px';el.style.top=best.top+'px';
+  positionTutorialToast(area);
 }
 function toggleTutorialRetreat(){
   if(!tutorial)return;
