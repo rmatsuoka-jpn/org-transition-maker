@@ -1,6 +1,6 @@
 # リリース（配布）の手順
 
-正式版は GitHub Releases で単一HTMLと同じ版の操作マニュアル（PDF）を配布します。GitHub Pagesはmain追従の体験版であり、正式配布物とは区別します。
+正式版は GitHub Releases で単一HTMLと同じ版の操作マニュアル（PDF）を配布します。v2.0.0は通常ZIPと任意取得用の独立JSON変換HTMLを含む4添付とします。GitHub Pagesはmain追従の体験版であり、正式配布物とは区別します。
 
 ## 版番号の付け方
 
@@ -15,21 +15,21 @@
 - 1.0.0未満は運用開始前の検証版とします。正式版1.0.0は #64 の総合確認、#78 のマニュアル承認、管理者の正式公開承認を経て公開します。
 - v1.0.1は管理者承認済みの#96・#97・#90をまとめて公開する例外的なパッチ版です。以後は上記の版番号基準を適用します。
 - `SCHEMA_VERSION` はアプリ版とは別に管理します。v1.0.0/v1.0.1はスキーマ6。次期正式版v2.0.0は#94の管理者承認済みのスキーマ7専用とし、後方互換性廃止に伴うメジャー更新です。
-- v2.0.0はAGENTS.md記載の全10段階の機能PR（#94-Aから#118、追加修正#112を含む）、#122の総合検証・完了承認、Word/PDF・README・配布準備、独立最終監査の後、管理者の正式公開承認を経て正式公開します。Pagesは#94-Aマージ後から開発版を明示しmain追従を継続。正式配布版v1.0.1および公開済みタグ・添付を変更しません。
+- v2.0.0はAGENTS.md記載の全10段階の機能PR（#94-Aから#118、追加修正#112を含む）、#122の総合検証・完了承認、利用者文書・リリース関連文書の確定、配布準備、独立最終監査の後、管理者の正式公開承認を経て正式公開します。Pagesは#94-Aマージ後から開発版を明示しmain追従を継続。正式配布版v1.0.1および公開済みタグ・添付を変更しません。
 - #94-Cの独立したschema6→7変換HTMLは通常配布ZIPに含めず任意取得用の第4添付とします。変換ツールと本体の最終スキーマ整合、SHA-256・再取得照合を確認する仕組みは#94-Cで整備します。
 
 ## 手順
 
-1. 対象版のロードマップ・総合確認・操作マニュアル・文書整合の状況を確認します（v1.0.xまでの記録は#19、#64、#78、#85、v2.0.0の機能順序はAGENTS.md、総合検証は#122）。物理印刷・実IME・実マウス・実切断・実LGWAN等は実施結果と未確認事項を区別し、管理者が配布可否を判断します。
-2. リリース準備PRで `org-transition-maker.html` の冒頭コメント（`Version x.y.z`）と `const APP_VERSION`、`CHANGELOG.md`、README、同じ版のマニュアルを照合・更新します。編集用Word原本と画面素材・架空データはリポジトリで管理します。
+1. 対象版のロードマップ・総合確認・操作マニュアル・文書整合の状況を確認します（v1.0.xまでの記録は#19、#64、#78、#85、v2.0.0の機能順序はAGENTS.md、総合検証は#122）。実IME・実マウス・Office・実切断・実LGWAN・印刷等は実施結果と未確認事項を区別し、管理者が配布可否を判断します。v2.0.0の#122では物理印刷を対象外とし、Windows標準印刷プレビュー・代表PDF保存で確認します（2026-12-07管理者承認）。
+2. #122の総合検証完了承認と別途の正式配布準備承認後、リリース準備PRで `org-transition-maker.html` の冒頭コメント（`Version x.y.z`）と `const APP_VERSION`、`CHANGELOG.md`、README、USER_GUIDE、同じ版のマニュアルを照合・更新します。編集用Word原本と画面素材・架空データはリポジトリで管理します。
 3. 最終候補HEADのCI、代表動作、HTMLの版・スキーマ・CSP、PDFの対象版と実画面を確認します。対象版の総合検証（v1.0.0は#64、v2.0.0は#122）の結果を活用し、版表示・文書のみの変更では無関係な実機試験を全面再実行しません。
-4. 管理者承認の後、PRをmainにマージします。最終mainのコミット、CI、配布ファイルの一致を確認します。
+4. 独立最終確認と管理者承認の後、PRをmainにマージします。最終mainのコミット、CI、配布ファイルの一致を確認します。
 5. GitHub Releasesでドラフトを作成します。
    - タグ：`vx.y.z`（例：`v1.0.0`）。検証済みのmainのコミットを対象とする。
    - タイトル：`vx.y.z`
    - 本文：CHANGELOGの該当版と利用上の注意
-   - 添付：`org-transition-maker.html`、同じ版の操作マニュアルPDF。一括配布用ZIPを作る場合もこの2ファイルを格納し、個別添付と一致させる。
-6. 管理者の正式公開承認後にReleaseを公開します。配布ファイルのダウンロード・開封、版番号、Pages反映を確認し、関連Issueに記録します。
+   - 添付：`org-transition-maker.html`、同じ版の操作マニュアルPDF。通常ZIPにはこの2ファイルを格納し、個別添付と一致させる。v2.0.0は独立JSON変換HTMLを第4添付としてZIPの外に置く。
+6. VerifyDraftで再取得照合し、管理者の正式公開承認後にReleaseを公開します。VerifyPublishedで公開タグと実配布物を再照合します。配布ファイルのダウンロード・開封、版番号、Pages反映を確認し、関連Issueに記録します。
 
 ## 小規模な更新時の省コスト方針
 
@@ -39,7 +39,7 @@
 
 ## 共通リリーススクリプト（#103）
 
-PowerShell 7、git、認証済みGitHub CLI（gh api --slurp対応）を使います。マニュアル作成のみWindowsとMicrosoft Wordが必要です。入口を `scripts/release.ps1` に統一し、承認を挟む段階ごとに実行します。
+PowerShell 7、git、認証済みGitHub CLI（gh api --slurp対応）を使います。PrepareManualによるWord COM方式のマニュアル作成にはWindowsとMicrosoft Wordが必要です。手動で準備した承認済みPDFも使用できます。入口を `scripts/release.ps1` に統一し、承認を挟む段階ごとに実行します。
 
 ### 1. マニュアル準備（PRマージ前）
 
@@ -65,7 +65,7 @@ pwsh -NoProfile -File scripts/release.ps1 -Mode VerifyDraft -Version 1.0.1 -Comm
 - `VerifyDraft`：既存ドラフトを再取得して照合するだけ。Release変更不可設定を確認し、管理者の正式公開承認後に `gh release edit v1.0.1 --repo rmatsuoka-jpn/org-transition-maker --draft=false`（対象版に読み替え）を別途実行します。
 - `VerifyPublished`：公開済みReleaseの実タグ・変更不可状態・承認済みドラフトZIPハッシュ（必須）・添付・再取得内容を照合します。変更不可が利用できない場合の例外は管理者承認を得てから `-AllowMutablePublishedRelease` を指定します。
 - 作業ツリーを変更せず、一時ディレクトリに候補・照合用ファイルを残します。失敗時は記録を確認し、既存ドラフトがある場合はVerifyDraftで確認します。自動公開・上書き・削除はしません。GitHub認証情報はghで管理します。
-- 初回の共通化はWindowsでの代表確認まで未検証として扱います。旧版の正式配布物は変更せず、次回の実配布で作成モードを確認します。新規CIや全機能の再検証は不要です。
+- 初回の共通化はWindowsでの代表確認まで未検証として扱います。旧版の正式配布物は変更せず、次回の実配布で作成モードを確認します。無関係な全機能再検証は不要ですが、正式配布には対象mainの成功したpush CIとPagesが必須です。
 
 ## 配布物の整合性確認（#96）
 
@@ -85,3 +85,32 @@ pwsh -NoProfile -File scripts/release.ps1 -Mode VerifyDraft -Version 1.0.1 -Comm
 
 ### v2.0.0の任意取得用JSON変換HTML
 配布準備・ドラフト照合・公開後照合の各モードに `-IncludeJsonConverter` を明示して第4添付を有効にします。対象コミットの `org-transition-json-converter.html` のGit blob、SHA-256、Release本文・asset digest・再取得内容を照合します。通常ZIPは従来どおり本体HTMLとPDFのみ。旧3添付の確認にはオプションを付けません。
+
+
+## v2.0.0 配布前後チェックリスト（#122・#128・#130）
+
+文書の先行更新は正式配布準備・公開の承認ではありません。#129（利用者文書）と#130（リリース関連文書）はドラフトで点検し、最終結果と整合させます。
+
+### 正式配布準備の開始条件
+
+- [ ] #122の実機結果（Windows/Office・実切断・印刷プレビュー/PDF等）、LGWAN結果、未確認事項、指摘の扱いを確認し、独立総合監査と管理者の完了承認を記録。
+- [ ] 別途、管理者の正式配布準備承認を得る。
+
+### 準備PR・最終main
+
+- [ ] #129と#130の文書の独立レビュー、実機結果との整合、変更履歴案の公開前注記を解消。CHANGELOGの見出しは `## v2.0.0` とする（スクリプトの抽出条件）。
+- [ ] 本体の冒頭Version/APP_VERSIONを2.0.0、SCHEMA_VERSIONを7とし、README・USER_GUIDE・同版Word/PDF・リンク・画面を確定。PDF標準パスは `docs/manual/manual-v200.pdf`。暫定版をそのまま正式添付にしない。
+- [ ] 本体と独立変換HTMLのschema7整合・旧原本保護、候補PDF全頁、公開済み旧資産非変更を確認。独立最終確認・管理者承認後に準備PRをマージ。
+- [ ] 最終mainの完全SHA、成功したverify.ymlとpages.ymlのmain push run ID、承認済みPDFのSHA-256を記録。文書のみのPRではverifyのpaths条件によりrunが発生しない場合がある。release.ps1はworkflow_dispatchのrunを受け付けないため、正式版番号変更を含む最終準備PRのmain pushで両CIを成功させる。SHAが変わった場合は証跡を再照合し、過去runで代用しない。
+
+### ドラフトRelease（正式配布準備承認後のみ）
+
+- [ ] v2.0.0・schema7・上記SHA/run ID/PDF SHA-256、必要ならManualPath、`-IncludeJsonConverter` を指定してPrepare。既存タグ・Releaseとの競合時は中止。PrepareManualは別工程。
+- [ ] 本体HTML、manual-v200.pdf、org-transition-maker-v2.0.0.zip、org-transition-json-converter.htmlの4添付。ZIP内は本体とPDFのみ。Release本文とasset digest・Git blob・再取得内容の照合、ZIP SHA-256を保存。
+- [ ] 同じ入力と承認候補ZIP SHA-256、`-IncludeJsonConverter` でVerifyDraft。公開直前にmain/対象SHA・設定・候補を再確認。公開前にReleaseの変更不可設定を確認し、変更不可が利用できない場合は管理者判断。正式公開承認なしに公開しない。
+
+### 公開・事後確認
+
+- [ ] 管理者の正式公開承認を記録し、対象ドラフトのみ公開。
+- [ ] 同じ入力と承認済みZIP SHA-256（必須）、`-IncludeJsonConverter` でVerifyPublished。実タグ・変更不可状態・4添付・ダウンロード内容・ZIP内2点・版・Pages表示を確認。
+- [ ] #122と関連Issue/PRへ結果を記録。失敗は成功扱いせず、既存公開資産を上書き・削除しない。修正は管理者判断のもと新しい版を原則とする。
