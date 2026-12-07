@@ -803,6 +803,16 @@ function scenarios(){
       undo();assert(JSON.stringify(state)===old,'#11 UI確定のUndo');
       val('#impText','');updateImportPreview();assert(controls.get('#impRun').disabled,'#11 空入力では確定不可');
     }finally{document.querySelector=select;confirm=originalConfirm;}
+    // #116：解析結果の表示カウンターだけを追加し、従来の戻り値を維持する。
+    const countInput='L1,L2,L3,L4,L5,L6,状態\n架空局,,課,,受付,,\n\n架空局,,課,,受付,,通常\n不正\n架空局,,課,,,,';
+    const stats116={};
+    const counted116=parseImport(countInput,stats116);
+    assert(same(counted116,parseImport(countInput))&&same(stats116,{input:4,excluded:1,duplicates:1,conflicts:0})&&counted116.rows.length===2,'#116 有効・対象外・重複の表示集計と解析非変更');
+    const conflictStats116={};
+    const conflict116=parseImport(countInput+'\n架空局,,課,,受付,,廃止',conflictStats116);
+    assert(conflict116.error&&conflict116.rows.length===0&&same(conflictStats116,{input:5,excluded:1,duplicates:1,conflicts:1}),'#116 矛盾は重複統合に数えず全体中止');
+    const example116=parseImport(IMPORT_EXAMPLE);
+    assert(!example116.error&&!example116.warns.length&&example116.rows.length===5&&example116.rows[4].fields[4]==='会議,記録 "原本"','#116 プロンプト例の7列・引用符');
     const invalidContinuation=parseImport(head+',有効部,課,係,最初,,\n,無効部,課,係,,孤立詳細,\n,,,,所属不明,,\n,明示部,課,係,次の業務,,\n,,,,次の続き,,');
     assert(invalidContinuation.warns.length===3&&invalidContinuation.warns[0].startsWith('3行目')&&same(invalidContinuation.rows.map(r=>[r.fields[1],r.fields[4]]),[['有効部','最初'],['明示部','次の業務']]),'#11 所属空欄を前行で補完しない');
     const htmlInput=importPlan(parseImport(head+',<img src=x>,課,係,<script>alert(1)</script>,,'),'current','append');
@@ -931,7 +941,7 @@ function scenarios(){
       const text=groups.map(textOf).join(' ');
       assert(['F2','Ctrl+F','Ctrl+Y','取り込む','並び順を整える…','部を折りたたむ','図の文字サイズ・列幅…','画像を16:9で出力（余白追加）','部ごとにPNGで保存（ZIP）','印刷 / PDF','リンクを解除','残存コピー確認のEsc','対応済み／新設／未対応'].every(v=>text.includes(v))&&nodes(groups).some(v=>v.tag==='kbd')&&nodes(groups).some(v=>v.props.class==='guide-note'),'#38 主要な操作・キー・注意を構造化');
       assert(nodes(groups).filter(v=>v.props.class==='guide-move').length===3&&groups.slice(0,7).map(textOf).join('').replace(/\s/g,'').length<1800,'#80 操作ガイドを簡潔に保ち、3種類の移管模式図を表示');
-      let calls=[];openImport=(ai)=>calls.push(ai);const quick=all.find(v=>v.props.class==='quick');quick.kids.forEach(v=>v.props.onclick());assert(same(calls,[false,true]),'#38 取り込み・AIプロンプトの既存導線');
+      let calls=[];openImport=(ai)=>calls.push(ai);const quick=all.find(v=>v.props.class==='quick import-entries');assert(quick.kids.map(v=>v.props.id).join(',')==='guideImportText,guideAiPrompt','#116 2入口のID');quick.kids.forEach(v=>v.props.onclick());assert(same(calls,[false,true]),'#38 取り込み・AIプロンプトの既存導線');
       const summary=groups[1],el={open:true};summary.props.ontoggle({target:el,currentTarget:el});
       const nested=nodes(groups).find(v=>v.props.class==='guide-more'),sub={open:true};nested.props.ontoggle({target:sub,currentTarget:sub});summary.props.ontoggle({target:sub,currentTarget:el});
       assert(guideOpen.import&&guideOpen['transfer-detail']&&same(normalizeGuideOpen(JSON.parse(localStorage.getItem(GUIDE_KEY))),guideOpen),'#38 開閉の保存と入れ子の独立性');
