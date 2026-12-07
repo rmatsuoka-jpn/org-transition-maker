@@ -971,13 +971,13 @@ function scenarios(){
       const snap=JSON.stringify(state),hist=JSON.stringify([undoStack,redoStack,lastSnap]),save=localStorage.getItem(STORE_KEY),svg=buildSvg('export').svg;
       confirm=()=>false;assert(!createNewProject('blank')&&JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===save,'#56 上書き取消でデータ・保存・履歴不変');
       startTutorial();
-      assert(tutorial.step===0&&TUTORIAL_STEPS.length===7,'#56 7ステップを開始');
+      assert(tutorial.step===0&&tutorialStepId()==='connections'&&JSON.stringify(TUTORIAL_STEPS.map(x=>x[0]))===JSON.stringify(['connections','copy','direct','panel','transfer','history','import','output']),'#56/#118 8ステップの順序と意味を確認');
       {const targets=[tutorial.task,tutorial.drag,tutorial.team,tutorial.arrow];state.current.reverse();state.revised.reverse();state.links.reverse();startTutorial();assert(same([tutorial.task,tutorial.drag,tutorial.team,tutorial.arrow],targets),'#94-A チュートリアル対象は配列順に依存しない');state.current.reverse();state.revised.reverse();state.links.reverse();}
       tutorialMove(1);tutorialMove(-1);assert(tutorial.step===0,'#56 手動で次へ・戻る');
       toggleTutorialRetreat();assert(tutorial.retreated===true&&$('#tutorial').dataset.retreated==='true'&&JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===save,'#105 一時退避は図・履歴・自動保存に影響しない');
       toggleTutorialRetreat();assert(tutorial.retreated===false&&$('#tutorial').dataset.retreated==='false','#105 案内を再表示');
-      for(let i=0;i<7;i++)tutorialMove(1);
-      assert(tutorial.step===7&&JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===save&&buildSvg('export').svg===svg,'#56 完了・強調・進行は図と保存・履歴に混入しない');
+      for(let i=0;i<8;i++)tutorialMove(1);
+      assert(tutorial.step===8&&tutorialStepId()==='complete'&&JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===save&&buildSvg('export').svg===svg,'#56 完了・強調・進行は図と保存・履歴に混入しない');
       endTutorial();assert(tutorial===null&&!tutorialTargets.length,'#56 終了で強調を解除');
       startTutorial();setState(reloadFixture(sample));assert(tutorial===null,'#56 JSON復元時に終了');
       closeProjectDialog=()=>{};renderAll=()=>{};let calls=0;confirm=()=>{calls++;return true;};
@@ -987,8 +987,8 @@ function scenarios(){
       const beforeReplay=JSON.stringify(state),beforeReplayHistory=JSON.stringify([undoStack,redoStack,lastSnap]),beforeReplaySave=localStorage.getItem(STORE_KEY);
       confirm=()=>false;assert(!restartTutorial()&&JSON.stringify(state)===beforeReplay&&JSON.stringify([undoStack,redoStack,lastSnap])===beforeReplayHistory&&localStorage.getItem(STORE_KEY)===beforeReplaySave,'#62 再実行取消で図・履歴・自動保存不変');
       confirm=()=>true;assert(restartTutorial()&&tutorial.step===0&&state.meta.title.endsWith('（サンプル）')&&state.current.length&&state.links.length&&!undoStack.length&&!redoStack.length&&JSON.parse(localStorage.getItem(STORE_KEY)).meta.title===state.meta.title,'#62 確認後に見本と履歴を初期化して開始');
-      tutorialMove(3);const replaySnap=JSON.stringify(state),replayHist=JSON.stringify([undoStack,redoStack,lastSnap]),replaySave=localStorage.getItem(STORE_KEY);
-      confirm=()=>false;assert(!restartTutorial()&&tutorial.step===3&&JSON.stringify(state)===replaySnap&&JSON.stringify([undoStack,redoStack,lastSnap])===replayHist&&localStorage.getItem(STORE_KEY)===replaySave,'#62 実施中の再開始取消も進行・図・履歴を保持');
+      tutorialMove(TUTORIAL_STEPS.findIndex(x=>x[0]==='transfer'));const replaySnap=JSON.stringify(state),replayHist=JSON.stringify([undoStack,redoStack,lastSnap]),replaySave=localStorage.getItem(STORE_KEY);
+      confirm=()=>false;assert(!restartTutorial()&&tutorialStepId()==='transfer'&&JSON.stringify(state)===replaySnap&&JSON.stringify([undoStack,redoStack,lastSnap])===replayHist&&localStorage.getItem(STORE_KEY)===replaySave,'#62 実施中の再開始取消も進行・図・履歴を保持');
       assert(tutorialLabel({dataset:{id:tutorial.drag}})==='① 移管元'&&tutorialLabel({dataset:{id:tutorial.team}})==='② 移管先','#62 移管元と先の識別は対象IDによる');
       assert(same(tutorialIntersection({left:-2,top:4,right:12,bottom:16},{left:0,top:0,right:10,bottom:10}),{left:0,top:4,right:10,bottom:10})&&!tutorialIntersection({left:20,top:0,right:30,bottom:10},{left:0,top:0,right:10,bottom:10}),'#62 画面外の目印をクリップ');
       assert(tutorialScrollDelta(10,20,0,100)===0&&tutorialScrollDelta(150,170,0,100)===110&&tutorialScrollDelta(-30,-10,0,100)===-70&&tutorialScrollDelta(1,10,20,10)===0,'#62 表示内ではスクロールしない・表示外のみ移動');
