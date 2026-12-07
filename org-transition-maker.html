@@ -3815,7 +3815,6 @@ function renderToolbar(){
   $('#btnDeptZip').disabled=!!ui.zipBusy;
   $('#btnManagedCsv').disabled=!state.current.length&&!state.revised.length;
   $('#btnNextCurrent').disabled=!state.revised.length;
-  $('#btnCopy').disabled=!state.current.length;
   document.querySelectorAll('#printPaper input').forEach(e=>e.checked=e.value===state.meta.settings.printPaper);
   renderDeptList();
   const preview=ui.mode!=='edit';
@@ -3872,20 +3871,23 @@ function renderToolbar(){
 function renderDeptList(){
   const box = $('#deptList'); if (!box) return;
   const hidden = new Set(state.meta.settings.hidden || []);
+  const activeScope=box.contains(document.activeElement)?document.activeElement.dataset.scopeId:null;
   box.innerHTML = '';
   const changed=state.meta.settings.onlyChanged?changedDepts():new Set();
-  const counts=['current','revised'].map(side=>sideName(side)+' '+visibleDepts(side,changed).length+'/'+scopeOrganizations(side).length+'部');
+  const I=buildIndex();
+  const counts=['current','revised'].map(side=>sideName(side)+' '+visibleDepts(side,changed,I).length+'/'+scopeOrganizations(side,I).length+'部');
   $('#deptSummaryCount').textContent=counts.join(' ／ ');
   const group = (side) => {
     const scopes=scopeOrganizations(side);if(!scopes.length)return;
     box.append(h('div', { style: 'font-size:var(--ui-size);color:#98A2B3;margin:6px 4px 2px' }, sideName(side)));
     scopes.forEach(d => box.append(h('label', { style: 'display:flex;gap:8px;align-items:center;padding:4px;border-radius:6px;cursor:pointer;font-size:var(--ui-size)' },
-      h('input', { type: 'checkbox', checked: !hidden.has(d.id), onchange: e => {
+      h('input', { type: 'checkbox', 'data-scope-id':d.id, checked: !hidden.has(d.id), onchange: e => {
         const set = new Set(state.meta.settings.hidden || []); e.target.checked ? set.delete(d.id) : set.add(d.id);
         state.meta.settings.hidden = [...set]; commit({ panel: false });
       } }), d.name || '（名称未入力）')));
   };
   group('current'); group('revised');
+  if(activeScope)[...box.querySelectorAll('input')].find(el=>el.dataset.scopeId===activeScope)?.focus({preventScroll:true});
   if (state.meta.settings.hidden && state.meta.settings.hidden.length)
     box.append(h('button', { class: 'btn small', style: 'margin:6px 4px', onclick: e => { e.stopPropagation(); state.meta.settings.hidden = []; commit({ panel: false }); } }, 'すべて表示'));
 }
@@ -4163,7 +4165,7 @@ function panelHome(){
         '［ファイル］→［組織改正・引き継ぎ］→［改正後を次回の現行にする…］：元のJSONを先に保存し、次回用の図を作成。',
         '［出力］→［印刷の設定］で用紙を選び、［印刷 / PDF］で出力。'),
       guideNote('再編集にはJSONが必要。共有端末ではブラウザ自動保存をオフにし、消去の結果を確認してください。自動保存できない場合もJSONで保存してください。'),
-      guideMore('output-detail','画像の便利な出力',guideList('［画像を16:9で出力（余白追加）］：スライド用。','［部ごとにPNGで保存（ZIP）］：部別資料用。'))),
+      guideMore('output-detail','画像の便利な出力',guideList('［画像の設定］→［画像を16:9で出力（余白追加）］：スライド用。','［部ごとにPNGで保存（ZIP）］：部別資料用。'))),
     guideSec('about','このアプリについて',
       h('div',{class:'app-about'},h('img',{src:'data:image/webp;base64,UklGRj4CAABXRUJQVlA4IDICAABQDgCdASpgAGAAPm00l0gkIqIhJlSZYIANiWMA1EPq/AcQHypuAfjPeAeYDoK/5HfHt5cfYRgHaX2BcIEMUG06AQz1Leisp+GwjSHov3cvM9H92ghAzabDcYWh/U8KX/3WoDHOjhSvG2ZNHTcEocTn6I1zASFTKrkWCgAA/vunpK5xw1ACQsSdFbM3qFk26n28lXPWledOFp5JBhRz9dJoE2P3q+a/krLyskiIBbipL8May0Ca5cBFC0Qn7J5zi5Y5pWPbmUiw/e0MQrz7q26WtKpJTkmjkkigpjydSIaU7/vvyqBSDi2gL+RlvtmAEWR4jvdGDhpVaXEwDZaS8TW7CfMpcT1mggQUIWc6af3HOufpN76Pfm0bkZy2cE09i5Rcp6P7vYlINAvEzdRFy7lz6SeP75V8Hqa2cO8LzzHpMFShlqOOB7fBATC3OSR5ORpYN5rKOT131nPLGEC8ZBI7kwObs3H2AOKCLcmbqXABDrT4fEVmMfB/zdglxh6LMVWRez1xPJlrfLF8AzqgGSPLi5e4sA/YsXgdeOZrRcP0jgYzr7Ksz1AUxKr3vL6Dx/kt7wKuw7XZiUv9rX7R1Ow+uFs2rdo4fZ4Wx2AUgFqP3oSPGdZ63Uue7VcUaMZ1BFvrFX8lGOAZjCAINMDDQQZrNg1XetKvlV8IQgq+VF6Q2NvorNtDZZ1EmCu0sWqKOQ/OOR1Uh6Tt+NY0vUnprq9OXey2apOnrV0Jrks8eSAAAAAA',alt:'作者の芽のマーク',width:48,height:48}),h('div',null,h('strong',null,'組織・業務遷移図メーカー'),h('p',{class:'app-version'},'Version '+APP_VERSION),h('p',null,'© 2026 R.Matsu（MIT License）'))),
       h('p',null,'最新版・使い方：github.com/rmatsuoka-jpn/org-transition-maker')),
@@ -7294,7 +7296,10 @@ function tutorialElements(){
     case 0:return [...document.querySelectorAll('#diagram g[data-rel-links]')].filter(el=>{
       try{return visible(el)&&JSON.parse(el.dataset.relLinks).includes(tutorial.arrow);}catch(e){return false;}
     });
-    case 1:return [query('#btnCopy')||query('#menuHandoverSummary')||query('[data-menu="mFile"]')].filter(Boolean);
+    case 1:{
+      if(!$('#mFile').classList.contains('open'))return [query('[data-menu="mFile"]')].filter(Boolean);
+      return [($('#menuHandover').open?query('#btnCopy'):null)||query('#menuHandoverSummary')].filter(Boolean);
+    }
     case 2:return [rect('task',tutorial.task)].filter(Boolean);
     case 3:return [rect('task',tutorial.drag),rect('taskbox',tutorial.team)].filter(Boolean);
     case 4:return [query('#btnUndo')].filter(Boolean);
