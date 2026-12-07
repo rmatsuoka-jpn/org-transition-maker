@@ -279,6 +279,7 @@
   .quick .btn{justify-content:center;height:34px}
   .quick.import-entries{grid-template-columns:repeat(auto-fit,minmax(min(100%,142px),1fr))}
   .quick.import-entries .btn{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;white-space:normal;height:auto;min-height:calc(var(--ui-control) * 2.4);padding:10px var(--ui-pad);gap:5px;overflow-wrap:anywhere}
+  .quick.import-entries .import-entry-name span{display:inline-block}
   .quick.import-entries .btn small{font-size:var(--ui-size);font-weight:400;line-height:1.45;color:var(--ink)}
   .quick.import-entries .import-text{background:var(--accent-weak);border-color:#F6C9A4;color:#94430B}
   .quick.import-entries .import-ai{background:#EFF6FF;border-color:var(--sel);color:#175CD3}
@@ -295,6 +296,7 @@
   #importDlg .opts{gap:8px 16px;margin:3px 0 8px}
   #importDlg .opts input{flex:none}
   #impSelection{font-weight:700}
+  #importDlg #impRevNote{background:#EFF8FF;border-color:#B2DDFF;color:#175CD3}
   #importDlg #impText{min-height:120px;display:block}
   #importDlg pre{overflow-wrap:anywhere}
   #importDlg #impCopyStatus{color:var(--ink);font-weight:600}
@@ -4054,8 +4056,8 @@ function panelHome(){
   return [
     h('div', { class: 'p-head' }, 'はじめに'),
     h('div', { class: 'quick import-entries' },
-      h('button', { class: 'btn import-text', id:'guideImportText', onclick: () => openImport(false) }, 'テキストを取り込む', h('small',null,'準備済みの表を貼り付け')),
-      h('button', { class: 'btn import-ai', id:'guideAiPrompt', onclick: () => openImport(true) }, 'AI用プロンプトを開く', h('small',null,'資料から表を作る'))),
+      h('button', { class: 'btn import-text', id:'guideImportText', onclick: () => openImport(false) }, 'テキストを取り込む', h('small',null,'準備済みの表を貼付')),
+      h('button', { class: 'btn import-ai', id:'guideAiPrompt', onclick: () => openImport(true) }, h('span',{class:'import-entry-name'},h('span',null,'AI用プロンプト'),h('span',null,'を開く')), h('small',null,'資料から表を作る'))),
     ...issue(leaks, '⚠ 引き継ぎ漏れ'),
     ...issue(orphans, '出所不明'),
     leaks.length || orphans.length ? h('div', { style: 'height:10px' }) : null,
@@ -5958,7 +5960,7 @@ function updateImportPreview(){
   tree.textContent='';warnings.textContent='';$('#impRun').disabled=true;
   if(!txt.trim()){r.className='result';r.textContent='テキストを貼り付けると、読み取り結果がここに表示されます。';return;}
   const stats={}, {rows,warns,error}=parseImport(txt,stats);
-  if(error){r.className='result ng';r.textContent='取り込み中止：'+error+(stats.input!==undefined?'（入力 '+stats.input+'行／対象外 '+stats.excluded+'行／状態矛盾 '+stats.conflicts+'行）':'');if(warns.length)warnings.append(h('ul',{},warns.map(w=>h('li',{},w))));return;}
+  if(error){r.className='result ng';r.textContent='取り込み中止：'+error+(stats.input!==undefined?'（入力 '+stats.input+'行／対象外 '+stats.excluded+'行／状態矛盾の検出 '+stats.conflicts+'件）':'');if(warns.length)warnings.append(h('ul',{},warns.map(w=>h('li',{},w))));return;}
   if(warns.length)warnings.append(h('details',{open:true},h('summary',{},'読み取れなかった行：'+warns.length+'件（取り込み対象外）'),h('ul',{},warns.map(w=>h('li',{},w)))));
   const summary='入力 '+stats.input+'行／有効 '+(stats.input-stats.excluded)+'行（うち重複統合 '+stats.duplicates+'行）／対象外 '+stats.excluded+'行／警告 '+warns.length+'件';
   if(!rows.length){r.className='result ng';r.textContent='取り込み中止：読み取れる行がありません。'+summary;return;}
