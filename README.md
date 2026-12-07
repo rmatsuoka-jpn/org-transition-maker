@@ -59,7 +59,7 @@
 | 次回の組織改正 | 改正後の組織・業務を次回の現行として独立した図を作成できます。 |
 | 初めての操作 | 全8ステップのチュートリアルで基本操作を体験できます。 |
 
-旧正式版（v1.0.0・v1.0.1）の保存JSONは直接開けません。原本を保管し、v2.0.0正式公開時に任意配布予定の独立JSON変換HTMLで変換してから新版で開いてください。
+旧正式版（v1.0.0・v1.0.1）の保存JSONは直接開けません。原本を保管し、管理者から個別に入手した独立JSON変換HTMLで変換してから新版で開いてください。変換HTMLはv1.0.xからの移行用で、正式Release・通常ZIPには含めません。
 
 次期版の操作マニュアル（暫定・正式配布前）：[PDF（図入り）](docs/manual/manual-v200-draft-revised.pdf) ／ [Word（編集用）](docs/manual/manual-v200-draft-revised.docx) ／ [Markdown原稿](docs/manual/manual-v200-draft.md)
 
