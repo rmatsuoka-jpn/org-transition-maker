@@ -4012,7 +4012,7 @@ function panelHome(){
         '右側を編集し、移管・新設・廃止を設定する。',
         'チェック結果を確認し、保存・出力する。'),
       guideNote('改正後へコピーすると右側を置き換えます。'),
-      h('p',null,'初めての方は［ファイル］→［チュートリアルを実施］。再実行前はJSONを保存してください。案内が邪魔なときは［一時退避］で小さくできます。編集は1つの画面（タブ・ブラウザ）で行ってください。')),
+      h('p',null,'［ファイル］→［チュートリアルを実施］（再実行前にJSON保存）。案内は［一時退避］で縮小。')),
     guideSec('import','取り込み',
       guideSteps('［テキストで取込］を開く。',
         'L1,L2,L3,L4,L5,L6,状態 の順の表を貼り付ける（詳細なしは空欄）。',
@@ -7312,7 +7312,7 @@ function syncTutorialRetreat(){
 }
 function positionTutorialPopup(){
   const el=$('#tutorial'),gap=8,toolbar=$('#toolbar').getBoundingClientRect();
-  const area={left:gap,top:Math.min(Math.max(gap,toolbar.bottom+gap),Math.max(gap,innerHeight-64)),right:innerWidth-gap,bottom:innerHeight-gap};
+  const area={left:gap,top:Math.min(Math.max(gap,toolbar.bottom+gap),Math.max(gap,window.innerHeight-64)),right:window.innerWidth-gap,bottom:window.innerHeight-gap};
   el.style.maxHeight=Math.max(48,area.bottom-area.top)+'px';
   const size=el.getBoundingClientRect(),w=size.width,h=size.height;
   const maxX=Math.max(area.left,area.right-w),maxY=Math.max(area.top,area.bottom-h);
