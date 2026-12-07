@@ -277,6 +277,31 @@
 
   .quick{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:14px}
   .quick .btn{justify-content:center;height:34px}
+  .quick.import-entries{grid-template-columns:repeat(auto-fit,minmax(min(100%,142px),1fr))}
+  .quick.import-entries .btn{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;white-space:normal;height:auto;min-height:calc(var(--ui-control) * 2.4);padding:10px var(--ui-pad);gap:5px;overflow-wrap:anywhere}
+  .quick.import-entries .btn small{font-size:var(--ui-size);font-weight:400;line-height:1.45;color:var(--ink)}
+  .quick.import-entries .import-text{background:var(--accent-weak);border-color:#F6C9A4;color:#94430B}
+  .quick.import-entries .import-ai{background:#EFF6FF;border-color:var(--sel);color:#175CD3}
+  .quick.import-entries .btn:hover{box-shadow:inset 0 0 0 1px currentColor}
+  body[data-ui-size="large"] .quick.import-entries{grid-template-columns:1fr}
+  @media(max-width:900px){.quick.import-entries{grid-template-columns:1fr}}
+  #importDlg .dlg-b{overflow-wrap:anywhere}
+  #importDlg .imp-step{font-size:calc(var(--ui-size) + 1px);color:var(--ink);margin:12px 0 4px}
+  #importDlg .imp-section{margin:0 0 12px}
+  #importDlg .imp-section p{margin:4px 0}
+  #importDlg .imp-options{padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+  #importDlg fieldset{border:0;padding:0;margin:0;min-width:0}
+  #importDlg legend{font-weight:700}
+  #importDlg .opts{gap:8px 16px;margin:3px 0 8px}
+  #importDlg .opts input{flex:none}
+  #impSelection{font-weight:700}
+  #importDlg #impText{min-height:120px;display:block}
+  #importDlg pre{overflow-wrap:anywhere}
+  #importDlg #impCopyStatus{color:var(--ink);font-weight:600}
+  #importDlg .result.warning{background:#FFF4E5;color:#854A0E}
+  #importDlg #impWarnings{overflow-wrap:anywhere}
+  #importDlg .dlg-f{flex-wrap:wrap}
+  #importDlg .dlg-f .btn{white-space:normal;height:auto;min-height:var(--ui-control)}
   /* ダイアログ */
   .dlg-back{position:fixed;inset:0;background:rgba(16,24,40,.45);display:none;align-items:center;justify-content:center;z-index:100;padding:20px}
   .dlg-back.open{display:flex}
@@ -499,8 +524,8 @@
         <button class="mi" id="btnTutorial"><svg class="i" viewBox="0 0 24 24"><path d="M3 5h7a2 2 0 0 1 2 2v13a3 3 0 0 0-3-3H3zM21 5h-7a2 2 0 0 0-2 2v13a3 3 0 0 1 3-3h6z"/></svg>チュートリアルを実施</button>
         <hr>
         <button class="mi" id="btnOpen"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>開く…<span class="sub">JSON</span></button>
-        <button class="mi" id="btnImport"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 15 3 3-3 3"/></svg>テキストで取り込む…<span class="sub">現行／改正後</span></button>
-        <button class="mi" id="btnManagedImport">組織・業務一覧を取り込む…<span class="sub">管理CSV / TSV</span></button>
+        <button class="mi" id="btnImport"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 15 3 3-3 3"/></svg>テキストを取り込む…<span class="sub">初回登録・追加・置換（7列）</span></button>
+        <button class="mi" id="btnManagedImport">登録済み一覧を一括編集…<span class="sub">管理CSV / TSV（15列）</span></button>
         <button class="mi" id="btnSave"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>保存<span class="sub">Ctrl+S</span></button>
         <hr>
         <div class="mrow" title="ブラウザ内に自動保存します（共用端末ではOFF推奨）"><span>ブラウザに自動保存</span><label class="switch"><input type="checkbox" id="chkAutosave" aria-label="ブラウザに自動保存"><span></span></label></div>
@@ -590,9 +615,9 @@
   <div class="dlg-f" id="actionChoices"></div>
 </dialog>
 <dialog class="dlg" id="managedImportDlg" aria-labelledby="managedImportTitle">
-  <div class="dlg-h"><span id="managedImportTitle">組織・業務一覧を取り込む</span></div>
+  <div class="dlg-h"><span id="managedImportTitle">登録済み一覧を一括編集（管理CSV / TSV）</span></div>
   <div class="dlg-b">
-    <p>同じ図から出力した15列の一覧を使用します。管理情報（H〜O列）は編集せず、全行を含めてください。新規行のみ管理情報を空欄にします。</p>
+    <p>同じ図・同じ側から出力した管理ID付き15列の一覧を使用します。初回登録・通常の追加／置換には［テキストを取り込む］を使ってください。管理情報（H〜O列）は編集せず、全行を含めてください。新規行のみ管理情報を空欄にします。</p>
     <p class="caution">Excelで並べ替えるときはA〜O列の行全体を対象にしてください。一部の列だけでは対応関係がずれることがあります。反映前に差分を確認してください。</p>
     <details id="managedNameHelp">
       <summary>特殊な名称の入力方法</summary>
@@ -634,42 +659,69 @@
   </div>
 </dialog>
 <div class="dlg-back" id="importDlg">
-  <div class="dlg" role="dialog" aria-modal="true">
-    <div class="dlg-h"><span id="impTitle">組織・業務をテキストで取り込む</span><button class="btn ghost icon" id="impClose" title="閉じる">✕</button></div>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="impTitle">
+    <div class="dlg-h"><span id="impTitle">組織・業務の取り込み（標準7列）</span><button class="btn ghost icon" id="impClose" title="閉じる" aria-label="閉じる">✕</button></div>
     <div class="dlg-b">
-      <div class="opts" style="margin-top:0">
-        <span style="font-weight:700">取り込み先：</span>
-        <label><input type="radio" name="impSide" value="current" checked>現行（左）</label>
-        <label><input type="radio" name="impSide" value="revised">改正後（右）</label>
-      </div>
-      <div class="caution" id="impRevNote" style="display:none;background:#EFF8FF;border-color:#B2DDFF;color:#175CD3">改正後に取り込むと、現行と<b>同じ業務名</b>のものを自動で対応づけます。同じ係にあれば「継続」、別の係にあれば「移動（矢印）」になります。対応が見つからなかった業務は「引き継ぎ漏れ」「出所不明」として残るので、そこだけ手で処理してください。状態の欄に「新設」と書くと、新設業務として取り込みます。</div>
-      <div><b>L1,L2,L3,L4,L5,L6,状態</b> の固定7列を貼り付けます。区切りはカンマまたはタブです。Excelからは見出しを含めてコピーしてください。</div>
-      <ul>
-        <li>各行に所属を明記し、存在しないレイヤーは空欄にします。前行からの補完はありません。</li>
-        <li>詳細（L6）を記載するときは、親業務（L5）も記載します。組織列だけの行で空組織を登録できます。</li>
-        <li>状態は最下位の記載要素に適用します。同じ要素の状態が矛盾すると取り込みを中止します。</li>
-      </ul>
-      <details class="g"><summary>入力例</summary><pre id="impExample"></pre></details>
-      <textarea id="impText" placeholder="L1,L2,L3,L4,L5,L6,状態 の見出しを含めて貼り付け" spellcheck="false"></textarea>
-      <div class="opts">
-        <label><input type="radio" name="impMode" value="replace" checked><span class="impSideName">現行</span>を<b>置き換える</b></label>
-        <label><input type="radio" name="impMode" value="append"><span class="impSideName">現行</span>に<b>追加する</b>（同じ経路・同じ名前にまとめる）</label>
-      </div>
-      <div class="result" id="impResult" aria-live="polite">テキストを貼り付けると、読み取り結果がここに表示されます。</div>
-      <div id="impWarnings"></div>
-      <div id="impTree" aria-label="取り込み内容の確認" tabindex="0"></div>
-      <details class="g" id="impAi">
-        <summary>AIで取り込み用テキストを作る（プロンプト）</summary>
-        <div class="gbody">
-          事務分掌規則、組織図、業務一覧などをAIのチャット欄に貼り付けて、このプロンプトで変換できます。出力されたCSVを、上の欄にそのまま貼り付けてください。
-          <div class="caution">⚠ 外部のAIサービスに資料を入力する前に、所属団体の情報セキュリティポリシーと生成AIの利用ルールを確認してください。非公開の資料は、庁内で利用が認められたAIでのみ扱ってください。</div>
-          <pre id="impPrompt"></pre>
-          <button class="btn small" id="impCopyPrompt">プロンプトをコピー</button>
+      <section class="imp-section">
+        <h3 class="imp-step">1. 取り込み用データを用意する</h3>
+        <p>Excel・CSV等の7列の表があれば、そのまま手順2へ進めます。資料から表を作る場合はAIも利用できます。</p>
+        <details class="g" id="impAi">
+          <summary>AIで取り込み用の表を作る（任意）</summary>
+          <div class="gbody">
+            <ol>
+              <li>下のボタンでAI用プロンプトをコピーする。</li>
+              <li>所属団体が利用を認めたAIに指示文と資料を入力する。</li>
+              <li>AIの出力と原文を照合し、誤り・漏れを直す。</li>
+              <li>確認済みの表を手順3の入力欄に貼り付ける。</li>
+            </ol>
+            <div class="caution">所属団体の情報セキュリティ・生成AI利用ルールを守ってください。非公開資料は利用が認められたAIでのみ扱います。アプリからAIへの通信は行いません。</div>
+            <button class="btn primary" id="impCopyPrompt" type="button">プロンプトをコピー</button>
+            <p id="impCopyStatus" role="status"></p>
+            <details id="impPromptDetails"><summary>プロンプト全文（手動コピーも可能）</summary><pre id="impPrompt" tabindex="0"></pre></details>
+          </div>
+        </details>
+        <details class="g" id="impInputHelp"><summary>入力仕様・入力例（7列）</summary>
+          <div class="gbody">
+            <p>見出しは L1,L2,L3,L4,L5,L6,状態。CSVまたはタブ区切りの表を見出しごと貼り付けます。</p>
+            <ul><li>各行に所属を明記。存在しない階層は空欄。前行からの補完はありません。</li>
+            <li>詳細（L6）には親業務（L5）が必須。組織列だけの行で空組織を登録できます。</li>
+            <li>状態は最下位の記載要素に適用。未指定は空欄（追加時は既存状態を維持）、明示する場合は通常・新設・廃止。同じ要素の状態矛盾は全体中止。</li>
+            <li>カンマ・二重引用符を含むCSVの名称は二重引用符で囲み、内部の二重引用符を2つ重ねます。セル内改行は不可。</li></ul>
+            <pre id="impExample"></pre>
+          </div>
+        </details>
+        <p class="hint">登録済みの一覧を一括編集する場合は、ファイルメニューの［登録済み一覧を一括編集］（管理ID付き15列）を使用します。</p>
+      </section>
+      <section class="imp-section">
+        <h3 class="imp-step">2. 取り込み先と方法を選ぶ</h3>
+        <div class="imp-options">
+          <fieldset><legend>取り込み先</legend><div class="opts">
+            <label><input type="radio" name="impSide" value="current" checked>現行（左）</label>
+            <label><input type="radio" name="impSide" value="revised">改正後（右）</label>
+          </div></fieldset>
+          <fieldset><legend>取り込み方法</legend><div class="opts">
+            <label><input type="radio" name="impMode" value="replace" checked>置き換える</label>
+            <label><input type="radio" name="impMode" value="append">追加する（同じ経路・名前はまとめる）</label>
+          </div></fieldset>
+          <p id="impSelection" role="status"></p>
+          <div class="caution" id="impReplaceNote">置き換えでは選択側の既存内容・関連する対応や付箋が失われることがあります。必要な図は先にJSON保存してください。</div>
+          <div class="caution" id="impRevNote" hidden>改正後では所属・名称等に基づいて現行と自動対応します。曖昧な対応は確定しません。追加では今回作成する要素が対象です。取り込み後に未対応・引き継ぎ漏れ・出所不明を確認してください。</div>
         </div>
-      </details>
+      </section>
+      <section class="imp-section">
+        <h3 class="imp-step"><label for="impText">3. テキストを貼り付ける</label></h3>
+        <p>確認済みの表を見出しから貼り付けてください（CSV／TSV）。</p>
+        <textarea id="impText" placeholder="L1,L2,L3,L4,L5,L6,状態 の見出しを含めて貼り付け" spellcheck="false"></textarea>
+      </section>
+      <section class="imp-section">
+        <h3 class="imp-step">4. 読み取り結果・取り込み内容を確認する</h3>
+        <div class="result" id="impResult" aria-live="polite">テキストを貼り付けると、読み取り結果がここに表示されます。</div>
+        <div id="impWarnings"></div>
+        <div id="impTree" aria-label="取り込み内容の確認" tabindex="0"></div>
+      </section>
     </div>
     <div class="dlg-f">
-      <span style="margin-right:auto;color:var(--muted);font-size:var(--ui-size)">取り込み後も「元に戻す」で取り消せます</span>
+      <span style="margin-right:auto;color:var(--muted)">5. 確認して取り込む（元に戻すで取消可）</span>
       <button class="btn" id="impCancel">キャンセル</button>
       <button class="btn primary" id="impRun" disabled>取り込む</button>
     </div>
@@ -1739,7 +1791,7 @@ function schema7PlanAutoMatch(s,random=globalThis.crypto,targetIds=null){
   return {next,cont,moved,orgPending:[...org.pending].filter(eligible),rowPending:[...rowPending]};
 }
 
-function schema7ParseImport(text){
+function schema7ParseImport(text,stats=null){
   const fail=error=>({rows:[],warns:[],error});
   if(typeof text!=='string'||text.length>INPUT_LIMITS.csvChars)return fail('テキストの容量が上限（約800万文字）を超えています。');
   const lines=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').split('\n');
@@ -1751,10 +1803,11 @@ function schema7ParseImport(text){
   const cols=splitLine(header.line,delimiter);
   if(!cols||cols.length!==7||!expected.every((v,i)=>cols[i]===v))return fail('見出しは L1,L2,L3,L4,L5,L6,状態 の7列にしてください。旧形式は直接取り込めません。');
   if(data.length>INPUT_LIMITS.rows)return fail('行数が上限（約2万行）を超えています。');
+  if(stats)Object.assign(stats,{input:data.length,excluded:0,duplicates:0,conflicts:0});
   const rows=[],warns=[],seen=new Map(),conflicts=[];
   const states=new Map([['通常','normal'],['normal','normal'],['廃止','abolished'],['廃止予定','abolished'],['abolished','abolished'],['新設','new'],['新規','new'],['new','new']]);
   for(const {line,number} of data){
-    const warn=msg=>warns.push(number+'行目：'+msg);
+    const warn=msg=>{if(stats)stats.excluded++;warns.push(number+'行目：'+msg);};
     const c=splitLine(line,delimiter);
     if(!c||c.length!==7){warn('列数または引用符の形式が正しくありません（7列必須）');continue;}
     try{c.forEach(v=>validateInputText(v,'CSV'));}catch(e){warn('文字の種類または長さが正しくありません');continue;}
@@ -1765,9 +1818,10 @@ function schema7ParseImport(text){
     const status=c[6]?states.get(c[6]):null,key=JSON.stringify(fields),prior=seen.get(key);
     if(prior){
       if(prior.status&&status&&prior.status!==status){
+        if(stats)stats.conflicts++;
         conflicts.push(number+'行目と'+prior.number+'行目：'+fields.filter(Boolean).join(' / ')+' の状態が矛盾しています。');
       }
-      else if(!prior.status&&status){prior.status=status;prior.number=number;}
+      else{if(stats)stats.duplicates++;if(!prior.status&&status){prior.status=status;prior.number=number;}}
       continue;
     }
     const row={fields,status,number};seen.set(key,row);rows.push(row);
@@ -3999,9 +4053,9 @@ function panelHome(){
     h('ul', { class: 'issue-list' }, ids.slice(0, 40).map(id => { const x = I.get(id); return h('li', { onclick: () => selectAndReveal(x.kind==='node'?'node':'task', id, true) }, `・${(x.node.text ?? (lvName(x.layer)+' '+x.node.name)) || '（未入力）'}`, h('span', { style: 'color:#888' }, `　${pathOf(x)}`)); }))] : [];
   return [
     h('div', { class: 'p-head' }, 'はじめに'),
-    h('div', { class: 'quick' },
-      h('button', { class: 'btn', onclick: () => openImport(false) }, 'テキストで取込'),
-      h('button', { class: 'btn', id:'guideAiPrompt', onclick: () => openImport(true) }, 'AI用プロンプト')),
+    h('div', { class: 'quick import-entries' },
+      h('button', { class: 'btn import-text', id:'guideImportText', onclick: () => openImport(false) }, 'テキストを取り込む', h('small',null,'準備済みの表を貼り付け')),
+      h('button', { class: 'btn import-ai', id:'guideAiPrompt', onclick: () => openImport(true) }, 'AI用プロンプトを開く', h('small',null,'資料から表を作る'))),
     ...issue(leaks, '⚠ 引き継ぎ漏れ'),
     ...issue(orphans, '出所不明'),
     leaks.length || orphans.length ? h('div', { style: 'height:10px' }) : null,
@@ -4014,14 +4068,13 @@ function panelHome(){
       guideNote('改正後へコピーすると右側を置き換えます。'),
       h('p',null,'［ファイル］→［チュートリアルを実施］（再実行前にJSON保存）。案内は［一時退避］で縮小。')),
     guideSec('import','取り込み',
-      guideSteps('［テキストで取込］を開く。',
-        'L1,L2,L3,L4,L5,L6,状態 の順の表を貼り付ける（詳細なしは空欄）。',
-        '現行／改正後、追加／置き換えを選ぶ。',
+      guideSteps('［テキストを取り込む］（初回登録・追加／置換）を開く。',
+        '取り込み先と方法を選び、固定7列の表を貼り付ける。',
         '予測と警告を確認して［取り込む］。'),
       h('p',null,'同名組織は所属も考慮して対応づけます。組織の対応済み／新設／未対応を確認。曖昧な対応は確定しません。'),
       guideNote('置き換え前にJSONを保存。警告行は取り込まれません。'),
-      guideTopic('Excelで既存の一覧を一括編集',h('p',null,'［組織・業務一覧CSV］を編集し、［組織・業務一覧を取り込む］で差分を確認。H〜O列は変更せず、並べ替えはA〜O列の行全体で行います。特殊な名称は入力前に t: を付け、取り込み画面の入力例を参照してください。')),
-      guideTopic('AIで表を作る',h('p',null,'［AI用プロンプト］をコピーし、所属団体が認めたAIで表を作成。非公開資料の取扱いに注意し、原文と照合してください。'))),
+      guideTopic('Excelで既存の一覧を一括編集',h('p',null,'［組織・業務一覧CSV］を編集し、［登録済み一覧を一括編集］で差分を確認。H〜O列は変更せず、並べ替えはA〜O列の行全体で行います。特殊な名称は入力前に t: を付け、取り込み画面の入力例を参照してください。')),
+      guideTopic('AIで表を作る',h('p',null,'［AI用プロンプトを開く］からコピーし、所属団体が認めたAIで表を作成。原文と照合して貼り付けます。非公開資料の取扱いに注意。'))),
     guideSec('edit','組織・業務の編集',
       guideList('クリック：右パネルで編集。右クリック：追加・削除など。',
         '業務箱にマウスを合わせると追加ボタンが表示されます。',
@@ -4057,7 +4110,7 @@ function panelHome(){
     guideSec('output','保存・出力',
       guideList('［ファイル］→［保存］（Ctrl+S）、［開く…］で作業再開。',
         '［出力］→画像コピー／PNG／SVG／遷移サマリー（CSV）。',
-        '［組織・業務一覧CSV］：現行／改正後の全一覧。L1〜L6は図の階層、H〜O列は管理情報。編集後はファイルメニューの［組織・業務一覧を取り込む］で確認・反映。',
+        '［組織・業務一覧CSV］：現行／改正後の全一覧。L1〜L6は図の階層、H〜O列は管理情報。編集後はファイルメニューの［登録済み一覧を一括編集］で確認・反映。',
         '［ファイル］→［改正後を次回の現行にする…］：元のJSONを先に保存し、次回用の図を作成。',
         '［印刷用紙］を選び、［印刷 / PDF］で出力。'),
       guideNote('再編集にはJSONが必要。共有端末ではブラウザ自動保存をオフにし、消去の結果を確認してください。自動保存できない場合もJSONで保存してください。'),
@@ -5789,16 +5842,32 @@ function cycleIssue(type){
    テキスト取り込み
    ========================================================= */
 const IMPORT_EXAMPLE=`L1,L2,L3,L4,L5,L6,状態
-行政局,総務部,総務課,総務係,文書の収受,受付,通常
-行政局,総務部,総務課,,公印の管理,,通常
-行政局,,デジタル推進課,,,,新設`;
-const AI_PROMPT=`組織・業務の資料から、次の固定見出しを持つ7列のCSVを作成してください。
-L1,L2,L3,L4,L5,L6,状態
-L1〜L4は局・部・課・係、L5は業務、L6は詳細です。存在しない階層は空欄にし、実在する配下だけを記載してください。
-各行に所属と親業務をすべて記載してください。前行からの補完はありません。
-空組織は組織列だけで出力できます。状態（通常、新設、廃止）は最下位の記載要素にだけ適用します。
-同じ経路の同じ要素に異なる状態を指定しないでください。名称にカンマがある場合は二重引用符で囲みます。
-CSVだけを出力してください。`;
+行政局,総務部,総務課,総務係,文書の収受,受付,
+行政局,総務部,総務課,,公印の管理,,
+行政局,,デジタル推進課,,,,新設
+行政局,総務部,総務課,総務係,文書の収受,,廃止
+行政局,総務部,総務課,総務係,"会議,記録 ""原本""",,`;
+const AI_PROMPT=`次の資料を、組織・業務遷移図メーカー用の固定7列CSVに変換してください。
+見出し：L1,L2,L3,L4,L5,L6,状態
+
+【内容】
+・原文の名称、所属関係、記載順序を尊重してください。原文にない組織・業務を推測で追加せず、無断で要約・統合・分割・省略しないでください。
+・L1〜L4は局・部・課・係に相当する最大4組織階層、L5は業務、L6は資料に明示された業務の詳細です。存在しない階層は空欄にし、直轄業務は実在する所属に、空組織は組織列だけで表現してください。
+・各行に必要な所属をすべて記載し、前行からの補完を前提にしないでください。L6にはL5の親業務を必ず記載し、業務と詳細を区別してください。
+・状態は原文に明示された場合のみ「通常」「新設」「廃止」を記載し、指定がない場合は空欄（追加時は既存状態を保持）とします。状態は最下位記載要素に適用されるため、組織や親業務自体の状態はその要素を最下位とする行で指定してください。同じ経路の同じ要素に矛盾する状態を指定しないでください。
+・同じ名称でも所属が異なる要素は別の経路で記載してください。同一経路・同一名称の別要素を区別する必要がある場合は、推測で名称を変えず確認してください。
+
+【形式】
+・見出しを含む各行を必ず7列にし、空欄もカンマで区切ります。名称にカンマや二重引用符がある場合は二重引用符で囲み、内部の二重引用符を2つ重ねます。セル内改行は使用しません。
+・以下は形式の例（架空データ）です。実際の出力に例の内容を混ぜないでください。
+${IMPORT_EXAMPLE}
+
+【確認】
+・出力前に列数、所属、親業務、原文からの抜け漏れ、架空情報、状態矛盾を確認してください。
+・階層・所属・業務区分など重大な不明点があれば、推測で処理せず利用者に確認してください。確認済みの変換結果は見出しから始まるCSVだけを出力し、説明文やコード囲みを混ぜないでください。
+
+【変換する資料】
+（ここに元資料を貼り付けてください）`;
 
 function splitLine(line,delimiter){
   // 引用符内のカンマ・タブは区切り文字の判定から除外する。
@@ -5826,27 +5895,40 @@ function splitLine(line,delimiter){
   out.push(cur);
   return out.map(v=>v.trim());
 }
-function parseImport(text){return schema7ParseImport(text);}
+function parseImport(text,stats=null){return schema7ParseImport(text,stats);}
 function impSide(){ return document.querySelector('input[name=impSide]:checked').value; }
 function impMode(){ return document.querySelector('input[name=impMode]:checked').value; }
 function syncImpSide(){
-  const sd = impSide();
-  document.querySelectorAll('.impSideName').forEach(e => e.textContent = sideName(sd));
-  $('#impRevNote').style.display = sd === 'revised' ? 'block' : 'none';
+  const sd=impSide(),mode=impMode();
+  $('#impSelection').textContent='選択中：'+sideName(sd)+(sd==='current'?'（左）':'（右）')+(mode==='replace'?'を置き換えます。':'に追加します。');
+  $('#impRevNote').hidden=sd!=='revised';
+  $('#impReplaceNote').hidden=mode!=='replace';
 }
-document.querySelectorAll('input[name=impSide]').forEach(r => r.addEventListener('change',()=>{syncImpSide();updateImportPreview();}));
-document.querySelectorAll('input[name=impMode]').forEach(r=>r.addEventListener('change',updateImportPreview));
+document.querySelectorAll('input[name=impSide],input[name=impMode]').forEach(r=>r.addEventListener('change',()=>{syncImpSide();updateImportPreview();}));
+let importReturnFocus=null;
 function openImport(showAi, side){
+  importReturnFocus=document.activeElement;
   if (side) document.querySelector(`input[name=impSide][value=${side}]`).checked = true;
   syncImpSide();
   $('#impExample').textContent = IMPORT_EXAMPLE;
   $('#impPrompt').textContent = AI_PROMPT;
   $('#impAi').open = !!showAi;
+  $('#impPromptDetails').open=false;
+  $('#impInputHelp').open=false;
+  $('#impCopyStatus').textContent='';
   $('#importDlg').classList.add('open');
+  $('#importDlg .dlg-b').scrollTop=0;
   updateImportPreview();
-  setTimeout(() => {if($('#importDlg').classList.contains('open'))(showAi ? $('#impCopyPrompt') : $('#impText')).focus();}, 50);
+  (showAi ? $('#impCopyPrompt') : $('#impText')).focus();
 }
-function closeImport(){ $('#importDlg').classList.remove('open'); $('#impTree').textContent=''; $('#impWarnings').textContent=''; if(tutorial?.step===5)$(tutorial.retreated?'#tutorialRetreat':'#tutorialAi').focus(); }
+function closeImport(){
+  $('#importDlg').classList.remove('open');$('#impTree').textContent='';$('#impWarnings').textContent='';
+  const previous=importReturnFocus;importReturnFocus=null;
+  if(tutorial?.step===5)$(tutorial.retreated?'#tutorialRetreat':'#tutorialAi')?.focus({preventScroll:true});
+  else if(previous?.isConnected&&previous.getClientRects().length)previous.focus({preventScroll:true});
+  else if(previous?.id==='guideImportText'||previous?.id==='guideAiPrompt')$('#'+previous.id)?.focus({preventScroll:true});
+  else if(previous)$('[data-menu="mFile"]')?.focus({preventScroll:true});
+}
 // 入力した組織・業務・詳細だけを確認する。追加時は親の状態変更で影響する既存詳細も表示する。
 function importPlan(parsed,side,mode,source=state){return schema7PlanImport(parsed,side,mode,source);}
 function importTree(plan){
@@ -5875,14 +5957,15 @@ function updateImportPreview(){
   const txt=$('#impText').value,r=$('#impResult'),tree=$('#impTree'),warnings=$('#impWarnings');
   tree.textContent='';warnings.textContent='';$('#impRun').disabled=true;
   if(!txt.trim()){r.className='result';r.textContent='テキストを貼り付けると、読み取り結果がここに表示されます。';return;}
-  const {rows,warns,error}=parseImport(txt);
-  if(error){r.className='result ng';r.textContent=error;warnings.append(h('ul',{},warns.map(w=>h('li',{},w))));return;}
+  const stats={}, {rows,warns,error}=parseImport(txt,stats);
+  if(error){r.className='result ng';r.textContent='取り込み中止：'+error+(stats.input!==undefined?'（入力 '+stats.input+'行／対象外 '+stats.excluded+'行／状態矛盾 '+stats.conflicts+'行）':'');if(warns.length)warnings.append(h('ul',{},warns.map(w=>h('li',{},w))));return;}
   if(warns.length)warnings.append(h('details',{open:true},h('summary',{},'読み取れなかった行：'+warns.length+'件（取り込み対象外）'),h('ul',{},warns.map(w=>h('li',{},w)))));
-  if(!rows.length){r.className='result ng';r.textContent='読み取れる行がありません。「L1,L2,L3,L4,L5,L6,状態」の順になっているか確認してください。';return;}
+  const summary='入力 '+stats.input+'行／有効 '+(stats.input-stats.excluded)+'行（うち重複統合 '+stats.duplicates+'行）／対象外 '+stats.excluded+'行／警告 '+warns.length+'件';
+  if(!rows.length){r.className='result ng';r.textContent='取り込み中止：読み取れる行がありません。'+summary;return;}
   const side=impSide(),mode=impMode();let plan;
-  try{plan=importPlan({rows,warns},side,mode);}catch(e){r.className='result ng';r.textContent='取り込み内容を確認できませんでした。'+e.message;return;}
-  r.className='result '+(warns.length?'ng':'ok');
-  r.textContent='読み取り結果：'+rows.length+'行／業務 '+plan.count+'件'+(warns.length?' ／ 警告 '+warns.length+'件':'');
+  try{plan=importPlan({rows,warns},side,mode);}catch(e){r.className='result ng';r.textContent='取り込み中止：'+e.message+'／'+summary;return;}
+  r.className='result '+(warns.length?'warning':'ok');
+  r.textContent=(warns.length?'警告あり（対象外行を確認）：':'読み取り結果：')+summary+'／統合後 '+rows.length+'行／業務 '+plan.count+'件';
   tree.append(h('div',{class:'imp-tree-heading'},'取り込み内容の確認：'+sideName(side)+(mode==='append'?'に追加':'を置き換え')),
     h('p',{class:'imp-tree-hint'},side==='revised'?'組織・業務・詳細の対応予測です。同名組織の所属を確認し、組織の未対応は取り込み後に確認してください。追加時の自動対応は今回追加する要素が対象です。':'入力された階層と業務・詳細を確認してください。'),
     renderImportTree(importTree(plan)));
@@ -5904,10 +5987,10 @@ function runImport(approved=false){
   if(mode==='replace'&&approved!==true){
     if(side==='current'){
       const hasLinks=state.links.length>0,hasRev=state.revised.length>0;
-      if(state.current.length||hasRev)return confirmAction('現行側を取り込み内容で置き換えますか？',`取り込み先：現行（左）／入力 ${rows.length}行。`,'現行側を置き換える',accept,{note:(hasLinks||hasRev?'改正後側との対応（コピー元・矢印）は外れます。必要に応じて改正後へコピーするか、改正後側も取り込んでください。':'')+' 元に戻す で復元できます。'+(warns.length?' 警告 '+warns.length+'件は取り込みません。':'')});
-    }else if(state.revised.length)return confirmAction('改正後側を取り込み内容で置き換えますか？',`取り込み先：改正後（右）／入力 ${rows.length}行。`,'改正後側を置き換える',accept,{note:'既存の改正後側の内容・矢印・関連付箋を削除します。元に戻す で復元できます。'+(warns.length?' 警告 '+warns.length+'件は取り込みません。':'')});
+      if(state.current.length||hasRev)return confirmAction('現行側を取り込み内容で置き換えますか？',`取り込み先：現行（左）／統合後の有効行 ${rows.length}行。`,'現行側を置き換える',accept,{note:(hasLinks||hasRev?'改正後側との対応（コピー元・矢印）は外れます。必要に応じて改正後へコピーするか、改正後側も取り込んでください。':'')+' 元に戻す で復元できます。'+(warns.length?' 警告 '+warns.length+'件は取り込みません。':'')});
+    }else if(state.revised.length)return confirmAction('改正後側を取り込み内容で置き換えますか？',`取り込み先：改正後（右）／統合後の有効行 ${rows.length}行。`,'改正後側を置き換える',accept,{note:'既存の改正後側の内容・矢印・関連付箋を削除します。元に戻す で復元できます。'+(warns.length?' 警告 '+warns.length+'件は取り込みません。':'')});
   }
-  if(warns.length&&approved!==true)return confirmAction('警告のある行を除いて取り込みますか？',`入力 ${rows.length}行／警告 ${warns.length}件。`,'正常な行だけ取り込む',accept,{note:'警告行は取り込まれません。入力を修正する場合は中止してください。'});
+  if(warns.length&&approved!==true)return confirmAction('警告のある行を除いて取り込みますか？',`統合後の有効行 ${rows.length}行／警告 ${warns.length}件。`,'正常な行だけ取り込む',accept,{note:'警告行は取り込まれません。入力を修正する場合は中止してください。'});
   // 予測と同一の計画処理。確定時だけstateに反映して履歴を1件作る。
   let plan;
   try{plan=importPlan({rows,warns},side,mode);applyLoadedData(plan.next,false,mode==='replace'||side==='revised');}
@@ -5932,7 +6015,13 @@ $('#impClose').onclick = closeImport;
 $('#impCancel').onclick = closeImport;
 $('#impRun').onclick = runImport;
 $('#impText').addEventListener('input', updateImportPreview);
-$('#impCopyPrompt').onclick = async () => { toast(await copyText(AI_PROMPT) ? 'プロンプトをコピーしました。AIのチャット欄に貼り付け、末尾に元資料を貼ってください' : 'コピーできませんでした。枠内の文章を選択してコピーしてください', 4000); };
+$('#impCopyPrompt').onclick = async () => {
+  const ok=await copyText(AI_PROMPT);
+  if(!$('#importDlg').classList.contains('open'))return;
+  $('#impCopyStatus').textContent=ok?'コピーしました。認められたAIに指示文と元資料を貼り付けてください。':'コピーできませんでした。展開した全文を選択し、手動でコピーしてください。';
+  if(!ok){$('#impAi').open=true;$('#impPromptDetails').open=true;$('#impPrompt').focus();}
+  else $('#impCopyPrompt').focus({preventScroll:true});
+};
 $('#importDlg').addEventListener('click', e => { if (e.target.id === 'importDlg') closeImport(); });
 
 /* =========================================================
@@ -6775,7 +6864,7 @@ function openManagedCsv(){
   const source=JSON.stringify(state);
   choices.push({id:'cancel',label:'閉じる'});
   return requestChoice({title:'組織・業務一覧CSV',summary:'選択した側の全組織・業務を出力します。非表示の要素も含みます。\n'+state.meta.headers.map((v,i)=>'L'+(i+1)+'：'+(v||'（空名称）')).join(' / '),
-    note:'A〜G列が名称・状態、H〜O列は管理情報です。Excelで並べ替える場合はA〜O列の行全体を対象にしてください。特殊な名称は入力前に t: を付け、取り込み画面の入力例を参照してください。編集後は［ファイル］→［組織・業務一覧を取り込む］で確認・反映できます。再編集用の完全保存にはJSONを使用してください。',
+    note:'A〜G列が名称・状態、H〜O列は管理情報です。Excelで並べ替える場合はA〜O列の行全体を対象にしてください。特殊な名称は入力前に t: を付け、取り込み画面の入力例を参照してください。編集後は［ファイル］→［登録済み一覧を一括編集］で確認・反映できます。再編集用の完全保存にはJSONを使用してください。',
     safe:'cancel',choices},id=>{
       if(id==='cancel')return false;
       if(JSON.stringify(state)!==source)return notifyAction('出力を中止しました','図が変更されました。もう一度出力してください。');
@@ -7102,7 +7191,7 @@ const TUTORIAL_STEPS=[
   ['業務を選んで編集する','青枠の業務（見本では「文書の収受・発送」）をクリックして選択し、編集パネルで確認します。ダブルクリックで名称を変え、Enterで確定。確認が出たら変更範囲を選びます。Escで取消できます。'],
   ['業務をドラッグして移管する','① 現行の業務（見本では「公印の管理」）を、② 改正後の係（見本では「人事係」）の業務一覧の箱へドラッグしましょう。継続コピーの削除確認が出たら内容を確認します。組織も移管できます。'],
   ['操作を元に戻す','［元に戻す］（Ctrl+Z）で直前の編集を取り消せます。［やり直し］（Ctrl+Y）で復元できます。'],
-  ['AI用プロンプトを使う','［AI用プロンプトを開く］から指示文をコピーし、普段使っている所属団体で認められた生成AIに渡すと、取り込み用の表を作れます。生成結果を原文と照合してから［テキストで取込］へ。今回は画面を見るだけでOKです。'],
+  ['AI用プロンプトを使う','［AI用プロンプトを開く］から指示文をコピーし、普段使っている所属団体で認められた生成AIに渡すと、取り込み用の表を作れます。生成結果を原文と照合し、同じ画面の入力欄に貼り付けます。今回は画面を見るだけでOKです。'],
   ['仕上がりを確認して保存する','［プレビュー］で仕上がりを確認します。［ファイル］→［保存］で再編集用JSON、［出力］で画像や印刷用資料を作れます。今回は実際に保存・印刷しなくて構いません。']
 ];
 function restartTutorial(approved=false){
@@ -7488,7 +7577,7 @@ document.addEventListener('keydown', e => {
   if($('#newProjectDlg').open||pendingRename)return;
   const inField=isTypingTarget(e.target);
   if(panDrag||objectDrag){if(e.key==='Escape'){e.preventDefault();resetPan();}return;}
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's'){ e.preventDefault(); saveJson(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's'){ e.preventDefault(); if(!$('#importDlg').classList.contains('open'))saveJson(); return; }
   if ($('#diagramSizeDlg').classList.contains('open')){if(e.key==='Escape')closeDiagramSize();return;}
   if ($('#deptZipDlg').classList.contains('open')){if(e.key==='Escape')closeDeptZip();return;}
   const importDlg=$('#importDlg');

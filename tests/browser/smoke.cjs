@@ -2274,6 +2274,72 @@ async function main() {
     pass('#105 ポップアップ、7ステップ、編集・実ドラッグ・退避・狭幅文字大・取消・完了・出力分離');
     report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
 
+    // #116：同一画面への2導線、実入力、警告・中止、非破壊、狭幅文字大。
+    await page.setViewportSize({width:1440,height:1000});
+    await page.evaluate(()=>{setUiSize('medium',false);ui.selected=null;ui.multi=[];setPanelOpen(true);renderPanel();});
+    const fp116=()=>page.evaluate(()=>JSON.stringify({state,undoStack,redoStack,lastSnap,dirty,stored:localStorage.getItem(STORE_KEY),autosave:ui.autosave}));
+    const before116=await fp116();
+    await snap('116-entries');
+    await click('#guideImportText');
+    assert.equal(await page.locator('#impAi').evaluate(e=>e.open),false);
+    assert(await page.locator('#impText').evaluate(e=>e===document.activeElement));
+    await snap('116-standard');
+    await page.keyboard.press('Escape');
+    assert(await page.locator('#guideImportText').evaluate(e=>e===document.activeElement));
+    await click('#guideAiPrompt');
+    assert(await page.locator('#impAi').evaluate(e=>e.open));
+    assert(await page.locator('#impCopyPrompt').evaluate(e=>e===document.activeElement));
+    await snap('116-ai');
+    // クリップボードAPI成否はブラウザ内で注入。OSへの貼付を保証する試験ではない。
+    await page.evaluate(()=>{window.__ciCopyText=copyText;copyText=async text=>{window.__ciCopied=text;return true;};});
+    await click('#impCopyPrompt');assert.match(await page.locator('#impCopyStatus').innerText(),/コピーしました/);
+    assert(await page.evaluate(()=>window.__ciCopied===AI_PROMPT));
+    await page.evaluate(()=>{copyText=async()=>false;});
+    await click('#impCopyPrompt');assert(await page.locator('#impPromptDetails').evaluate(e=>e.open));
+    assert.match(await page.locator('#impCopyStatus').innerText(),/手動でコピー/);
+    await page.evaluate(()=>{copyText=window.__ciCopyText;delete window.__ciCopyText;delete window.__ciCopied;});
+    await page.keyboard.press('Escape');assert.equal(await fp116(),before116);
+    assert(await page.locator('#guideAiPrompt').evaluate(e=>e===document.activeElement));
+    await click('#guideImportText');
+    const select116=async(side,mode)=>{
+      await page.locator('input[name=impSide][value='+side+']').check();
+      await page.locator('input[name=impMode][value='+mode+']').check();
+    };
+    const csv116='L1,L2,L3,L4,L5,L6,状態\n架空局,,試験課,,確認業務,,\n架空局,,試験課,,確認業務,,\n架空局,,空組織,,,,';
+    await select116('revised','append');
+    assert.match(await page.locator('#impSelection').innerText(),/改正後.*追加/);
+    assert(await page.locator('#impReplaceNote').isHidden());
+    assert(await page.locator('#impRevNote').isVisible());
+    await snap('116-selection');
+    await page.locator('#impText').fill(csv116);
+    assert.match(await page.locator('#impResult').innerText(),/入力 3行／有効 3行.*重複統合 1行.*対象外 0行.*統合後 2行／業務 1件/);
+    assert.match(await page.locator('#impTree').innerText(),/空組織/);
+    await page.locator('#impResult').scrollIntoViewIfNeeded();await snap('116-preview');
+    await page.locator('#impText').fill(csv116+'\n不正');
+    assert.match(await page.locator('#impResult').innerText(),/入力 4行／有効 3行.*対象外 1行／警告 1件/);
+    assert(await page.locator('#impRun').isEnabled());await page.locator('#impWarnings').scrollIntoViewIfNeeded();await snap('116-warning');
+    await page.locator('#impText').fill(csv116+'\n架空局,,試験課,,確認業務,,新設\n架空局,,試験課,,確認業務,,廃止');
+    assert(await page.locator('#impRun').isDisabled());assert.match(await page.locator('#impResult').innerText(),/取り込み中止/);
+    await page.locator('#impResult').scrollIntoViewIfNeeded();await snap('116-error');
+    await select116('current','replace');assert(await page.locator('#impReplaceNote').isVisible());assert(await page.locator('#impRevNote').isHidden());
+    await page.locator('#impText').fill(csv116);
+    await select116('current','append');assert.match(await page.locator('#impSelection').innerText(),/現行.*追加/);
+    await select116('revised','replace');assert.match(await page.locator('#impSelection').innerText(),/改正後.*置き換え/);
+    await page.locator('#impClose').focus();await page.keyboard.press('Shift+Tab');assert(await page.locator('#impRun').evaluate(e=>e===document.activeElement));
+    await page.keyboard.press('Tab');assert(await page.locator('#impClose').evaluate(e=>e===document.activeElement));
+    await click('#impCancel');assert.equal(await fp116(),before116);
+    await fs.writeFile(path.join(out,'116-before-cancel.json'),before116);
+    await fs.writeFile(path.join(out,'116-after-cancel.json'),await fp116());
+    await page.setViewportSize({width:720,height:680});await page.evaluate(()=>setUiSize('large',false));
+    await snap('116-narrow-entries');
+    await click('#guideImportText');
+    assert(await page.locator('#importDlg .dlg').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;}));
+    await snap('116-narrow-large');
+    await page.keyboard.press('Escape');assert.equal(await fp116(),before116);
+    await page.setViewportSize({width:1440,height:1000});await page.evaluate(()=>setUiSize('medium',false));
+    report.import116={entryPoints:true,copySuccessAndFailureInjected:true,counts:true,warning:true,conflictBlocked:true,selection:true,keyboard:true,cancelUnchanged:true,narrowBounds:true,independentAiComparison:'not-run'};
+    pass('#116 標準取り込み・AI導線・件数・警告と中止・取消・フォーカス・狭幅文字大');
+
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
     try{
