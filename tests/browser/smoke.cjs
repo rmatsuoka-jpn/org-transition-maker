@@ -2314,7 +2314,8 @@ async function main() {
     await page.locator('#impText').fill(csv116);
     assert.match(await page.locator('#impResult').innerText(),/入力 3行／有効 3行.*重複統合 1行.*対象外 0行.*統合後 2行／業務 1件/);
     assert.match(await page.locator('#impTree').innerText(),/空組織/);
-    await page.locator('#impResult').scrollIntoViewIfNeeded();await snap('116-preview');
+    await page.locator('#impTree').scrollIntoViewIfNeeded();await snap('116-preview');
+    await page.locator('#impTree').screenshot({path:path.join(out,'116-preview-tree.png'),animations:'disabled'});
     await page.locator('#impText').fill(csv116+'\n不正');
     assert.match(await page.locator('#impResult').innerText(),/入力 4行／有効 3行.*対象外 1行／警告 1件/);
     assert(await page.locator('#impRun').isEnabled());await page.locator('#impWarnings').scrollIntoViewIfNeeded();await snap('116-warning');
@@ -2337,7 +2338,28 @@ async function main() {
     await snap('116-narrow-large');
     await page.keyboard.press('Escape');assert.equal(await fp116(),before116);
     await page.setViewportSize({width:1440,height:1000});await page.evaluate(()=>setUiSize('medium',false));
-    report.import116={entryPoints:true,copySuccessAndFailureInjected:true,counts:true,warning:true,conflictBlocked:true,selection:true,keyboard:true,cancelUnchanged:true,narrowBounds:true,independentAiComparison:'not-run'};
+    // 改正後追加の確定・UndoはUIで実行。既存テストの現行追加・両側置換と合わせる。
+    await click('#guideImportText');await select116('revised','append');
+    await page.locator('#impText').fill(csv116);
+    const beforeAppend116=await snapshot();
+    const expectedAppend116=await page.evaluate(raw=>{
+      const p=importPlan(parseImport(raw),'revised','append');
+      const semantic=nodes=>nodes.map(({id,children,details,...n})=>({...n,...(children?{children:semantic(children)}:{}),...(details?{details:semantic(details)}:{})}));
+      return semantic(p.next.revised);
+    },csv116);
+    await click('#impRun');
+    assert.equal(await page.locator('#importDlg').isVisible(),false);
+    const actualAppend116=await page.evaluate(()=>{
+      const semantic=nodes=>nodes.map(({id,children,details,...n})=>({...n,...(children?{children:semantic(children)}:{}),...(details?{details:semantic(details)}:{})}));
+      return semantic(state.revised);
+    });
+    assert.deepEqual(actualAppend116,expectedAppend116);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),beforeAppend116);
+    await fs.copyFile(path.join(root,'docs/plans/issue-116-ai-evaluation.md'),path.join(out,'116-ai-evaluation.md'));
+    const exampleParsed116=await page.evaluate(()=>parseImport(IMPORT_EXAMPLE));
+    assert(!exampleParsed116.error&&!exampleParsed116.warns.length);
+    await fs.writeFile(path.join(out,'116-ai-example-parsed.json'),JSON.stringify({source:'authored-example-not-ai-output',parsed:exampleParsed116},null,2));
+    report.import116={entryPoints:true,copySuccessAndFailureInjected:true,counts:true,warning:true,conflictBlocked:true,selection:true,keyboard:true,cancelUnchanged:true,narrowBounds:true,revisedAppendAndUndo:true,exampleParsed:true,independentAiComparison:'not-run'};
     pass('#116 標準取り込み・AI導線・件数・警告と中止・取消・フォーカス・狭幅文字大');
 
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
