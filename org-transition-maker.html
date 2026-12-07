@@ -417,22 +417,23 @@
   .project-choices .btn{white-space:normal;min-height:var(--ui-control);height:auto;padding:8px 12px;justify-content:center;text-align:center;line-height:1.5}
   #welcomeTutorial{grid-column:1/-1}
   #welcomeTutorial[hidden],#welcomeHelp[hidden],#tutorialJump[hidden],#tutorialAi[hidden],#tutorialCreate[hidden],#tutorialNext[hidden],#tutorialBack[hidden]{display:none}
-  #tutorial{position:fixed;z-index:18;left:8px;top:64px;width:min(360px,calc(100% - 16px));max-height:calc(100% - 16px);box-sizing:border-box;background:#EFF6FF;border:2px solid var(--sel);border-radius:10px;box-shadow:var(--shadow);padding:10px 12px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+  #tutorial{position:fixed;z-index:18;left:8px;top:64px;width:min(420px,calc(100% - 16px));max-height:calc(100% - 16px);box-sizing:border-box;background:#EFF6FF;border:2px solid var(--sel);border-radius:10px;box-shadow:var(--shadow);padding:10px 12px;display:flex;flex-direction:column;gap:8px;overflow:auto}
   #tutorial[data-retreated="true"]{width:max-content;max-width:calc(100% - 16px);padding:5px 8px}
   #tutorial[data-retreated="true"] .tutorial-copy,#tutorial[data-retreated="true"] .tutorial-actions{display:none}
   #tutorial[data-retreated="true"] .tutorial-kicker{margin:0}
   body:has(#canvasWrap.dragging) #tutorial{opacity:0;pointer-events:none}
   body:has(dialog[open],.dlg-back.open) #tutorial,body:has(dialog[open],.dlg-back.open) #tutorialMarkers{visibility:hidden}
-  .tutorial-kicker{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:#1D4ED8;font-weight:700;font-size:calc(var(--ui-size) - 1px)}
+  .tutorial-kicker{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:#1D4ED8;font-weight:700;font-size:calc(var(--ui-size) + 1px)}
   #tutorialRetreat{margin-left:auto;height:auto;min-height:var(--ui-small);padding:4px 8px;white-space:normal}
   #tutorialProgress{font-variant-numeric:tabular-nums}
   #tutorial[hidden]{display:none}
   .tutorial-copy{min-width:0}
-  #tutorialTitle{font-weight:700;margin:0 0 4px;font-size:var(--ui-size)}
-  #tutorialText{margin:0;line-height:1.55;max-height:min(32vh,180px);overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
-  #tutorialStatus{color:var(--muted);font-size:calc(var(--ui-size) - 1px);margin-top:4px;overflow-wrap:anywhere}
+  #tutorialTitle{font-weight:700;margin:0 0 6px;font-size:calc(var(--ui-size) + 3px);line-height:1.4}
+  #tutorialText{margin:0;font-size:calc(var(--ui-size) + 2px);line-height:1.7;max-height:min(34vh,230px);overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
+  #tutorialStatus{color:#344054;font-size:var(--ui-size);line-height:1.6;margin-top:6px;overflow-wrap:anywhere}
   .tutorial-actions{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
-  .tutorial-actions .btn{height:auto;min-height:var(--ui-small);white-space:normal;padding:4px 8px}
+  #tutorial .btn{font-size:var(--ui-size)}
+  .tutorial-actions .btn{height:auto;min-height:var(--ui-small);white-space:normal;padding:5px 9px}
   /* 目印は画面専用レイヤー。SVGの内容や当たり判定には追加しない。 */
   .tutorial-target{outline:3px solid var(--sel);outline-offset:2px}
   #diagram .tutorial-target{outline:none}
@@ -440,14 +441,18 @@
   #tutorialMarkers{position:fixed;inset:0;pointer-events:none;z-index:40}
   #tutorialMarkers *{pointer-events:none}
   .tutorial-marker{position:fixed;border:3px solid var(--sel);border-radius:5px;box-shadow:0 0 0 2px #fff;box-sizing:border-box}
+  @media (min-width:521px) and (max-width:720px){
+    body:not(.panel-closed):not(.preview):has(#tutorial:not([hidden])) #toast{left:8px;transform:none;max-width:calc(100vw - min(var(--panel-w),65vw,calc(100vw - 168px)) - 32px)}
+  }
   .tutorial-marker.arrow{border-radius:50%}
   .tutorial-marker-label{position:fixed;color:#fff;background:#1D4ED8;border:1px solid #fff;border-radius:5px;padding:3px 6px;font-weight:700;font-size:calc(var(--ui-size) - 1px);line-height:1.3;white-space:nowrap;box-shadow:0 1px 3px rgba(16,24,40,.2)}
   .tutorial-marker.attention{animation:tutorial-attention .65s ease-out 2}
   @keyframes tutorial-attention{0%{box-shadow:0 0 0 2px #fff,0 0 0 0 rgba(47,111,235,.65)}100%{box-shadow:0 0 0 2px #fff,0 0 0 9px rgba(47,111,235,0)}}
   @media(prefers-reduced-motion:reduce){.tutorial-marker.attention{animation:none}}
   @media(max-width:720px){
-    #tutorial{gap:6px;padding:8px;width:min(320px,calc(100% - 16px))}
-    #tutorialText{max-height:min(28vh,144px)}
+    #tutorial{gap:6px;padding:8px;width:min(350px,calc(100% - 16px))}
+    #tutorialText{max-height:min(38vh,250px);scrollbar-gutter:stable}
+    body:has(.menu.open) #tutorial:not([data-retreated="true"]){width:min(320px,calc(100% - 16px))}
   }
   @media print{
     @page{size:A4 landscape;margin:8mm}
@@ -876,7 +881,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu,'\uFFFD').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lvName=layer=>state.meta.headers[layer-1]?.trim()||['局','部','課','係','業務','詳細'][layer-1];
 const sideName = s => s === 'current' ? '現行' : '改正後';
-function toast(msg, ms = 2600){ const t = $('#toast'); t.textContent = storageWarning&&msg!==storageWarning?msg+' ／ '+storageWarning:msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms); }
+function toast(msg, ms = 2600){ const t = $('#toast'); t.textContent = storageWarning&&msg!==storageWarning?msg+' ／ '+storageWarning:msg; t.classList.add('show'); clearTimeout(toast._t); scheduleTutorialMarkers(); toast._t = setTimeout(() => {t.classList.remove('show');scheduleTutorialMarkers();}, ms); }
 function h(tag, props, ...kids){
   const el = document.createElement(tag);
   kids.flat(Infinity).forEach(c => { if (c == null || c === false) return; el.append(c.nodeType ? c : document.createTextNode(String(c))); });
@@ -4117,7 +4122,7 @@ function panelHome(){
         '右側を編集し、移管・新設・廃止を設定する。',
         'チェック結果を確認し、保存・出力する。'),
       guideNote('コピーは右側を置き換えます。'),
-      h('p',null,'［ファイル］→［チュートリアルを実施］（先にJSON保存）。［一時退避］で縮小。')),
+      h('p',null,'［ファイル］→［チュートリアルを実施］（先にJSON保存）。全8ステップで直接編集・編集パネルの詳細追加・移管・取り込み等を体験できます。［一時退避］で縮小。')),
     guideSec('import','取り込み',
       guideSteps('［テキストを取り込む］（初回登録・追加／置換）を開く。',
         '取り込み先と方法を選び、固定7列の表を貼り付ける。',
@@ -4337,7 +4342,7 @@ function taskEditor(team, side, detail=false){
   });
   const addRow = st => { const nk = make('', st); list.push(nk); ui.focusTask = nk.id; commit(); };
   box.append(side === 'current'
-    ? h('div', { class: 'btns' }, btn('＋ '+label+'を追加', () => addRow('normal')))
+    ? h('div', { class: 'btns' }, h('button',{class:'btn small', 'data-tutorial-detail-add':detail?team.id:null, onclick:()=>addRow('normal')},'＋ '+label+'を追加'))
     : h('div', { class: 'btns' }, btn('＋ 新設'+label+'を追加', () => addRow('new')), btn(detail?'＋ 現行から詳細を移す':'＋ 現行から移す', () => startAddFrom(team.id,detail?'detailParent':'team'), 'primary')));
   box.append(h('div', { class: 'hint' }, side === 'current'
     ? 'Enterで次の行を追加／空欄でBackspaceで行を削除。Excel・Wordから複数行を貼り付けると、行頭の「・」「-」「1.」などを除いて一括登録します。'
@@ -5568,7 +5573,7 @@ function highlightDrop(d,e){
   const label=target&&(isRow(target)?target.node.text:target.node.name)||'（未入力）';
   $('#dropHintTitle').textContent=!plan?'ここにはドロップできません':operation==='reorder'?label+(plan.after?' の後へ並べ替え':' の前へ並べ替え'):
     operation==='team'?label+'へ移管':label+'（'+(target.kind==='detail'?'詳細':'業務')+'）に紐づけ';
-  $('#dropHintHelp').textContent=operation==='team'?'ここにドロップすると'+lvName(2)+'へ移管します':operation==='row'?'ここにドロップすると'+(target.kind==='detail'?'詳細':'業務')+'に紐づけます':operation==='reorder'?'ここにドロップすると順序を変更します':'有効な移管先・並べ替え先へ移動してください';
+  $('#dropHintHelp').textContent=operation==='team'?'ここにドロップすると'+lvName(target.layer)+'へ移管します':operation==='row'?'ここにドロップすると'+(target.kind==='detail'?'詳細':'業務')+'に紐づけます':operation==='reorder'?'ここにドロップすると順序を変更します':'有効な移管先・並べ替え先へ移動してください';
   if(plan?.type==='organizationLink'){
     $('#dropHintTitle').textContent=label+'と組織自体をつなぐ';
     $('#dropHintHelp').textContent='業務・下位組織が未登録の組織の対応を作成します';
@@ -5975,7 +5980,7 @@ function openImport(showAi, side){
 function closeImport(){
   $('#importDlg').classList.remove('open');$('#impTree').textContent='';$('#impWarnings').textContent='';
   const previous=importReturnFocus;importReturnFocus=null;
-  if(tutorial?.step===5)$(tutorial.retreated?'#tutorialRetreat':'#tutorialAi')?.focus({preventScroll:true});
+  if(tutorialStepId()==='import')$(tutorial.retreated?'#tutorialRetreat':'#tutorialAi')?.focus({preventScroll:true});
   else if(previous?.isConnected&&previous.getClientRects().length)previous.focus({preventScroll:true});
   else if(previous?.id==='guideImportText'||previous?.id==='guideAiPrompt')$('#'+previous.id)?.focus({preventScroll:true});
   else if(previous)$('[data-menu="mFile"]')?.focus({preventScroll:true});
@@ -7237,14 +7242,25 @@ $('#welcomeTutorial').onclick=()=>{if(!welcomeDialog)return;closeProjectDialog()
 
 // 案内はSVGの生成処理・保存・履歴から独立。生成IDを保持し、改名や再描画でも同じ対象を探す。
 const TUTORIAL_STEPS=[
-  ['現行と改正後のつながりを見る','左が現行、右が改正後です。青い目印の移管矢印にマウスを合わせ、移管元と移管先を確認しましょう。'],
-  ['改正後へコピーする','［ファイル］→［組織改正・引き継ぎ］→［現行を改正後へコピー…］で右側のひな形を作れます。廃止指定は除外し、既存の右側とリンクは置き換わります。試したら直後に［元に戻す］で見本を復元しましょう。'],
-  ['業務を選んで編集する','青枠の業務（見本では「文書の収受・発送」）をクリックして選択し、編集パネルで確認します。ダブルクリックで名称を変え、Enterで確定。確認が出たら変更範囲を選びます。Escで取消できます。'],
-  ['業務をドラッグして移管する','① 現行の業務（見本では「公印の管理」）を、② 改正後の係（見本では「人事係」）の業務一覧の箱へドラッグしましょう。継続コピーの削除確認が出たら内容を確認します。組織も移管できます。'],
-  ['操作を元に戻す','［元に戻す］（Ctrl+Z）で直前の編集を取り消せます。［やり直し］（Ctrl+Y）で復元できます。'],
-  ['AI用プロンプトを使う','［AI用プロンプトを開く］から指示文をコピーし、普段使っている所属団体で認められた生成AIに渡すと、取り込み用の表を作れます。生成結果を原文と照合し、同じ画面の入力欄に貼り付けます。今回は画面を見るだけでOKです。'],
-  ['仕上がりを確認して保存する','［プレビュー］で仕上がりを確認します。［ファイル］→［保存］で再編集用JSON、［出力］で画像や印刷用資料を作れます。今回は実際に保存・印刷しなくて構いません。']
+  ['connections','現行と改正後のつながりを見る','左が現行、右が改正後です。青い目印の移管矢印にマウスを合わせ、移管元と移管先を確認しましょう。'],
+  ['copy','現行を改正後へコピーする','［ファイル］→［組織改正・引き継ぎ］→［現行を改正後へコピー…］で右側のひな形を作れます。廃止指定は除外し、既存の右側とリンクは置き換わります。試したら直後に［元に戻す］で見本を復元しましょう。'],
+  ['direct','業務を選んで直接編集する','青枠の業務（見本では「文書の収受・発送」）をクリックして選択します。ダブルクリックで名称を変え、Enterで確定。確認が出たら変更範囲を選びます。Escで取消できます。'],
+  ['panel','編集パネルで業務を編集する','業務名・状態（廃止など）の変更、上下の並べ替え、リンク先の選択、詳細追加ができます。\n「文書の収受・発送」を選び、［＋ 詳細を追加］で1行追加し名前を入力。［元に戻す］で名称入力→追加を順に取り消しましょう。次の移管は別業務「公印の管理」です。'],
+  ['transfer','業務をドラッグして移管する','① 現行の「公印の管理」を② 改正後の「人事係」の業務一覧の箱へドラッグ。コピー削除の確認が出たら内容を確認。組織も移管できます。'],
+  ['history','元に戻す・やり直し','［元に戻す］（Ctrl+Z）で直前の編集を取り消せます。［やり直し］（Ctrl+Y）で復元できます。'],
+  ['import','AI・Excelを利用したデータ取り込み','準備済みのExcelの表は［テキストを取り込む］から標準7列の形式で貼り付けます。AIは任意です。［AI用プロンプトを開く］から指示文をコピーし、所属団体で認められた生成AIに渡すと表を作れます。生成結果は原文と照合してください。管理ID付き15列取り込みは出力済み一覧の一括編集専用です。今回は画面を見るだけでOKです。'],
+  ['output','プレビュー・保存・出力','［プレビュー］で仕上がりを確認します。［ファイル］→［保存］で再編集用JSONを保存。［出力］は画像・説明資料、Excel用データ、印刷・PDFの用途別です。今回は実際に保存・印刷しなくて構いません。']
 ];
+// 配列位置は進行・表示だけに使い、操作対象の意味判定から分離する。
+function tutorialStepId(index=tutorial?.step){
+  return TUTORIAL_STEPS[index]?.[0]??(index===TUTORIAL_STEPS.length?'complete':null);
+}
+function tutorialPanelSelected(){
+  return ui.mode==='edit'&&ui.selected?.kind==='task'&&ui.selected.id===tutorial?.task;
+}
+function tutorialPanelAdd(){
+  return tutorialPanelSelected()&&ui.panelOpen&&tutorial?.task?$('#panel [data-tutorial-detail-add="'+CSS.escape(tutorial.task)+'"]'):null;
+}
 function restartTutorial(approved=false){
   // 確認前には現在の図・履歴・自動保存・案内の進行を変更しない。
   if(approved!==true)return confirmAction('チュートリアルを最初から実施しますか？','サンプルに切り替えてチュートリアルを開始します。','チュートリアルを開始する',()=>restartTutorial(true),{note:'現在の図と履歴を置き換えます。必要な図は先に［ファイル］→［保存］でJSONに保存してください。',cancel:'現在の図を残す'});
@@ -7264,26 +7280,30 @@ function endTutorial(focus=false){
   if(!tutorial)return;
   tutorial=null;tutorialPulseStart=null;clearTutorialHighlights();$('#tutorial').hidden=true;$('#tutorial').removeAttribute('data-retreated');$('#tutorial').style.removeProperty('left');$('#tutorial').style.removeProperty('top');$('#tutorial').style.removeProperty('max-height');
   if(tutorialMarkerFrame){window.cancelAnimationFrame?.(tutorialMarkerFrame);tutorialMarkerFrame=0;}
+  resetTutorialToastPosition();
   if(focus)$('[data-menu="mFile"]')?.focus();
 }
 function tutorialMove(delta){
   if(!tutorial)return;
   tutorial.step=Math.max(0,Math.min(TUTORIAL_STEPS.length,tutorial.step+delta));tutorialJumpIndex=0;renderTutorial();
   // 完了で次へが隠れる場合もフォーカスを失わない。
-  if(tutorial.step===TUTORIAL_STEPS.length)$('#tutorialCreate').focus();
+  if(tutorialStepId()==='complete')$('#tutorialCreate').focus();
   else if(delta<0&&tutorial.step===0)$('#tutorialNext').focus();
 }
 function renderTutorial(reveal=true){
   if(!tutorial)return;
-  const step=tutorial.step,done=step===TUTORIAL_STEPS.length,info=TUTORIAL_STEPS[step];
+  const step=tutorial.step,done=tutorialStepId()==='complete',info=TUTORIAL_STEPS[step];
   $('#tutorial').hidden=false;syncTutorialRetreat();
   $('#tutorialProgress').textContent=done?'全 '+TUTORIAL_STEPS.length+' ステップ完了':(step+1)+' / '+TUTORIAL_STEPS.length;
-  $('#tutorialTitle').textContent=done?'チュートリアル完了':info[0];
-  $('#tutorialText').textContent=done?'試した内容はそのまま残っています。［新規作成］でサンプルあり／白紙を選ぶか、サンプルで作業を続けられます。詳しくは編集パネル「はじめに」の操作ガイドをご覧ください。':info[1];
+  $('#tutorialTitle').textContent=done?'チュートリアル完了':info[1];
+  const description=done?'試した内容はそのまま残っています。［新規作成］でサンプルあり／白紙を選ぶか、サンプルで作業を続けられます。詳しくは編集パネル「はじめに」の操作ガイドをご覧ください。':info[2];
+  // 固定の説明文のみ。操作名は文字で強調し、HTMLとして解釈しない。
+  const copy=$('#tutorialText');copy.textContent='';
+  for(const t of description.split(/(［[^］]+］)/g))copy.append(t.startsWith('［')?h('strong',null,t):document.createTextNode(t));
   $('#tutorialText').scrollTop=0;
   $('#tutorialBack').disabled=step===0;$('#tutorialNext').hidden=done;
   $('#tutorialNext').textContent=step===TUTORIAL_STEPS.length-1?'完了':'次へ';
-  $('#tutorialCreate').hidden=!done;$('#tutorialAi').hidden=step!==5;
+  $('#tutorialCreate').hidden=!done;$('#tutorialAi').hidden=tutorialStepId()!=='import';
   $('#tutorialEnd').textContent=done?'サンプルで続ける':'終了（スキップ）';
   refreshTutorialHighlights(reveal);
 }
@@ -7292,19 +7312,28 @@ function tutorialElements(){
   const query=sel=>{const el=$(sel);return visible(el)?el:null;};
   const rect=(kind,id)=>id?query('#diagram rect[data-kind="'+kind+'"][data-id="'+CSS.escape(id)+'"]:not(.hitpad)'):null;
   if(!tutorial)return [];
-  switch(tutorial.step){
-    case 0:return [...document.querySelectorAll('#diagram g[data-rel-links]')].filter(el=>{
+  switch(tutorialStepId()){
+    case 'connections':return [...document.querySelectorAll('#diagram g[data-rel-links]')].filter(el=>{
       try{return visible(el)&&JSON.parse(el.dataset.relLinks).includes(tutorial.arrow);}catch(e){return false;}
     });
-    case 1:{
+    case 'copy':{
       if(!$('#mFile').classList.contains('open'))return [query('[data-menu="mFile"]')].filter(Boolean);
       return [($('#menuHandover').open?query('#btnCopy'):null)||query('#menuHandoverSummary')].filter(Boolean);
     }
-    case 2:return [rect('task',tutorial.task)].filter(Boolean);
-    case 3:return [rect('task',tutorial.drag),rect('taskbox',tutorial.team)].filter(Boolean);
-    case 4:return [query('#btnUndo')].filter(Boolean);
-    case 5:{const guide=query('#guideAiPrompt');return [guide&&tutorialIntersection(guide.getBoundingClientRect(),tutorialClip(guide))?guide:query('#btnPanel'),query('[data-menu="mFile"]')].filter(Boolean);}
-    case 6:return [query('#segPreview'),query('[data-menu="mFile"]'),query('[data-menu="mExport"]')].filter(Boolean);
+    case 'direct':return [rect('task',tutorial.task)].filter(Boolean);
+    case 'panel':{
+      if(ui.mode!=='edit')return [query('#segEdit')].filter(Boolean);
+      const target=rect('task',tutorial.task);
+      if(!target)return [];
+      const add=tutorialPanelAdd();
+      if(visible(add))return [add];
+      if(!ui.panelOpen&&tutorialPanelSelected())return [query('#btnPanel')].filter(Boolean);
+      return [target].filter(Boolean);
+    }
+    case 'transfer':return [rect('task',tutorial.drag),rect('taskbox',tutorial.team)].filter(Boolean);
+    case 'history':return [query('#btnUndo'),query('#btnRedo')].filter(Boolean);
+    case 'import':{const guide=query('#guideAiPrompt');return [guide&&tutorialIntersection(guide.getBoundingClientRect(),tutorialClip(guide))?guide:query('#btnPanel'),query('[data-menu="mFile"]')].filter(Boolean);}
+    case 'output':return [query('#segPreview'),query('[data-menu="mFile"]'),query('[data-menu="mExport"]')].filter(Boolean);
     default:return [];
   }
 }
@@ -7328,7 +7357,7 @@ function tutorialClip(el){
   return screen;
 }
 function tutorialTargetBounds(el,clip){
-  if(tutorial.step!==0)return el.getBoundingClientRect();
+  if(tutorialStepId()!=='connections')return el.getBoundingClientRect();
   // 矢印の外接矩形ではなく実際の線上を指す。表示中の線を優先する。
   let fallback=null;
   for(const path of el.querySelectorAll('path:not(.linkhit)')){
@@ -7346,9 +7375,10 @@ function tutorialTargetBounds(el,clip){
   return fallback||{left:x-10,right:x+10,top:y-10,bottom:y+10};
 }
 function tutorialLabel(el){
-  if(tutorial.step===3)return el.dataset.id===tutorial.drag?'① 移管元':'② 移管先';
-  if(tutorial.step===1&&(el.dataset.menu==='mFile'||el.id==='menuHandoverSummary'))return 'ここを開く';
-  if(tutorial.step===0)return '矢印に注目';
+  if(tutorialStepId()==='transfer')return el.dataset.id===tutorial.drag?'① 移管元':'② 移管先';
+  if(tutorialStepId()==='copy'&&(el.dataset.menu==='mFile'||el.id==='menuHandoverSummary'))return 'ここを開く';
+  if(tutorialStepId()==='connections')return '矢印に注目';
+  if(el.hasAttribute?.('data-tutorial-detail-add'))return '詳細を追加';
   if(el.id==='btnPanel')return 'パネル';
   if(el.id==='segPreview')return 'プレビュー';
   if(el.dataset.menu==='mFile')return 'ファイル';
@@ -7373,17 +7403,19 @@ function revealTutorialTarget(el,also=null){
 function drawTutorialMarkers(pulse=false){
   const layer=$('#tutorialMarkers');layer.textContent='';
   if(tutorial)positionTutorialPopup(pulse);
-  if(!tutorial||tutorial.step===TUTORIAL_STEPS.length)return;
+  if(!tutorial||tutorialStepId()==='complete')return;
   if(pulse)tutorialPulseStart=Date.now();
   // スクロール・メニュー開閉で目印を描き直しても、同じ短い演出を延長しない。
   const elapsed=tutorialPulseStart===null?Infinity:Math.max(0,Date.now()-tutorialPulseStart),animate=elapsed<1300;
   const labels=[];
   let controls,arrowShown=false;
   for(const el of tutorialTargets){
-    const arrow=tutorial.step===0;if(arrow&&arrowShown)continue;
+    const arrow=tutorialStepId()==='connections';if(arrow&&arrowShown)continue;
     const clip=tutorialClip(el),r=tutorialTargetBounds(el,clip);
     const box=tutorialIntersection({left:r.left-3,top:r.top-3,right:r.right+3,bottom:r.bottom+3},clip);
     if(!box||box.right-box.left<8||box.bottom-box.top<8)continue;
+    // 画面の狭さで避け切れない場合、案内の文字に目印を重ねない。退避・対象へ移動で確認可能。
+    if(tutorialIntersection(box,$('#tutorial').getBoundingClientRect()))continue;
     const marker=document.createElement('div');
     marker.className='tutorial-marker'+(arrow?' arrow':'')+(animate?' attention':'');
     if(animate)marker.style.animationDelay=-elapsed+'ms';
@@ -7394,7 +7426,7 @@ function drawTutorialMarkers(pulse=false){
     // 画面のボタンや既に置いた目印に文字を重ねない。図では矢印側の空間を優先する。
     const inDiagram=el.closest('#diagram');
     if(!inDiagram&&!controls){
-      controls=[...document.querySelectorAll('#toolbar button, #toolbar input, #tutorial button, #panel button')].flatMap(control=>[...control.getClientRects()]);
+      controls=[...document.querySelectorAll('#toolbar button, #toolbar input, #toolbar summary, #toolbar .menu-hint, #toolbar .mlabel, #tutorial button, #panel button, #panel input, #panel textarea, #panel select, #panel summary, #panel .hint, #panel .section-title')].flatMap(control=>[...control.getClientRects()]);
       for(const text of document.querySelectorAll('.tutorial-copy > *')){
         const range=document.createRange(),clip=text.getBoundingClientRect();
         range.selectNodeContents(text);
@@ -7431,19 +7463,27 @@ function scheduleTutorialMarkers(){
 function refreshTutorialHighlights(reveal=false){
   if(!tutorial)return;
   clearTutorialHighlights();
-  const step=tutorial.step;
+  const step=tutorialStepId();
   tutorialTargets=tutorialElements();
   tutorialTargets.forEach(el=>el.classList.add('tutorial-target'));
-  const missing=step===3?tutorialTargets.length<2:!tutorialTargets.length;
-  const text=step===TUTORIAL_STEPS.length?'':missing?'対象が見つからない場合は、表示設定を確認するか次へ進めます。':step===0||step===2||step===3?'青い目印が操作対象です。画面外なら［対象へ移動］、案内が邪魔なら［一時退避］。':'青い目印が操作対象です。操作せずに次へ進めます。';
+  const missing=step==='transfer'?tutorialTargets.length<2:!tutorialTargets.length;
+  let text=step==='complete'?'':missing?'対象が見つからない場合は、表示設定を確認するか次へ進めます。':['connections','direct','transfer'].includes(step)?'青い目印が操作対象です。画面外なら［対象へ移動］、案内が邪魔なら［一時退避］。':'青い目印が操作対象です。操作せずに次へ進めます。';
+  if(step==='transfer'&&!missing)text='移管元・先を順に確認。見づらい時は［一時退避］と［幅に合わせる］。';
+  if(step==='panel'&&!missing){
+    if(ui.mode!=='edit')text='［編集］に戻ると体験できます。操作せず次へ進めます。';
+    else if(tutorialPanelAdd())text='詳細追加ボタンが見えない場合は［詳細追加へ移動］。案内が邪魔なら［一時退避］。';
+    else if(tutorialPanelSelected())text='［編集パネル］を開いてください。操作せず次へ進めます。';
+    else text='見本の対象業務を選択してください。狭い画面で図が隠れている場合は編集パネルを閉じてから選択できます。';
+  }
   const status=$('#tutorialStatus');if(status.textContent!==text)status.textContent=text;
   const diagramTargets=tutorialTargets.filter(el=>el.closest?.('#diagram'));
-  $('#tutorialJump').hidden=!diagramTargets.length;
-  $('#tutorialJump').textContent=step===3&&diagramTargets.length>1?'移管元・移管先へ順に移動':'対象へ移動';
+  const panelAdd=step==='panel'&&tutorialPanelAdd();
+  $('#tutorialJump').hidden=!diagramTargets.length&&!panelAdd;
+  $('#tutorialJump').textContent=panelAdd?'詳細追加へ移動':step==='transfer'&&diagramTargets.length>1?'移管元・先へ順に移動':'対象へ移動';
   if(reveal&&diagramTargets.length){
-    const target=step===0?diagramTargets.find(el=>{const clip=tutorialClip(el);return tutorialIntersection(tutorialTargetBounds(el,clip),clip);})||diagramTargets[0]:diagramTargets[0];
-    revealTutorialTarget(target,step===3?diagramTargets[1]:null);
-    tutorialJumpIndex=step===3&&diagramTargets.length>1?1:0;
+    const target=step==='connections'?diagramTargets.find(el=>{const clip=tutorialClip(el);return tutorialIntersection(tutorialTargetBounds(el,clip),clip);})||diagramTargets[0]:diagramTargets[0];
+    revealTutorialTarget(target,step==='transfer'?diagramTargets[1]:null);
+    tutorialJumpIndex=step==='transfer'&&diagramTargets.length>1?1:0;
   }
   drawTutorialMarkers(reveal);
 }
@@ -7454,7 +7494,41 @@ function syncTutorialRetreat(){
   el.textContent=retreated?'案内を表示':'一時退避';
   el.setAttribute('aria-expanded',String(!retreated));
 }
+// 通知は案内の操作を覆わない。通常位置を基準に、重なる場合だけ空き位置へ移す。
+function resetTutorialToastPosition(){
+  const t=$('#toast');
+  for(const p of ['left','top','bottom','transform','z-index','width'])t.style.removeProperty(p);
+}
+function positionTutorialToast(area){
+  const t=$('#toast');
+  if(!t.getClientRects?.().length||(!t.classList.contains('show')&&Number(getComputedStyle(t).opacity)===0))return;
+  const popup=$('#tutorial').getBoundingClientRect(),r=t.getBoundingClientRect();
+  if(!tutorialIntersection(r,popup))return;
+  const gap=8,w=r.width,h=r.height,clamp=(v,lo,hi)=>Math.min(Math.max(lo,hi),Math.max(lo,v));
+  const xs=[r.left,popup.left-w-gap,popup.right+gap,area.left,area.right-w];
+  const ys=[r.top,popup.top-h-gap,popup.bottom+gap,area.top,area.bottom-h];
+  const avoid=[...document.querySelectorAll('#panel,#panelResize,.menu.open,#zoomCtl,#searchBar')].filter(el=>el.getClientRects().length).map(el=>el.getBoundingClientRect());
+  for(const el of tutorialTargets){
+    const clip=tutorialClip(el),b=tutorialIntersection(tutorialTargetBounds(el,clip),clip);if(b)avoid.push(b);
+  }
+  let best=null;
+  for(const x of xs)for(const y of ys){
+    const left=clamp(x,area.left,area.right-w),top=clamp(y,area.top,area.bottom-h),b={left,top,right:left+w,bottom:top+h};
+    if(b.right>area.right||b.bottom>area.bottom||tutorialIntersection(b,popup))continue;
+    const overlap=avoid.reduce((sum,a)=>{const q=tutorialIntersection(b,a);return sum+(q?(q.right-q.left)*(q.bottom-q.top):0);},0);
+    const distance=Math.hypot(left-r.left,top-r.top);
+    if(!best||overlap<best.overlap||(overlap===best.overlap&&distance<best.distance))best={left,top,overlap,distance};
+  }
+  if(best){
+    // 測定時の幅を維持し、固定配置の折返し変化を防ぐ。
+    t.style.width=w+'px';t.style.left=best.left+'px';t.style.top=best.top+'px';t.style.bottom='auto';t.style.transform='none';
+  }else{
+    // 極小画面・長い通知で物理的に置けない場合も案内を優先する。
+    t.style.zIndex='17';
+  }
+}
 function positionTutorialPopup(reposition=false){
+  resetTutorialToastPosition();
   const el=$('#tutorial'),gap=8,toolbar=$('#toolbar').getBoundingClientRect();
   const area={left:gap,top:Math.min(Math.max(gap,toolbar.bottom+gap),Math.max(gap,window.innerHeight-64)),right:window.innerWidth-gap,bottom:window.innerHeight-gap};
   el.style.maxHeight=Math.max(48,area.bottom-area.top)+'px';
@@ -7462,13 +7536,13 @@ function positionTutorialPopup(reposition=false){
   const maxX=Math.max(area.left,area.right-w),maxY=Math.max(area.top,area.bottom-h);
   const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
   const obstacles=[];
-  const add=(rect,weight)=>{const b=tutorialIntersection(rect,area);if(b)obstacles.push({b,weight});};
+  const add=(rect,weight,target=false)=>{const b=tutorialIntersection(rect,area);if(b)obstacles.push({b,weight,target});};
   let anchor=null;
   for(const target of tutorialTargets){
     const clip=tutorialClip(target),b=tutorialIntersection(tutorialTargetBounds(target,clip),clip);
-    if(b){anchor??=b;add({left:b.left-12,top:b.top-12,right:b.right+12,bottom:b.bottom+12},8);}
+    if(b){anchor??=b;add({left:b.left-12,top:b.top-12,right:b.right+12,bottom:b.bottom+12},8,true);}
   }
-  for(const node of document.querySelectorAll('#panel,#panelResize,.menu.open,#ctx.open,#zoomCtl,#searchBar,#inlineName,#linkHint,#dropHint')){
+  for(const node of document.querySelectorAll('#panel,#panelResize,.menu.open,#ctx.open,#zoomCtl,#searchBar,#inlineName,#linkHint,#dropHint,#toast.show')){
     if(node.getClientRects().length&&getComputedStyle(node).visibility!=='hidden')add(node.getBoundingClientRect(),node.id==='panel'?3:5);
   }
   // 図の余白も候補に含める。操作対象やパネルとの重なり回避を最優先し、次に図を覆わない位置を選ぶ。
@@ -7482,15 +7556,16 @@ function positionTutorialPopup(reposition=false){
   let best=null;
   for(const left of xs)for(const top of ys){
     const box={left,top,right:left+w,bottom:top+h};
-    let overlap=0;
-    for(const {b,weight} of obstacles){const x=tutorialIntersection(box,b);if(x)overlap+=(x.right-x.left)*(x.bottom-x.top)*weight;}
+    let overlap=0,targetOverlap=0;
+    for(const {b,weight,target} of obstacles){const x=tutorialIntersection(box,b);if(x){const area=(x.right-x.left)*(x.bottom-x.top);overlap+=area*weight;if(target)targetOverlap+=area;}}
     const distance=anchor?Math.hypot(left+w/2-(anchor.left+anchor.right)/2,top+h/2-(anchor.top+anchor.bottom)/2):Math.hypot(left-area.left,top-maxY);
     const onPaper=paper&&tutorialIntersection(box,paper),covered=onPaper?(onPaper.right-onPaper.left)*(onPaper.bottom-onPaper.top):0;
     // 同じ程度に安全な位置なら、再描画のたびには動かさない。
     const movement=!reposition&&Number.isFinite(size.left)&&Number.isFinite(size.top)?Math.hypot(left-size.left,top-size.top):0;
-    if(!best||overlap<best.overlap||(overlap===best.overlap&&(covered<best.covered||(covered===best.covered&&(movement<best.movement||(movement===best.movement&&distance<best.distance))))))best={left,top,overlap,covered,movement,distance};
+    if(!best||targetOverlap<best.targetOverlap||(targetOverlap===best.targetOverlap&&(overlap<best.overlap||(overlap===best.overlap&&(covered<best.covered||(covered===best.covered&&(movement<best.movement||(movement===best.movement&&distance<best.distance))))))))best={left,top,targetOverlap,overlap,covered,movement,distance};
   }
   el.style.left=best.left+'px';el.style.top=best.top+'px';
+  positionTutorialToast(area);
 }
 function toggleTutorialRetreat(){
   if(!tutorial)return;
@@ -7505,13 +7580,15 @@ $('#tutorialCreate').onclick=()=>openProjectDialog(false);
 $('#tutorialAi').onclick=()=>openImport(true);
 $('#tutorialJump').onclick=()=>{
   refreshTutorialHighlights();
+  const add=tutorialStepId()==='panel'&&tutorialPanelAdd();
+  if(add){add.scrollIntoView({block:'nearest',inline:'nearest'});add.focus({preventScroll:true});drawTutorialMarkers(true);return;}
   const targets=tutorialTargets.filter(el=>el.closest?.('#diagram'));
   if(!targets.length)return;
-  const target=targets[tutorial.step===3?tutorialJumpIndex++%targets.length:0];
+  const target=targets[tutorialStepId()==='transfer'?tutorialJumpIndex++%targets.length:0];
   revealTutorialTarget(target);drawTutorialMarkers(true);
 };
 $('#canvasWrap').addEventListener('scroll',scheduleTutorialMarkers);
-$('#panel').addEventListener('scroll',()=>{if(tutorial?.step===5)refreshTutorialHighlights();});
+$('#panel').addEventListener('scroll',()=>{if(tutorialStepId()==='import')refreshTutorialHighlights();else if(tutorialStepId()==='panel')scheduleTutorialMarkers();});
 window.addEventListener('resize',scheduleTutorialMarkers);
 
 /* ---------- ツールバー配線 ---------- */
