@@ -2248,7 +2248,8 @@ async function main() {
     await fs.writeFile(path.join(out,'105-after-cancel.json'),JSON.stringify(JSON.parse(await tutFingerprint()),null,2));
     await page.setViewportSize({width:720,height:680});await page.evaluate(()=>{setPanelOpen(true);setUiSize('large',false);});
     await page.emulateMedia({reducedMotion:'reduce'});
-    await page.waitForFunction(()=>getComputedStyle($('#tutorial')).position==='fixed');
+    // resize/font changes schedule popup positioning on an animation frame; wait for the actual bounds.
+    await page.waitForFunction(()=>{const el=$('#tutorial'),r=el.getBoundingClientRect(),toolbar=$('#toolbar').getBoundingClientRect();return getComputedStyle(el).position==='fixed'&&r.left>=0&&r.top>=toolbar.bottom&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;});
     const narrow105=await checkPopup();assert(narrow105.inside&&narrow105.below);
     await snap('105-narrow-large');
     await click('#tutorialRetreat');assert.equal(await page.locator('#tutorialRetreat').getAttribute('aria-expanded'),'false');
