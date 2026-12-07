@@ -7343,11 +7343,12 @@ function positionTutorialPopup(){
   }
   el.style.left=best.left+'px';el.style.top=best.top+'px';
 }
-$('#tutorialRetreat').onclick=()=>{
+function toggleTutorialRetreat(){
   if(!tutorial)return;
   tutorial.retreated=!tutorial.retreated;syncTutorialRetreat();drawTutorialMarkers();
   $('#tutorialRetreat').focus({preventScroll:true});
-};
+}
+$('#tutorialRetreat').onclick=toggleTutorialRetreat;
 $('#tutorialBack').onclick=()=>tutorialMove(-1);
 $('#tutorialNext').onclick=()=>tutorialMove(1);
 $('#tutorialEnd').onclick=()=>endTutorial(true);

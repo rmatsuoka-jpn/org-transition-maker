@@ -964,8 +964,8 @@ function scenarios(){
       assert(tutorial.step===0&&TUTORIAL_STEPS.length===7,'#56 7ステップを開始');
       {const targets=[tutorial.task,tutorial.drag,tutorial.team,tutorial.arrow];state.current.reverse();state.revised.reverse();state.links.reverse();startTutorial();assert(same([tutorial.task,tutorial.drag,tutorial.team,tutorial.arrow],targets),'#94-A チュートリアル対象は配列順に依存しない');state.current.reverse();state.revised.reverse();state.links.reverse();}
       tutorialMove(1);tutorialMove(-1);assert(tutorial.step===0,'#56 手動で次へ・戻る');
-      $('#tutorialRetreat').onclick();assert(tutorial.retreated===true&&$('#tutorial').dataset.retreated==='true'&&JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===save,'#105 一時退避は図・履歴・自動保存に影響しない');
-      $('#tutorialRetreat').onclick();assert(tutorial.retreated===false&&$('#tutorial').dataset.retreated==='false','#105 案内を再表示');
+      toggleTutorialRetreat();assert(tutorial.retreated===true&&$('#tutorial').dataset.retreated==='true'&&JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===save,'#105 一時退避は図・履歴・自動保存に影響しない');
+      toggleTutorialRetreat();assert(tutorial.retreated===false&&$('#tutorial').dataset.retreated==='false','#105 案内を再表示');
       for(let i=0;i<7;i++)tutorialMove(1);
       assert(tutorial.step===7&&JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===save&&buildSvg('export').svg===svg,'#56 完了・強調・進行は図と保存・履歴に混入しない');
       endTutorial();assert(tutorial===null&&!tutorialTargets.length,'#56 終了で強調を解除');
