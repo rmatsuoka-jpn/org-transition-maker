@@ -2192,6 +2192,7 @@ async function main() {
     await click('#tutorialBack');assert.match(await page.locator('#tutorialProgress').innerText(),/1 \/ 7/);
     await click('#tutorialNext');await click('#tutorialNext');
     assert.match(await page.locator('#tutorialProgress').innerText(),/3 \/ 7/);
+    assert.equal(await tutFingerprint(),stableTut);
     const task105=rect('task',tutIds.task);
     await task105.click();assert(await page.evaluate(id=>ui.selected?.id===id,tutIds.task));
     await snap('105-edit');
@@ -2248,7 +2249,7 @@ async function main() {
     });
     assert(clean105);await click('#tutorialEnd');assert.equal(await tutFingerprint(),completion105);
     assert(await page.evaluate(()=>!tutorial&&$('#tutorial').hidden&&!document.querySelector('.tutorial-target,.tutorial-marker')&&!tutorialMarkerFrame));
-    report.tutorial105={start105,drag105,narrow105,clean105,initialNavigationUnchanged:stableTut!==null,cancelUnchanged:true,completeUnchanged:true};
+    report.tutorial105={start105,drag105,narrow105,clean105,initialNavigationUnchanged:true,cancelUnchanged:true,completeUnchanged:true};
     pass('#105 ポップアップ、7ステップ、編集・実ドラッグ・退避・狭幅文字大・取消・完了・出力分離');
     report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
 
