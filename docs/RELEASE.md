@@ -1,6 +1,6 @@
 # リリース（配布）の手順
 
-正式版は GitHub Releases で単一HTMLと同じ版の操作マニュアル（PDF）を配布します。v2.0.0は通常ZIPと任意取得用の独立JSON変換HTMLを含む4添付とします。GitHub Pagesはmain追従の体験版であり、正式配布物とは区別します。
+正式版は GitHub Releases で単一HTMLと同じ版の操作マニュアル（PDF）を配布します。v2.0.0は本体HTML・同版PDF・通常ZIPの3添付とします。独立JSON変換HTMLは正式Release・通常ZIPに含めません。GitHub Pagesはmain追従の体験版であり、正式配布物とは区別します。
 
 ## 版番号の付け方
 
@@ -16,7 +16,7 @@
 - v1.0.1は管理者承認済みの#96・#97・#90をまとめて公開する例外的なパッチ版です。以後は上記の版番号基準を適用します。
 - `SCHEMA_VERSION` はアプリ版とは別に管理します。v1.0.0/v1.0.1はスキーマ6。次期正式版v2.0.0は#94の管理者承認済みのスキーマ7専用とし、後方互換性廃止に伴うメジャー更新です。
 - v2.0.0はAGENTS.md記載の全10段階の機能PR（#94-Aから#118、追加修正#112を含む）、#122の総合検証・完了承認、利用者文書・リリース関連文書の確定、配布準備、独立最終監査の後、管理者の正式公開承認を経て正式公開します。Pagesは#94-Aマージ後から開発版を明示しmain追従を継続。正式配布版v1.0.1および公開済みタグ・添付を変更しません。
-- #94-Cの独立したschema6→7変換HTMLは通常配布ZIPに含めず任意取得用の第4添付とします。変換ツールと本体の最終スキーマ整合、SHA-256・再取得照合を確認する仕組みは#94-Cで整備します。
+- #94-Cの独立したschema6→7変換HTMLはv1.0.xからv2.0.0への移行時に限り、必要な利用者に管理者が個別に配布します（2026-12-07管理者方針変更、#94・#130）。従来の第4添付方針に優先し、正式Release・通常ZIPへの添付と継続的な同梱は行いません。変換HTMLと既存検証はリポジトリに保持します。
 
 ## 手順
 
@@ -28,8 +28,8 @@
    - タグ：`vx.y.z`（例：`v1.0.0`）。検証済みのmainのコミットを対象とする。
    - タイトル：`vx.y.z`
    - 本文：CHANGELOGの該当版と利用上の注意
-   - 添付：`org-transition-maker.html`、同じ版の操作マニュアルPDF。通常ZIPにはこの2ファイルを格納し、個別添付と一致させる。v2.0.0は独立JSON変換HTMLを第4添付としてZIPの外に置く。
-6. VerifyDraftで再取得照合し、管理者の正式公開承認後にReleaseを公開します。VerifyPublishedで公開タグと実配布物を再照合します。配布ファイルのダウンロード・開封、版番号、Pages反映を確認し、関連Issueに記録します。
+   - 添付：`org-transition-maker.html`、同じ版の操作マニュアルPDF。通常ZIPにはこの2ファイルを格納し、個別添付と一致させる。通常ZIPを含む3添付とし、独立JSON変換HTMLは別途管理者が個別配布する。
+6. VerifyDraftで再取得照合し、最終main・CI/Pages・ドラフトRelease本文・3添付・ZIP内2点・実ハッシュを対象に独立最終監査を実施・記録します。管理者の正式公開承認後にReleaseを公開します。VerifyPublishedで公開タグと実配布物を再照合します。配布ファイルのダウンロード・開封、版番号、Pages反映を確認し、関連Issueに記録します。
 
 ## 小規模な更新時の省コスト方針
 
@@ -80,11 +80,11 @@ pwsh -NoProfile -File scripts/release.ps1 -Mode VerifyDraft -Version 1.0.1 -Comm
 
 正式ReleaseからHTMLと同版PDFを取得し、HTMLをMicrosoft EdgeまたはGoogle Chromeで開きます。所属団体の情報管理ルールに従い、実務データは許可された環境で扱ってください。体験版では架空データのみ利用します。
 
-再編集にはJSONが必要です。更新前にJSONを別途保管してください。v2.0.0本体は旧JSONを直接読み込めません。v1.0.0/v1.0.1のJSONが必要な場合は旧版で保存し、#94-Cの独立変換HTMLで新しいファイルに変換してから新版で再開します。旧原本・旧自動保存は上書きせず、変換不能時は中止します。新版のJSON往復・同梱見本・旧形式拒否を確認します。
+再編集にはJSONが必要です。更新前にJSONを別途保管してください。v2.0.0本体は旧JSONを直接読み込めません。v1.0.0/v1.0.1のJSONが必要な場合は旧版で保存し、管理者から個別に入手した#94-Cの独立変換HTMLで新しいファイルに変換してから新版で再開します。旧原本・旧自動保存は上書きせず、変換不能時は中止します。新版のJSON往復・同梱見本・旧形式拒否を確認します。
 
 
-### v2.0.0の任意取得用JSON変換HTML
-配布準備・ドラフト照合・公開後照合の各モードに `-IncludeJsonConverter` を明示して第4添付を有効にします。対象コミットの `org-transition-json-converter.html` のGit blob、SHA-256、Release本文・asset digest・再取得内容を照合します。通常ZIPは従来どおり本体HTMLとPDFのみ。旧3添付の確認にはオプションを付けません。
+### v2.0.0の移行用JSON変換HTML（管理者による個別配布）
+Prepare・VerifyDraft・VerifyPublishedの各モードでは `-IncludeJsonConverter` を指定しません。既存の3添付経路を使用し、正式配布時にschema7での3添付・ZIP内2点の実照合を確認します。変換HTMLのリポジトリ内保持と既存3/4添付非破壊テストは維持しますが、4添付の試験合格は今回の配布要件ではありません。管理者が個別配布する際は、対象コミットの `org-transition-json-converter.html` と本体のschema整合、旧原本保護、Git blob・SHA-256を確認し、配布するファイルの同一性を確認します。正式Releaseのasset digestとは分けて扱います。
 
 
 ## v2.0.0 配布前後チェックリスト（#122・#128・#130）
@@ -98,19 +98,20 @@ pwsh -NoProfile -File scripts/release.ps1 -Mode VerifyDraft -Version 1.0.1 -Comm
 
 ### 準備PR・最終main
 
-- [ ] #129と#130の文書の独立レビュー、実機結果との整合、変更履歴案の公開前注記を解消。CHANGELOGの見出しは `## v2.0.0` とする（スクリプトの抽出条件）。
+- [ ] #129と#130の文書の独立レビュー、実機結果との整合、変更履歴案の公開前注記を解消し、公開前の表現が抽出されたRelease本文全体に残っていないことを確認。CHANGELOGの見出しは `## v2.0.0` とする（スクリプトの抽出条件）。
 - [ ] 本体の冒頭Version/APP_VERSIONを2.0.0、SCHEMA_VERSIONを7とし、README・USER_GUIDE・同版Word/PDF・リンク・画面を確定。PDF標準パスは `docs/manual/manual-v200.pdf`。暫定版をそのまま正式添付にしない。
 - [ ] 本体と独立変換HTMLのschema7整合・旧原本保護、候補PDF全頁、公開済み旧資産非変更を確認。独立最終確認・管理者承認後に準備PRをマージ。
 - [ ] 最終mainの完全SHA、成功したverify.ymlとpages.ymlのmain push run ID、承認済みPDFのSHA-256を記録。文書のみのPRではverifyのpaths条件によりrunが発生しない場合がある。release.ps1はworkflow_dispatchのrunを受け付けないため、正式版番号変更を含む最終準備PRのmain pushで両CIを成功させる。SHAが変わった場合は証跡を再照合し、過去runで代用しない。
 
 ### ドラフトRelease（正式配布準備承認後のみ）
 
-- [ ] v2.0.0・schema7・上記SHA/run ID/PDF SHA-256、必要ならManualPath、`-IncludeJsonConverter` を指定してPrepare。既存タグ・Releaseとの競合時は中止。PrepareManualは別工程。
-- [ ] 本体HTML、manual-v200.pdf、org-transition-maker-v2.0.0.zip、org-transition-json-converter.htmlの4添付。ZIP内は本体とPDFのみ。Release本文とasset digest・Git blob・再取得内容の照合、ZIP SHA-256を保存。
-- [ ] 同じ入力と承認候補ZIP SHA-256、`-IncludeJsonConverter` でVerifyDraft。公開直前にmain/対象SHA・設定・候補を再確認。公開前にReleaseの変更不可設定を確認し、変更不可が利用できない場合は管理者判断。正式公開承認なしに公開しない。
+- [ ] v2.0.0・schema7・上記SHA/run ID/PDF SHA-256、必要ならManualPathを指定してPrepare。`-IncludeJsonConverter` は指定しない。既存タグ・Releaseとの競合時は中止。PrepareManualは別工程。
+- [ ] 本体HTML、manual-v200.pdf、org-transition-maker-v2.0.0.zipの3添付。ZIP内は本体とPDFのみ。Release本文とasset digest・Git blob・再取得内容の照合、ZIP SHA-256を保存。
+- [ ] 同じ入力と承認候補ZIP SHA-256でVerifyDraft（`-IncludeJsonConverter` なし）。公開直前にmain/対象SHA・設定・候補を再確認。公開前にReleaseの変更不可設定を確認し、変更不可が利用できない場合は管理者判断。正式公開承認なしに公開しない。
+- [ ] VerifyDraft完了後、準備PRマージ前の独立確認とは別に、最終main・成功したpush CI/Pages・ドラフトRelease本文・3添付とZIP内2点・各SHA-256・再取得照合結果を独立最終監査し、結果を記録する。
 
 ### 公開・事後確認
 
 - [ ] 管理者の正式公開承認を記録し、対象ドラフトのみ公開。
-- [ ] 同じ入力と承認済みZIP SHA-256（必須）、`-IncludeJsonConverter` でVerifyPublished。実タグ・変更不可状態・4添付・ダウンロード内容・ZIP内2点・版・Pages表示を確認。
+- [ ] 同じ入力と承認済みZIP SHA-256（必須）でVerifyPublished（`-IncludeJsonConverter` なし）。実タグ・変更不可状態・3添付・ダウンロード内容・ZIP内2点・版・Pages表示を確認。
 - [ ] #122と関連Issue/PRへ結果を記録。失敗は成功扱いせず、既存公開資産を上書き・削除しない。修正は管理者判断のもと新しい版を原則とする。
