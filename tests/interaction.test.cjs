@@ -964,6 +964,8 @@ function scenarios(){
       assert(tutorial.step===0&&TUTORIAL_STEPS.length===7,'#56 7ステップを開始');
       {const targets=[tutorial.task,tutorial.drag,tutorial.team,tutorial.arrow];state.current.reverse();state.revised.reverse();state.links.reverse();startTutorial();assert(same([tutorial.task,tutorial.drag,tutorial.team,tutorial.arrow],targets),'#94-A チュートリアル対象は配列順に依存しない');state.current.reverse();state.revised.reverse();state.links.reverse();}
       tutorialMove(1);tutorialMove(-1);assert(tutorial.step===0,'#56 手動で次へ・戻る');
+      toggleTutorialRetreat();assert(tutorial.retreated===true&&$('#tutorial').dataset.retreated==='true'&&JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===save,'#105 一時退避は図・履歴・自動保存に影響しない');
+      toggleTutorialRetreat();assert(tutorial.retreated===false&&$('#tutorial').dataset.retreated==='false','#105 案内を再表示');
       for(let i=0;i<7;i++)tutorialMove(1);
       assert(tutorial.step===7&&JSON.stringify(state)===snap&&JSON.stringify([undoStack,redoStack,lastSnap])===hist&&localStorage.getItem(STORE_KEY)===save&&buildSvg('export').svg===svg,'#56 完了・強調・進行は図と保存・履歴に混入しない');
       endTutorial();assert(tutorial===null&&!tutorialTargets.length,'#56 終了で強調を解除');
@@ -1265,7 +1267,7 @@ function scenarios(){
 }
 function execute(html,fixtures){
   const listeners={};
-  const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{setProperty(k,v){this[k]=v;}},dataset:{},setAttribute(){},append(){},focus(){},select(){},getContext(){return {font:'',measureText(t){const fs=Number(this.font.match(/[\d.]+(?=px)/)?.[0]||12.5);return {width:[...String(t)].reduce((w,c)=>w+fs*(c.charCodeAt(0)>255?1:0.6),0)};}};}};
+  const stub={addEventListener(){},querySelector(){return stub;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){},contains(){return false;}},style:{setProperty(k,v){this[k]=v;},removeProperty(k){delete this[k];}},dataset:{},setAttribute(){},removeAttribute(){},getBoundingClientRect(){return {left:0,top:0,right:0,bottom:0,width:0,height:0};},append(){},focus(){},select(){},getContext(){return {font:'',measureText(t){const fs=Number(this.font.match(/[\d.]+(?=px)/)?.[0]||12.5);return {width:[...String(t)].reduce((w,c)=>w+fs*(c.charCodeAt(0)>255?1:0.6),0)};}};}};
   const captures=new Set(),classes=new Set();
   const canvas={...stub,scrollLeft:0,scrollTop:0,
     classList:{add(...v){v.forEach(x=>classes.add(x));},remove(...v){v.forEach(x=>classes.delete(x));},contains(v){return classes.has(v);},toggle(v,on){if(on)classes.add(v);else classes.delete(v);}},
@@ -1278,7 +1280,7 @@ function execute(html,fixtures){
   const script=html.split('<script>')[1].split('</script>')[0];new Function(script);
   const code=script.split('/* ---------- 起動 ---------- */')[0]+'\nfunction reloadFixture(value){return parseSavedJson(JSON.stringify(value));}\n';
   const run=new Function('document','location','localStorage','window','confirm','fixtures','listeners','CSS','TextEncoder',code+'\nreturn ('+scenarios.toString()+')();');
-  return run(doc,{pathname:'/test'},storage,{innerWidth:1280,addEventListener(name,fn){listeners['window:'+name]=fn;}},()=>true,fixtures,listeners,{escape:s=>String(s)},TextEncoder);
+  return run(doc,{pathname:'/test'},storage,{innerWidth:1280,innerHeight:900,addEventListener(name,fn){listeners['window:'+name]=fn;}},()=>true,fixtures,listeners,{escape:s=>String(s)},TextEncoder);
 }
 const fixtures=Object.fromEntries(Object.entries({city:'city-reorg',detail:'task-details',sticky:'sticky-notes',elbow:'elbow-arrows'}).map(([k,v])=>[k,JSON.parse(read('samples/sample-'+v+'.json'))]));
 const results=execute(read('org-transition-maker.html'),fixtures);

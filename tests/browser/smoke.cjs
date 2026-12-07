@@ -2170,6 +2170,110 @@ async function main() {
     pass('#88-B 500/3000行の実ブラウザ確認・一括反映・描画・保存');
     report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
 
+
+    // #105：既存の一連の回帰試験に加え、フローティング案内と実操作を確認。
+    await page.setViewportSize({width:1440,height:1000});
+    await page.evaluate(()=>{setUiSize('medium',false);setPanelOpen(true);setZoom(.65);});
+    await menu('mFile','#btnTutorial');await apply();
+    await page.locator('#tutorial').waitFor({state:'visible'});
+    const tutIds=await page.evaluate(()=>({...TUTORIAL_SAMPLE_IDS}));
+    const tutFingerprint=()=>page.evaluate(()=>JSON.stringify({state,undoStack,redoStack,lastSnap,dirty,stored:localStorage.getItem(STORE_KEY),autosave:ui.autosave}));
+    const checkPopup=()=>page.evaluate(()=>{
+      const el=$('#tutorial'),r=el.getBoundingClientRect(),toolbar=$('#toolbar').getBoundingClientRect();
+      return {fixed:getComputedStyle(el).position==='fixed',inside:r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,below:r.top>=toolbar.bottom,
+        noOverlap:tutorialTargets.every(t=>{const c=tutorialClip(t),b=tutorialIntersection(tutorialTargetBounds(t,c),c);return !b||!tutorialIntersection(b,r);}),
+        panelClear:!$('#panel').getClientRects().length||!tutorialIntersection($('#panel').getBoundingClientRect(),r)};
+    });
+    const stableTut=await tutFingerprint();
+    const start105=await checkPopup();assert.deepEqual(start105,{fixed:true,inside:true,below:true,noOverlap:true,panelClear:true});
+    assert(await page.evaluate(()=>schema7Validate(state).get(TUTORIAL_SAMPLE_IDS.task).layer===5&&schema7Validate(state).get(TUTORIAL_SAMPLE_IDS.team).layer===4));
+    await page.waitForFunction(()=>!$('#toast').classList.contains('show'));
+    await snap('105-start');
+    await click('#tutorialNext');await snap('105-copy');
+    // 案内の移動だけでは正本・履歴・自動保存を変えない。
+    assert.equal(await tutFingerprint(),stableTut);
+    await click('#tutorialBack');assert.match(await page.locator('#tutorialProgress').innerText(),/1 \/ 7/);
+    await click('#tutorialNext');await click('#tutorialNext');
+    assert.match(await page.locator('#tutorialProgress').innerText(),/3 \/ 7/);
+    assert.equal(await tutFingerprint(),stableTut);
+    // コピーを実行するとサンプル固定IDの移管先がなくなる。案内を継続でき、Undo後に対象が復活する。
+    await click('#tutorialBack');await click('#btnCopy');await apply();
+    assert((await snapshot()).revised.length);
+    await click('#tutorialNext');await click('#tutorialNext');
+    assert.match(await page.locator('#tutorialStatus').innerText(),/対象が見つからない/);
+    await click('#btnUndo');assert.deepEqual(await snapshot(),JSON.parse(stableTut).state);
+    await page.waitForFunction(()=>tutorialTargets.length===2);
+    await click('#tutorialBack');
+    const outputDuring105=await page.evaluate(()=>{
+      const marker=document.querySelector('.tutorial-marker'),forbidden=/tutorial-target|tutorial-marker|tutorialRetreat|チュートリアル/;
+      const pages=makePrintPages(()=>{});
+      return !!marker&&!forbidden.test(buildSvg('export').svg)&&!!pages&&pages.every(p=>!forbidden.test(p.svg))&&!forbidden.test(JSON.stringify({state,undoStack,redoStack,stored:localStorage.getItem(STORE_KEY),csv:transitionRows(),managed:managedCsvText(state,'current')}));
+    });assert(outputDuring105);
+    const task105=rect('task',tutIds.task);
+    await task105.click();assert(await page.evaluate(id=>ui.selected?.id===id,tutIds.task));
+    await snap('105-edit');
+    await task105.dblclick();await page.locator('#inlineName').fill('架空の名称編集');await page.locator('#inlineName').press('Enter');
+    if(await page.locator('#renameDlg[open]').isVisible())await click('#renameSource');
+    assert.equal(await page.evaluate(id=>buildIndex().get(id).node.text,tutIds.task),'架空の名称編集');
+    await click('#btnUndo');
+    await page.evaluate(()=>{setPanelOpen(false);setZoom(.65);});
+    await click('#tutorialNext');
+    await page.waitForFunction(()=>tutorialTargets.length===2);
+    const drag105=await checkPopup();assert(drag105.noOverlap&&drag105.inside);
+    const freePaper105=await page.evaluate(()=>!tutorialIntersection($('#tutorial').getBoundingClientRect(),$('#diagram').getBoundingClientRect()));
+    assert(freePaper105,'図の外に空きがある代表画面では図を覆わない');
+    await page.waitForFunction(()=>!$('#toast').classList.contains('show'));
+    await snap('105-transfer');
+    await drag(rect('task',tutIds.drag),async()=>{
+      const box=await rect('taskbox',tutIds.team).boundingBox();assert(box);
+      return {x:box.x+3,y:box.y+box.height/2};
+    },async()=>{
+      assert(await page.evaluate(()=>getComputedStyle($('#tutorial')).pointerEvents==='none'&&getComputedStyle($('#tutorial')).opacity==='0'));
+      assert(await page.locator('#dropHint').isVisible());
+    });
+    if(await page.locator('#actionDlg[open]').isVisible())await click('#actionChoices [data-choice="delete"]');
+    assert(await page.evaluate(({drag,team})=>state.links.some(l=>l.fromId===drag&&l.toId===team)||[...buildIndex().values()].some(x=>x.side==='revised'&&x.organization?.id===team&&(x.node.originId===drag||state.links.some(l=>l.fromId===drag&&l.toId===x.node.id))),tutIds));
+    await click('#tutorialNext');await click('#btnUndo');
+    await click('#tutorialNext');
+    await click('#tutorialAi');assert(await page.locator('#importDlg').isVisible());assert(await page.locator('#tutorial').isHidden());
+    await page.keyboard.press('Escape');assert(await page.locator('#tutorialAi').isVisible());
+    await click('#tutorialNext');await click('#segPreview');await assertDiagram();await click('#segEdit');
+    await page.waitForFunction(()=>!$('#toast').classList.contains('show'));
+    await click('[data-menu="mFile"]');await snap('105-menu');
+    await page.keyboard.press('Escape');
+    const cancellation105=await tutFingerprint();
+    await menu('mFile','#btnTutorial');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
+    assert.equal(await tutFingerprint(),cancellation105);
+    await fs.writeFile(path.join(out,'105-before-cancel.json'),JSON.stringify(JSON.parse(cancellation105),null,2));
+    await fs.writeFile(path.join(out,'105-after-cancel.json'),JSON.stringify(JSON.parse(await tutFingerprint()),null,2));
+    await page.setViewportSize({width:720,height:680});await page.evaluate(()=>{setPanelOpen(true);setUiSize('large',false);});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.waitForFunction(()=>getComputedStyle($('#tutorial')).position==='fixed');
+    const narrow105=await checkPopup();assert(narrow105.inside&&narrow105.below);
+    await snap('105-narrow-large');
+    await click('#tutorialRetreat');assert.equal(await page.locator('#tutorialRetreat').getAttribute('aria-expanded'),'false');
+    assert(await page.locator('#tutorialNext').isHidden());
+    await snap('105-retreated');
+    await page.locator('#tutorialRetreat').press('Enter');
+    assert.equal(await page.locator('#tutorialRetreat').getAttribute('aria-expanded'),'true');
+    assert(await page.evaluate(()=>[...document.querySelectorAll('.tutorial-marker')].every(el=>getComputedStyle(el).animationName==='none')));
+    await page.setViewportSize({width:1440,height:1000});await page.evaluate(()=>{setUiSize('medium',false);setPanelOpen(false);setZoom(.65);});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await click('#tutorialNext');assert.match(await page.locator('#tutorialTitle').innerText(),/完了/);
+    assert.equal(await page.locator('#tutorialMarkers .tutorial-marker').count(),0);
+    await snap('105-complete');
+    const completion105=await tutFingerprint();
+    const clean105=await page.evaluate(()=>{
+      const forbidden=/tutorial-target|tutorial-marker|tutorialRetreat|チュートリアル完了/;
+      const svg=buildSvg('export').svg,print=makePrintPages(()=>{});
+      return !forbidden.test(svg)&&!!print&&print.every(p=>!forbidden.test(p.svg))&&!forbidden.test(JSON.stringify({state,undoStack,redoStack,stored:localStorage.getItem(STORE_KEY),csv:transitionRows(),managed:managedCsvText(state,'current')}));
+    });
+    assert(clean105);await click('#tutorialEnd');assert.equal(await tutFingerprint(),completion105);
+    assert(await page.evaluate(()=>!tutorial&&$('#tutorial').hidden&&!document.querySelector('.tutorial-target,.tutorial-marker')&&!tutorialMarkerFrame));
+    report.tutorial105={start105,drag105,narrow105,clean105,outputDuring105,freePaper105,copyUndo:true,missingTargetRecovery:true,preview:true,initialNavigationUnchanged:true,cancelUnchanged:true,completeUnchanged:true};
+    pass('#105 ポップアップ、7ステップ、編集・実ドラッグ・退避・狭幅文字大・取消・完了・出力分離');
+    report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
+
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
     try{

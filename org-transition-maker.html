@@ -374,13 +374,19 @@
   .project-choices .btn{white-space:normal;min-height:var(--ui-control);height:auto;padding:8px 12px;justify-content:center;text-align:center;line-height:1.5}
   #welcomeTutorial{grid-column:1/-1}
   #welcomeTutorial[hidden],#welcomeHelp[hidden],#tutorialJump[hidden],#tutorialAi[hidden],#tutorialCreate[hidden],#tutorialNext[hidden],#tutorialBack[hidden]{display:none}
-  #tutorial{flex:none;background:#EFF6FF;border-bottom:2px solid var(--sel);border-left:4px solid var(--sel);padding:8px 12px;display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px;position:relative}
-  .tutorial-kicker{display:flex;align-items:center;gap:8px;color:#1D4ED8;font-weight:700;font-size:calc(var(--ui-size) - 1px);margin-bottom:4px}
+  #tutorial{position:fixed;z-index:18;left:8px;top:64px;width:min(360px,calc(100% - 16px));max-height:calc(100% - 16px);box-sizing:border-box;background:#EFF6FF;border:2px solid var(--sel);border-radius:10px;box-shadow:var(--shadow);padding:10px 12px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+  #tutorial[data-retreated="true"]{width:max-content;max-width:calc(100% - 16px);padding:5px 8px}
+  #tutorial[data-retreated="true"] .tutorial-copy,#tutorial[data-retreated="true"] .tutorial-actions{display:none}
+  #tutorial[data-retreated="true"] .tutorial-kicker{margin:0}
+  body:has(#canvasWrap.dragging) #tutorial{opacity:0;pointer-events:none}
+  body:has(dialog[open],.dlg-back.open) #tutorial,body:has(dialog[open],.dlg-back.open) #tutorialMarkers{visibility:hidden}
+  .tutorial-kicker{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:#1D4ED8;font-weight:700;font-size:calc(var(--ui-size) - 1px)}
+  #tutorialRetreat{margin-left:auto;height:auto;min-height:var(--ui-small);padding:4px 8px;white-space:normal}
   #tutorialProgress{font-variant-numeric:tabular-nums}
   #tutorial[hidden]{display:none}
-  .tutorial-copy{flex:1 1 320px;min-width:0}
+  .tutorial-copy{min-width:0}
   #tutorialTitle{font-weight:700;margin:0 0 4px;font-size:var(--ui-size)}
-  #tutorialText{margin:0;line-height:1.55;max-height:min(23vh,144px);overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
+  #tutorialText{margin:0;line-height:1.55;max-height:min(32vh,180px);overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
   #tutorialStatus{color:var(--muted);font-size:calc(var(--ui-size) - 1px);margin-top:4px;overflow-wrap:anywhere}
   .tutorial-actions{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
   .tutorial-actions .btn{height:auto;min-height:var(--ui-small);white-space:normal;padding:4px 8px}
@@ -397,8 +403,8 @@
   @keyframes tutorial-attention{0%{box-shadow:0 0 0 2px #fff,0 0 0 0 rgba(47,111,235,.65)}100%{box-shadow:0 0 0 2px #fff,0 0 0 9px rgba(47,111,235,0)}}
   @media(prefers-reduced-motion:reduce){.tutorial-marker.attention{animation:none}}
   @media(max-width:720px){
-    #tutorial{gap:4px;padding:4px 8px}
-    #tutorialText{max-height:min(16vh,104px)}
+    #tutorial{gap:6px;padding:8px;width:min(320px,calc(100% - 16px))}
+    #tutorialText{max-height:min(28vh,144px)}
   }
   @media print{
     @page{size:A4 landscape;margin:8mm}
@@ -522,13 +528,13 @@
   </div>
 </header>
 <section id="tutorial" aria-label="操作チュートリアル" hidden>
-  <div class="tutorial-copy">
-    <div class="tutorial-kicker">チュートリアル <span id="tutorialProgress"></span></div>
+  <div class="tutorial-kicker">チュートリアル <span id="tutorialProgress"></span><button class="btn small" id="tutorialRetreat" aria-expanded="true" aria-controls="tutorialCopy tutorialActions">一時退避</button></div>
+  <div class="tutorial-copy" id="tutorialCopy">
     <h2 id="tutorialTitle" aria-live="polite" aria-describedby="tutorialProgress"></h2>
     <p id="tutorialText" tabindex="0"></p>
     <div id="tutorialStatus" aria-live="polite"></div>
   </div>
-  <div class="tutorial-actions">
+  <div class="tutorial-actions" id="tutorialActions">
     <button class="btn small" id="tutorialJump" hidden>対象へ移動</button>
     <button class="btn small" id="tutorialAi" hidden>AI用プロンプトを開く</button>
     <button class="btn small" id="tutorialBack">戻る</button>
@@ -3824,6 +3830,7 @@ function setUiSize(size,save=true){
   document.body.setAttribute('data-ui-size',uiSize);
   document.querySelectorAll('#uiSizeChoices input').forEach(e=>e.checked=e.value===uiSize);
   if(save)saveUiPref(UI_SIZE_KEY,uiSize);
+  scheduleTutorialMarkers();
 }
 function panelWidthBounds(viewWidth){
   const max=Math.max(0,Math.min(640,viewWidth<=520?viewWidth-32:Math.min(Math.floor(viewWidth*.65),viewWidth-168)));
@@ -4005,7 +4012,7 @@ function panelHome(){
         '右側を編集し、移管・新設・廃止を設定する。',
         'チェック結果を確認し、保存・出力する。'),
       guideNote('改正後へコピーすると右側を置き換えます。'),
-      h('p',null,'初めての方は［ファイル］→［チュートリアルを実施］。再実行前はJSONを保存してください。')),
+      h('p',null,'［ファイル］→［チュートリアルを実施］（再実行前にJSON保存）。案内は［一時退避］で縮小。')),
     guideSec('import','取り込み',
       guideSteps('［テキストで取込］を開く。',
         'L1,L2,L3,L4,L5,L6,状態 の順の表を貼り付ける（詳細なしは空欄）。',
@@ -5246,7 +5253,7 @@ function selectTask(id, mod){
 }
 
 /* ---------- 右クリックメニュー ---------- */
-function closeCtx(){ const m = $('#ctx'); if (m.classList.contains('open')){ m.classList.remove('open'); return true; } return false; }
+function closeCtx(){ const m = $('#ctx'); if (m.classList.contains('open')){ m.classList.remove('open'); scheduleTutorialMarkers(); return true; } return false; }
 function openCtx(x, y, title, items){
   const m = $('#ctx'); m.innerHTML = '';
   if (title) m.append(h('div', { class: 'ch' }, title));
@@ -5259,6 +5266,7 @@ function openCtx(x, y, title, items){
   const r = m.getBoundingClientRect();
   m.style.left = Math.max(8,Math.min(x, innerWidth - r.width - 8)) + 'px';
   m.style.top = Math.max(8,Math.min(y, innerHeight - r.height - 8)) + 'px';
+  scheduleTutorialMarkers();
 }
 function editField(sel, field){ ui.multi = sel.kind === 'task' ? [sel.id] : []; ui.selected = sel; ui.focusField = field; setPanelOpen(true); renderAll(); }
 function statusItems(target, opts){
@@ -5624,7 +5632,7 @@ $('#renameDlg').addEventListener('cancel',e=>{e.preventDefault();finishRename('c
 function finishInlineName(apply,done){
   if(!inlineName){done?.(true);return;}
   const edit=inlineName,input=$('#inlineName'),value=input.value;
-  inlineName=null;input.hidden=true;input.style.opacity='';input.style.pointerEvents='';
+  inlineName=null;input.hidden=true;input.style.opacity='';input.style.pointerEvents='';scheduleTutorialMarkers();
   if(apply&&!edit.composing)renameValue(edit.id,value,{done});
   else done?.(false);
 }
@@ -5640,7 +5648,7 @@ function beginInlineName(id){
   const el=nameRect(id,kind);if(!el)return;
   el.scrollIntoView({block:'nearest',inline:'nearest'});
   const input=$('#inlineName');inlineName={id,kind,composing:false};lastNameClick=null;
-  input.value=kind==='node'?x.node.name:x.node.text;input.hidden=false;positionInlineName();input.focus({preventScroll:true});input.select();
+  input.value=kind==='node'?x.node.name:x.node.text;input.hidden=false;positionInlineName();input.focus({preventScroll:true});input.select();scheduleTutorialMarkers();
 }
 function nextInlineRow(id,backward){
   const I=buildIndex(),x=I.get(id);if(!x)return null;
@@ -5838,7 +5846,7 @@ function openImport(showAi, side){
   updateImportPreview();
   setTimeout(() => {if($('#importDlg').classList.contains('open'))(showAi ? $('#impCopyPrompt') : $('#impText')).focus();}, 50);
 }
-function closeImport(){ $('#importDlg').classList.remove('open'); $('#impTree').textContent=''; $('#impWarnings').textContent=''; if(tutorial?.step===5)$('#tutorialAi').focus(); }
+function closeImport(){ $('#importDlg').classList.remove('open'); $('#impTree').textContent=''; $('#impWarnings').textContent=''; if(tutorial?.step===5)$(tutorial.retreated?'#tutorialRetreat':'#tutorialAi').focus(); }
 // 入力した組織・業務・詳細だけを確認する。追加時は親の状態変更で影響する既存詳細も表示する。
 function importPlan(parsed,side,mode,source=state){return schema7PlanImport(parsed,side,mode,source);}
 function importTree(plan){
@@ -7062,7 +7070,7 @@ function openProjectDialog(welcome=false){
   projectReturnFocus=!welcome&&document.activeElement===$('#tutorialCreate')?$('#tutorialCreate'):$('[data-menu="mFile"]');
   closeMenus();welcomeDialog=welcome;
   $('#projectTitle').textContent=welcome?'組織・業務遷移図メーカーへようこそ':'新規作成';
-  $('#projectIntro').textContent=welcome?'現在、操作方法を確認するためのサンプルを表示しています。':'作成方法を選択してください。';
+  $('#projectIntro').textContent=welcome?'現在、操作方法を確認するためのサンプルを表示しています。保存内容の競合を避けるため、編集は1つの画面（タブ・ブラウザ）で行ってください。':'作成方法を選択してください。';
   $('#welcomeTutorial').hidden=!welcome;$('#welcomeHelp').hidden=!welcome;
   dlg.showModal();(welcome?$('#welcomeTutorial'):$('#projectSample')).focus();
 }
@@ -7089,13 +7097,13 @@ $('#welcomeTutorial').onclick=()=>{if(!welcomeDialog)return;closeProjectDialog()
 
 // 案内はSVGの生成処理・保存・履歴から独立。生成IDを保持し、改名や再描画でも同じ対象を探す。
 const TUTORIAL_STEPS=[
-  ['業務のつながりを見る','図の移管矢印にマウスを合わせ、移管元・移管先の強調を確認します。空白へ移すと元に戻ります。'],
-  ['改正後へコピーする','現行側の入力・取り込みが終わったら［改正後へコピー］（狭い画面では［…］）で右側のひな形を作ります。廃止指定の組織・業務は除外されます。\n既存の改正後側と移管リンクを置き換えるため、改正後の編集前に行います。サンプルで確定して試したら、直後に［元に戻す］（Ctrl+Z）で元の移管例を復元してください。説明だけでも次へ進めます。'],
-  ['業務名を直接編集する','図の業務行をダブルクリックして名前を変更し、Enterで確定します。Escで取り消せます。編集モードで試してください。'],
-  ['業務をドラッグして移管する','「① 移管元」の現行業務（見本では「公印の管理」）を「② 移管先」の改正後の係（見本では「人事係」）の業務一覧の箱へドラッグします。継続コピーの削除確認が出た場合は内容を確認してください。対象を変更・削除した場合は別の業務・係でも試せます。'],
-  ['操作を元に戻す','［元に戻す］またはCtrl+Zで直前の編集を取り消します。［やり直し］またはCtrl+Yで復元できます。変更していなければ操作せずに進めます。'],
-  ['AI用プロンプトとテキスト取り込み','右の［編集パネル］→「はじめに」の［AI用プロンプト］を開きます。対象選択中はEscで選択解除するか、ここから既存のプロンプト画面を開けます。\n事務分掌規則・組織図・業務一覧をCSV（L1,L2,L3,L4,L5,L6,状態）にする指示文です。［プロンプトをコピー］→利用が認められた生成AIに貼り付け、末尾に元資料を追加→CSVを原文と照合→［テキストで取り込む…］に貼り付け→現行／改正後・追加／置き換え・予測ツリー・警告を確認して取り込みます。\n所属団体の情報セキュリティ・生成AI利用ルールを守り、非公開資料は利用が認められたAIでのみ扱ってください。アプリはAIへ接続・送信しません。説明と画面確認だけで進めます。説明欄はスクロールできます。'],
-  ['プレビュー・保存・出力','［プレビュー］に切り替えて仕上がりを確認します。［ファイル］→［保存］で編集用JSON、［出力］から画像や印刷用資料を作れます。実際の保存・印刷は不要です。']
+  ['現行と改正後のつながりを見る','左が現行、右が改正後です。青い目印の移管矢印にマウスを合わせ、移管元と移管先を確認しましょう。'],
+  ['改正後へコピーする','［改正後へコピー］（狭い画面では［…］）で右側のひな形を作れます。廃止指定は除外し、既存の右側とリンクは置き換わります。試したら直後に［元に戻す］で見本を復元しましょう。'],
+  ['業務を選んで編集する','青枠の業務（見本では「文書の収受・発送」）をクリックして選択し、編集パネルで確認します。ダブルクリックで名称を変え、Enterで確定。確認が出たら変更範囲を選びます。Escで取消できます。'],
+  ['業務をドラッグして移管する','① 現行の業務（見本では「公印の管理」）を、② 改正後の係（見本では「人事係」）の業務一覧の箱へドラッグしましょう。継続コピーの削除確認が出たら内容を確認します。組織も移管できます。'],
+  ['操作を元に戻す','［元に戻す］（Ctrl+Z）で直前の編集を取り消せます。［やり直し］（Ctrl+Y）で復元できます。'],
+  ['AI用プロンプトを使う','［AI用プロンプトを開く］から指示文をコピーし、普段使っている所属団体で認められた生成AIに渡すと、取り込み用の表を作れます。生成結果を原文と照合してから［テキストで取込］へ。今回は画面を見るだけでOKです。'],
+  ['仕上がりを確認して保存する','［プレビュー］で仕上がりを確認します。［ファイル］→［保存］で再編集用JSON、［出力］で画像や印刷用資料を作れます。今回は実際に保存・印刷しなくて構いません。']
 ];
 function restartTutorial(approved=false){
   // 確認前には現在の図・履歴・自動保存・案内の進行を変更しない。
@@ -7105,7 +7113,7 @@ function restartTutorial(approved=false){
 }
 function startTutorial(){
   const I=buildIndex(),ids=TUTORIAL_SAMPLE_IDS;
-  tutorial={step:0,arrow:state.links.some(l=>l.id===ids.arrow&&l.relation==='individual'&&I.get(l.fromId)?.side==='current'&&I.get(l.fromId)?.layer===5&&I.get(l.toId)?.side==='revised'&&I.get(l.toId)?.layer===5)?ids.arrow:undefined,task:I.get(ids.task)?.side==='current'&&I.get(ids.task)?.layer===5?ids.task:undefined,drag:I.get(ids.drag)?.side==='current'&&I.get(ids.drag)?.layer===5?ids.drag:undefined,team:I.get(ids.team)?.side==='revised'&&I.get(ids.team)?.layer===4?ids.team:undefined};tutorialJumpIndex=0;
+  tutorial={step:0,retreated:false,arrow:state.links.some(l=>l.id===ids.arrow&&l.relation==='individual'&&I.get(l.fromId)?.side==='current'&&I.get(l.fromId)?.layer===5&&I.get(l.toId)?.side==='revised'&&I.get(l.toId)?.layer===5)?ids.arrow:undefined,task:I.get(ids.task)?.side==='current'&&I.get(ids.task)?.layer===5?ids.task:undefined,drag:I.get(ids.drag)?.side==='current'&&I.get(ids.drag)?.layer===5?ids.drag:undefined,team:I.get(ids.team)?.side==='revised'&&I.get(ids.team)?.layer===4?ids.team:undefined};tutorialJumpIndex=0;
   renderTutorial();$('#tutorialNext').focus({preventScroll:true});
 }
 function clearTutorialHighlights(){
@@ -7114,7 +7122,7 @@ function clearTutorialHighlights(){
 }
 function endTutorial(focus=false){
   if(!tutorial)return;
-  tutorial=null;tutorialPulseStart=null;clearTutorialHighlights();$('#tutorial').hidden=true;
+  tutorial=null;tutorialPulseStart=null;clearTutorialHighlights();$('#tutorial').hidden=true;$('#tutorial').removeAttribute('data-retreated');$('#tutorial').style.removeProperty('left');$('#tutorial').style.removeProperty('top');$('#tutorial').style.removeProperty('max-height');
   if(tutorialMarkerFrame){window.cancelAnimationFrame?.(tutorialMarkerFrame);tutorialMarkerFrame=0;}
   if(focus)$('[data-menu="mFile"]')?.focus();
 }
@@ -7128,7 +7136,7 @@ function tutorialMove(delta){
 function renderTutorial(reveal=true){
   if(!tutorial)return;
   const step=tutorial.step,done=step===TUTORIAL_STEPS.length,info=TUTORIAL_STEPS[step];
-  $('#tutorial').hidden=false;
+  $('#tutorial').hidden=false;syncTutorialRetreat();
   $('#tutorialProgress').textContent=done?'全 '+TUTORIAL_STEPS.length+' ステップ完了':(step+1)+' / '+TUTORIAL_STEPS.length;
   $('#tutorialTitle').textContent=done?'チュートリアル完了':info[0];
   $('#tutorialText').textContent=done?'試した内容はそのまま残っています。［新規作成］でサンプルあり／白紙を選ぶか、サンプルで作業を続けられます。詳しくは編集パネル「はじめに」の操作ガイドをご覧ください。':info[1];
@@ -7152,7 +7160,7 @@ function tutorialElements(){
     case 2:return [rect('task',tutorial.task)].filter(Boolean);
     case 3:return [rect('task',tutorial.drag),rect('taskbox',tutorial.team)].filter(Boolean);
     case 4:return [query('#btnUndo')].filter(Boolean);
-    case 5:{const guide=query('#guideAiPrompt');return [guide&&tutorialIntersection(guide.getBoundingClientRect(),tutorialClip(guide))?guide:query('#btnPanel'),query('#tutorialAi'),query('[data-menu="mFile"]')].filter(Boolean);}
+    case 5:{const guide=query('#guideAiPrompt');return [guide&&tutorialIntersection(guide.getBoundingClientRect(),tutorialClip(guide))?guide:query('#btnPanel'),query('[data-menu="mFile"]')].filter(Boolean);}
     case 6:return [query('#segPreview'),query('[data-menu="mFile"]'),query('[data-menu="mExport"]')].filter(Boolean);
     default:return [];
   }
@@ -7220,6 +7228,7 @@ function revealTutorialTarget(el,also=null){
 }
 function drawTutorialMarkers(pulse=false){
   const layer=$('#tutorialMarkers');layer.textContent='';
+  if(tutorial)positionTutorialPopup(pulse);
   if(!tutorial||tutorial.step===TUTORIAL_STEPS.length)return;
   if(pulse)tutorialPulseStart=Date.now();
   // スクロール・メニュー開閉で目印を描き直しても、同じ短い演出を延長しない。
@@ -7257,7 +7266,8 @@ function drawTutorialMarkers(pulse=false){
     const left=[box.left-size.width-5,box.top],right=[box.right+5,box.top];
     const side=arrow||el.dataset.kind==='taskbox'?[left,right]:[right,left];
     const positions=inDiagram?[...side,...vertical]:[...vertical,...side];
-    const blockers=inDiagram?labels:[...controls,...labels];
+    const popup=$('#tutorial').getBoundingClientRect();
+    const blockers=inDiagram?[popup,...labels]:[popup,...controls,...labels];
     const placement=positions.map(([left,top])=>({left,top,right:left+size.width,bottom:top+size.height})).find(b=>(
       b.left>=clip.left&&b.right<=clip.right&&b.top>=clip.top&&b.bottom<=clip.bottom&&
       !blockers.some(obstacle=>tutorialIntersection(b,obstacle))
@@ -7281,7 +7291,7 @@ function refreshTutorialHighlights(reveal=false){
   tutorialTargets=tutorialElements();
   tutorialTargets.forEach(el=>el.classList.add('tutorial-target'));
   const missing=step===3?tutorialTargets.length<2:!tutorialTargets.length;
-  const text=step===TUTORIAL_STEPS.length?'':missing?'対象が見つからないか非表示です。表示設定・編集モードを確認するか、そのまま次へ進めます。':step===0||step===2||step===3?'青い目印が操作対象です。画面外なら［対象へ移動］を使用。図がパネルで隠れる場合は閉じてください。':'青い目印が操作対象です。操作せずに次へ進めます。';
+  const text=step===TUTORIAL_STEPS.length?'':missing?'対象が見つからない場合は、表示設定を確認するか次へ進めます。':step===0||step===2||step===3?'青い目印が操作対象です。画面外なら［対象へ移動］、案内が邪魔なら［一時退避］。':'青い目印が操作対象です。操作せずに次へ進めます。';
   const status=$('#tutorialStatus');if(status.textContent!==text)status.textContent=text;
   const diagramTargets=tutorialTargets.filter(el=>el.closest?.('#diagram'));
   $('#tutorialJump').hidden=!diagramTargets.length;
@@ -7293,6 +7303,57 @@ function refreshTutorialHighlights(reveal=false){
   }
   drawTutorialMarkers(reveal);
 }
+// 非モーダル案内の座標は画面内だけで計算し、図・設定・履歴には保存しない。
+function syncTutorialRetreat(){
+  const retreated=!!tutorial?.retreated,el=$('#tutorialRetreat');
+  $('#tutorial').dataset.retreated=String(retreated);
+  el.textContent=retreated?'案内を表示':'一時退避';
+  el.setAttribute('aria-expanded',String(!retreated));
+}
+function positionTutorialPopup(reposition=false){
+  const el=$('#tutorial'),gap=8,toolbar=$('#toolbar').getBoundingClientRect();
+  const area={left:gap,top:Math.min(Math.max(gap,toolbar.bottom+gap),Math.max(gap,window.innerHeight-64)),right:window.innerWidth-gap,bottom:window.innerHeight-gap};
+  el.style.maxHeight=Math.max(48,area.bottom-area.top)+'px';
+  const size=el.getBoundingClientRect(),w=size.width,h=size.height;
+  const maxX=Math.max(area.left,area.right-w),maxY=Math.max(area.top,area.bottom-h);
+  const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
+  const obstacles=[];
+  const add=(rect,weight)=>{const b=tutorialIntersection(rect,area);if(b)obstacles.push({b,weight});};
+  let anchor=null;
+  for(const target of tutorialTargets){
+    const clip=tutorialClip(target),b=tutorialIntersection(tutorialTargetBounds(target,clip),clip);
+    if(b){anchor??=b;add({left:b.left-12,top:b.top-12,right:b.right+12,bottom:b.bottom+12},8);}
+  }
+  for(const node of document.querySelectorAll('#panel,#panelResize,.menu.open,#ctx.open,#zoomCtl,#searchBar,#inlineName,#linkHint,#dropHint')){
+    if(node.getClientRects().length&&getComputedStyle(node).visibility!=='hidden')add(node.getBoundingClientRect(),node.id==='panel'?3:5);
+  }
+  // 図の余白も候補に含める。操作対象やパネルとの重なり回避を最優先し、次に図を覆わない位置を選ぶ。
+  const diagram=$('#diagram'),paper=diagram?.getClientRects?.().length?tutorialIntersection(diagram.getBoundingClientRect(),tutorialClip(diagram)):null;
+  const xs=new Set([area.left,maxX]),ys=new Set([area.top,maxY]);
+  if(Number.isFinite(size.left)&&Number.isFinite(size.top)){xs.add(clamp(size.left,area.left,maxX));ys.add(clamp(size.top,area.top,maxY));}
+  for(const {b} of [...obstacles,...(paper?[{b:paper}]:[])]){
+    for(const x of [b.left-w-gap,b.right+gap,b.left,b.right-w])xs.add(clamp(x,area.left,maxX));
+    for(const y of [b.top-h-gap,b.bottom+gap,b.top,b.bottom-h])ys.add(clamp(y,area.top,maxY));
+  }
+  let best=null;
+  for(const left of xs)for(const top of ys){
+    const box={left,top,right:left+w,bottom:top+h};
+    let overlap=0;
+    for(const {b,weight} of obstacles){const x=tutorialIntersection(box,b);if(x)overlap+=(x.right-x.left)*(x.bottom-x.top)*weight;}
+    const distance=anchor?Math.hypot(left+w/2-(anchor.left+anchor.right)/2,top+h/2-(anchor.top+anchor.bottom)/2):Math.hypot(left-area.left,top-maxY);
+    const onPaper=paper&&tutorialIntersection(box,paper),covered=onPaper?(onPaper.right-onPaper.left)*(onPaper.bottom-onPaper.top):0;
+    // 同じ程度に安全な位置なら、再描画のたびには動かさない。
+    const movement=!reposition&&Number.isFinite(size.left)&&Number.isFinite(size.top)?Math.hypot(left-size.left,top-size.top):0;
+    if(!best||overlap<best.overlap||(overlap===best.overlap&&(covered<best.covered||(covered===best.covered&&(movement<best.movement||(movement===best.movement&&distance<best.distance))))))best={left,top,overlap,covered,movement,distance};
+  }
+  el.style.left=best.left+'px';el.style.top=best.top+'px';
+}
+function toggleTutorialRetreat(){
+  if(!tutorial)return;
+  tutorial.retreated=!tutorial.retreated;syncTutorialRetreat();positionTutorialPopup(true);drawTutorialMarkers();
+  $('#tutorialRetreat').focus({preventScroll:true});
+}
+$('#tutorialRetreat').onclick=toggleTutorialRetreat;
 $('#tutorialBack').onclick=()=>tutorialMove(-1);
 $('#tutorialNext').onclick=()=>tutorialMove(1);
 $('#tutorialEnd').onclick=()=>endTutorial(true);
