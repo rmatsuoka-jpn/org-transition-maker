@@ -2189,10 +2189,17 @@ async function main() {
     assert(await page.evaluate(()=>schema7Validate(state).get(TUTORIAL_SAMPLE_IDS.task).layer===5&&schema7Validate(state).get(TUTORIAL_SAMPLE_IDS.team).layer===4));
     await snap('105-start');
     await click('#tutorialNext');await snap('105-copy');
+    // コピー確定とUndoは実操作、初回の正本に戻る。履歴は別に確認する。
+    assert.equal(await tutFingerprint(),stableTut);
     await click('#tutorialBack');assert.match(await page.locator('#tutorialProgress').innerText(),/1 \/ 7/);
     await click('#tutorialNext');await click('#tutorialNext');
     assert.match(await page.locator('#tutorialProgress').innerText(),/3 \/ 7/);
     assert.equal(await tutFingerprint(),stableTut);
+    const outputDuring105=await page.evaluate(()=>{
+      const marker=document.querySelector('.tutorial-marker'),forbidden=/tutorial-target|tutorial-marker|tutorialRetreat|チュートリアル/;
+      const pages=makePrintPages(()=>{});
+      return !!marker&&!forbidden.test(buildSvg('export').svg)&&!!pages&&pages.every(p=>!forbidden.test(p.svg))&&!forbidden.test(JSON.stringify({state,undoStack,redoStack,stored:localStorage.getItem(STORE_KEY),csv:transitionRows(),managed:managedCsvText(state,'current')}));
+    });assert(outputDuring105);
     const task105=rect('task',tutIds.task);
     await task105.click();assert(await page.evaluate(id=>ui.selected?.id===id,tutIds.task));
     await snap('105-edit');
@@ -2249,7 +2256,7 @@ async function main() {
     });
     assert(clean105);await click('#tutorialEnd');assert.equal(await tutFingerprint(),completion105);
     assert(await page.evaluate(()=>!tutorial&&$('#tutorial').hidden&&!document.querySelector('.tutorial-target,.tutorial-marker')&&!tutorialMarkerFrame));
-    report.tutorial105={start105,drag105,narrow105,clean105,initialNavigationUnchanged:true,cancelUnchanged:true,completeUnchanged:true};
+    report.tutorial105={start105,drag105,narrow105,clean105,outputDuring105,initialNavigationUnchanged:true,cancelUnchanged:true,completeUnchanged:true};
     pass('#105 ポップアップ、7ステップ、編集・実ドラッグ・退避・狭幅文字大・取消・完了・出力分離');
     report.csp.push(...await page.evaluate(()=>window.__ciCsp||[]));
 
