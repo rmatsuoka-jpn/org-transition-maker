@@ -2494,7 +2494,36 @@ async function main() {
     await page.locator('#btnCopy').scrollIntoViewIfNeeded();await snap('117-narrow-tutorial-copy');
     await click('#btnCopy');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
     assert.deepEqual(await snapshot(),narrowTut117);
-    await page.evaluate(()=>endTutorial());
+    // #118 狭幅・文字大のコピー確定、復元、パネル実操作、ドラッグ。
+    await menu('mFile','#btnCopy');await apply();
+    assert.notDeepEqual(await snapshot(),narrowTut117);await click('#btnUndo');assert.deepEqual(await snapshot(),narrowTut117);
+    await click('#tutorialNext');await snap('118-narrow-direct');
+    await click('#tutorialNext');assert.equal(await page.evaluate(()=>tutorialStepId()),'panel');
+    await click('#tutorialJump');await task105.click();
+    assert(await page.evaluate(()=>tutorialTargets[0]?.id==='btnPanel'));
+    await click('#btnPanel');await page.waitForFunction(()=>tutorialTargets[0]?.hasAttribute('data-tutorial-detail-add'));
+    await click('#tutorialJump');await snap('118-narrow-panel');
+    const panelBefore118=await snapshot();await add118.click();
+    const narrowDetail118=await page.evaluate(id=>buildIndex().get(id).node.details.at(-1).id,tutIds.task);
+    await page.locator('#panel [data-task-input="'+narrowDetail118+'"]').fill('狭幅で追加した詳細');
+    await page.locator('#panel [data-task-input="'+narrowDetail118+'"]').press('Tab');
+    assert.equal(await page.evaluate(id=>buildIndex().get(id)?.node.text,narrowDetail118),'狭幅で追加した詳細');
+    await snap('118-narrow-panel-added');await click('#btnUndo');await click('#btnUndo');assert.deepEqual(await snapshot(),panelBefore118);
+    await click('#btnPanel');await click('#tutorialNext');assert.equal(await page.evaluate(()=>tutorialStepId()),'transfer');
+    await click('#tutorialJump');await snap('118-narrow-transfer-destination');await click('#tutorialJump');await snap('118-narrow-transfer-source');
+    await click('#btnZoomFit');await click('#tutorialRetreat');
+    const transferBefore118=await snapshot();
+    await drag(rect('task',tutIds.drag),async()=>{const box=await rect('taskbox',tutIds.team).boundingBox();assert(box);return {x:box.x+3,y:box.y+box.height/2};},async()=>{
+      assert(await page.locator('#dropHint').isVisible());assert(await page.evaluate(()=>getComputedStyle($('#tutorial')).pointerEvents==='none'));await snap('118-narrow-drag');
+    });
+    if(await page.locator('#actionDlg[open]').isVisible())await click('#actionChoices [data-choice="delete"]');
+    assert(await page.evaluate(({drag,team})=>state.links.some(l=>l.fromId===drag&&l.toId===team)||[...buildIndex().values()].some(x=>x.side==='revised'&&x.organization?.id===team&&(x.node.originId===drag||state.links.some(l=>l.fromId===drag&&l.toId===x.node.id))),tutIds));
+    const transferAfter118=await snapshot();await click('#btnUndo');assert.deepEqual(await snapshot(),transferBefore118);await click('#btnRedo');assert.deepEqual(await snapshot(),transferAfter118);await click('#btnUndo');
+    await click('#tutorialRetreat');await click('#tutorialNext');await snap('118-narrow-history');await click('#tutorialNext');await snap('118-narrow-import');
+    await click('#tutorialAi');assert(await page.locator('#importDlg').isVisible());await page.keyboard.press('Escape');assert(await page.locator('#tutorialAi').isVisible());
+    await click('#tutorialNext');await snap('118-narrow-output');await click('#tutorialNext');await snap('118-narrow-complete');
+    assert.equal(await page.evaluate(()=>tutorialStepId()),'complete');await click('#tutorialEnd');
+    report.tutorial118={narrowCopyUndo:true,narrowPanelAddUndo:true,narrowTransferUndoRedo:true,narrowComplete:true};pass('#118 狭幅文字大 コピー・詳細追加・実ドラッグ・Undo/Redo・完走');
     // UI専用開閉設定が実リロードで復元される（図のデータと別）。
     await page.waitForFunction(()=>localStorage.getItem('otm:menu-open:menuHandover')==='1');
     await page.reload();

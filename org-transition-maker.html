@@ -7293,7 +7293,8 @@ function renderTutorial(reveal=true){
   $('#tutorialTitle').textContent=done?'チュートリアル完了':info[1];
   const description=done?'試した内容はそのまま残っています。［新規作成］でサンプルあり／白紙を選ぶか、サンプルで作業を続けられます。詳しくは編集パネル「はじめに」の操作ガイドをご覧ください。':info[2];
   // 固定の説明文のみ。操作名は文字で強調し、HTMLとして解釈しない。
-  $('#tutorialText').replaceChildren(...description.split(/(［[^］]+］)/g).map(t=>t.startsWith('［')?h('strong',null,t):document.createTextNode(t)));
+  const copy=$('#tutorialText');copy.textContent='';
+  for(const t of description.split(/(［[^］]+］)/g))copy.append(t.startsWith('［')?h('strong',null,t):document.createTextNode(t));
   $('#tutorialText').scrollTop=0;
   $('#tutorialBack').disabled=step===0;$('#tutorialNext').hidden=done;
   $('#tutorialNext').textContent=step===TUTORIAL_STEPS.length-1?'完了':'次へ';
@@ -7372,7 +7373,7 @@ function tutorialLabel(el){
   if(tutorialStepId()==='transfer')return el.dataset.id===tutorial.drag?'① 移管元':'② 移管先';
   if(tutorialStepId()==='copy'&&(el.dataset.menu==='mFile'||el.id==='menuHandoverSummary'))return 'ここを開く';
   if(tutorialStepId()==='connections')return '矢印に注目';
-  if(el.hasAttribute('data-tutorial-detail-add'))return '詳細を追加';
+  if(el.hasAttribute?.('data-tutorial-detail-add'))return '詳細を追加';
   if(el.id==='btnPanel')return 'パネル';
   if(el.id==='segPreview')return 'プレビュー';
   if(el.dataset.menu==='mFile')return 'ファイル';
