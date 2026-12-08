@@ -905,6 +905,31 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
 
 }
 
+// #134 所属移管のoriginIdは明示リンクが空でも描画対象になる。
+{
+  const d=defaultState(),a=mkNode(2,'架空A部'),b=mkNode(2,'架空B部'),section=mkNode(3,'架空移管課'),team=mkNode(4,'架空係');
+  section.children=[team];a.children=[section];d.current=[a,b];
+  const before=schema7PlanCopy(d),I=schema7Index(before),target=before.revised.find(n=>n.originId===b.id);
+  const moved=planOrganizationTransfer(before,section.id,target.id);
+  assert(moved?.next&&moved.next.links.length===0,'#134 既存コピーの所属変更・明示リンクなし');
+  const after=moved.next,J=schema7Index(after),copy=[...J.values()].find(e=>e.side==='revised'&&e.node.originId===section.id);
+  assert(copy.parentId===target.id&&schema7Analyze(after).rows.some(row=>row.unit==='organization'&&row.fromId===section.id&&row.toId===copy.node.id&&row.kind===schema7Analyze(after).labels.outer),'#134 所属と集計の前提');
+  for(const showWork of [false,true])for(const alignLevel of [3,4]){
+    const fixture=structuredClone(after);
+    Object.assign(fixture.meta.settings,{visibleLayers:[true,true,true,true,showWork,true],alignLevel});
+    setState(schema7Parse(JSON.stringify(fixture)));
+    const original=JSON.stringify(state),view=buildSvg('preview'),out=buildSvg('export');
+    assert(view.interactionLinks.length===1&&view.interactionLinks[0].fromId===section.id&&view.interactionLinks[0].toId===copy.node.id&&view.interactionLinks[0].fromKind==='organization'&&view.interactionLinks[0].toKind==='organization','#134 所属変更した課だけに遷移線（業務表示・行揃え）');
+    assert(view.anchors.org[section.id]&&view.anchors.org[copy.node.id]&&out.legendUsed.has('organization-outer'),'#134 実組織端点・出力凡例');
+    assert(JSON.stringify(state)===original,'#134 描画は保存データを変更しない');
+  }
+  setState(before);assert(!buildSvg('preview').interactionLinks.length,'#134 通常継続には不要な線なし');
+  const hidden=structuredClone(after);hidden.meta.settings.hidden=[target.id];setState(hidden);
+  assert(!buildSvg('preview').interactionLinks.length,'#134 非表示の所属に線を描かない');
+  const explicit=structuredClone(after);explicit.links=[{id:newObjectId(explicit),fromId:section.id,toId:copy.node.id,relation:'organization',color:''}];
+  setState(explicit);assert(buildSvg('preview').interactionLinks.length===1,'#134 同じ組織明示リンクと二重描画しない');
+}
+
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
 
