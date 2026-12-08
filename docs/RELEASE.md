@@ -40,7 +40,7 @@ pwsh -NoProfile -File scripts/release.ps1 -Mode PrepareManual -FromVersion 1.0.1
 
 - SettingsのRelease immutabilityが有効であることを確認。初回・変更時の記録を活用できるが有効性不明なら停止。管理者の明示的な準備承認を最終SHA/計画に拘束してAIが配布管理Issueに追記（下記）。承認の代理判断はしない。
 - Actions「正式配布準備・照合」（release.yml）のRun workflow、main、mode=Prepare、approved_commit=承認済み完全SHAを指定。release_idは空欄。版・スキーマ・PDF・CI/Pages IDは自動取得。旧ZIP入力は不要。
-- 入口で誤ref・承認欠落・既存Release/tag・失敗/待ち/欠落run・計画不一致を拒否。新規draft作成だけcontents:write、後続照合は読み取り。作成前に再確認し、同一Release IDの2添付を実再取得・hash照合する。作成途中に失敗したdraftは自動修復・削除・上書き・再作成しない。必要時のみ同じSHAと既存Release IDでVerifyDraftを実行（読み取り専用。欠落資産を補わない）。
+- 入口で誤ref・承認欠落・既存tag・失敗/待ち/欠落run・計画不一致を拒否。draft一覧取得にはpush権限が必要なため、main手動のPrepare/VerifyDraft専用jobだけcontents:writeを付与。入口はdraft APIを呼ばず、専用jobで既存Release/tagを全件確認して作成前に再確認し、同一Release IDの2添付を実再取得・hash照合する。作成途中に失敗したdraftは自動修復・削除・上書き・再作成しない。必要時のみ同じSHAと既存Release IDでVerifyDraftを実行（job権限は書込可能だが処理は読み取り専用。欠落資産を補わない）。
 - Actionsの最終conclusion=success、terminalのVERIFIED_DRAFT、実artifact ID/digestとmanifest・実ダウンロード・Pages両URLの照合を確認。途中Summaryや残存artifactだけで合格扱いしない。AIが配布管理Issueに事前候補manifest・run/attempt/artifact ID/digest・有効期限を記録し、独立配布監査で実artifactを再取得。最終HEADと候補の同一性、承認・実際の設定・既存実機条件を評価する。
 
 ## 3. 正式公開（通常の実行操作②）
@@ -69,7 +69,7 @@ pwsh -NoProfile -File scripts/release.ps1 -Mode PrepareManual -FromVersion 1.0.1
 
 ## 5. 権限と検証
 
-- 既定の読み取り設定を維持。release.ymlはcontents/actions/issues読み取り、信頼済みmainの新規draft作成jobのみcontents:write。固定SHA Action、persist-credentials=false、PAT/secret/外部サービスなし。追加権限/設定変更は別承認。タグ由来コードは自己検査より先に起動するため単一管理者・信頼済みrefと既存保護を前提とする。旧workflowの起動停止はマージ後運用開始前に確認し、起動可能なら停止して別協議する。
+- 既定の読み取り設定を維持。release.ymlはcontents/actions/issues読み取り、信頼済みmainの手動Prepare/VerifyDraft専用jobのみcontents:write（draft API読取に必要な限定例外、管理者承認済み）。CreateステップはPrepareのみ、Verifyは書込ゼロ、入口・公開後はread-only、終端は権限なし。固定SHA Action、persist-credentials=false、PAT/secret/外部サービスなし。追加権限/設定変更は別承認。タグ由来コードは自己検査より先に起動するため単一管理者・信頼済みrefと既存保護を前提とする。旧workflowの起動停止はマージ後運用開始前に確認し、起動可能なら停止して別協議する。
 - verify.ymlの既存関数・旧3/4添付検証・ブラウザ・依存監査・集計・成果物を維持。新2添付・実Git blob・承認/候補・最新run・CLI入口・権限/終端等の代表異常系を非破壊fixtureで検証。試験目的で実Release/tagを作成しない。
 - リリース失敗時は現資産変更禁止。hashは同一性を確認するものであり、公開元の真正性やアプリの安全性を単独で保証しない。
 - 旧3/4添付のVerifyDraft/VerifyPublished・PrepareManualを保持。旧Prepareは停止し、旧v201 workflowは履歴のみ。過去版の照合では当時の入力を使用するが、既存資産は変更しない。

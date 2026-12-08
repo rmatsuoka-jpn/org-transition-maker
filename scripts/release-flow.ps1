@@ -246,8 +246,10 @@ try {
         $pages=VerifyPages $Commit (Join-Path $work 'pages')
     }
     if($Stage -ceq 'Entry') {
-        if($Mode -ceq 'Prepare' -and (@(Releases $tag).Count -ne 0 -or @(Tags $tag).Count -ne 0)) { throw 'Existing release/tag; no overwrite.' }
-        if($Mode -cne 'Prepare') { $null=GetRelease $ReleaseId $tag }
+        # The read-only entry cannot reliably list draft releases. Check the tag here;
+        # the privileged draft job MUST check all releases before creation or recovery.
+        if($Mode -ceq 'Prepare' -and @(Tags $tag).Count -ne 0) { throw 'Existing tag; no overwrite.' }
+        if($Mode -ceq 'VerifyPublished') { $null=GetRelease $ReleaseId $tag }
         OutputValue 'state' 'APPLICABLE'
         OutputValue 'mode' $Mode
         OutputValue 'commit' $Commit
