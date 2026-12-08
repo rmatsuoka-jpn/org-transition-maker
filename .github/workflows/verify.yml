@@ -8,6 +8,9 @@ on:
       - 'samples/**'
       - 'tests/**'
       - 'scripts/release.ps1'
+      - 'scripts/release-contract.ps1'
+      - '.github/workflows/release*.yml'
+      - 'docs/release-plan.json'
       - '.github/workflows/verify.yml'
   pull_request:
     branches: [main]
@@ -17,6 +20,9 @@ on:
       - 'samples/**'
       - 'tests/**'
       - 'scripts/release.ps1'
+      - 'scripts/release-contract.ps1'
+      - '.github/workflows/release*.yml'
+      - 'docs/release-plan.json'
       - '.github/workflows/verify.yml'
   workflow_dispatch:
 permissions:
