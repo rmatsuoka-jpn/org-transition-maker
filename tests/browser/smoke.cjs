@@ -1734,7 +1734,27 @@ async function main() {
         const rendered=await page.locator('#printArea .printPage').evaluateAll(els=>els.map(el=>el.innerHTML));
         assert.equal(rendered.length,p.pages.length);
         for(let i=0;i<rendered.length;i++)await fs.writeFile(path.join(out,'136-'+paper+'-page-'+(i+1)+'.svg'),rendered[i]);
-        await page.pdf({path:path.join(out,'136-cross-'+paper+'.pdf'),preferCSSPageSize:true,printBackground:true});
+        // #134と同様、既存のCDP印刷状態を引き継がない独立ページを用紙ごとに用意する。
+        const printState=await snapshot(),printPage=await context.newPage();
+        try{
+          printPage.on('pageerror',e=>report.errors.push('136 print '+paper+': '+e.message));
+          printPage.on('console',m=>{if(m.type()==='error')report.errors.push('136 print '+paper+': '+m.text());});
+          await printPage.addInitScript(()=>{window.print=()=>{};});
+          await printPage.goto(pathToFileURL(path.join(root,'org-transition-maker.html')).href);
+          if(await printPage.locator('#newProjectDlg[open]').count())await printPage.locator('#projectCancel').click();
+          await printPage.evaluate(s=>{window.print=()=>{};setState(structuredClone(s));renderAll();},printState);
+          await printPage.evaluate(()=>document.fonts.ready);
+          await printPage.evaluate(()=>doPrint());
+          if(await printPage.locator('#actionDlg[open] [data-choice="print"]').count()){
+            assert((await printPage.locator('#actionSummary').innerText()).includes('従来の経路'));
+            await printPage.locator('#actionDlg[open] [data-choice="print"]').click();
+          }
+          const printAgain=await printPage.locator('#printArea .printPage').evaluateAll(els=>els.map(el=>el.innerHTML));
+          assert.deepEqual(printAgain,rendered,'#136 独立印刷頁のDOMは本体操作結果と一致 '+paper);
+          const pdf=await printPage.pdf({path:path.join(out,'136-cross-'+paper+'.pdf'),preferCSSPageSize:true,printBackground:true});
+          assert.equal(pdf.subarray(0,5).toString('ascii'),'%PDF-');
+          report.csp.push(...await printPage.evaluate(()=>window.__ciCsp||[]));
+        }finally{await printPage.close();}
         await page.evaluate(()=>document.querySelector('#printArea').innerHTML='');
         report.print136.push({paper,from:p.from+1,to:p.to+1,pages:p.pages.length,fallback:p.pages.some(v=>v.fallback)});
       }
