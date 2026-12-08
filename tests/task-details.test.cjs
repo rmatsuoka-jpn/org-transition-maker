@@ -957,7 +957,8 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
   next.links.push({id:newObjectId(next),fromId:sc.id,toId:copy.node.id,relation:'coverage',color:''});
   next.links.push({id:newObjectId(next),fromId:detail.id,toId:rDetail.node.id,relation:'individual',color:''});
   setState(structuredClone(next));
-  assert([a.id,target.id].every(id=>deptFoldCounts(buildIndex().get(id).node,buildIndex()).links===3),'#134 P2-01 所属変更・業務包括・個別詳細を別関係として各1本');
+  // 移管計画で生成済みの係の業務包括1本、追加の課包括・個別詳細各1本、所属変更1本。
+  assert(next.links.length===3&&[a.id,target.id].every(id=>deptFoldCounts(buildIndex().get(id).node,buildIndex()).links===4),'#134 P2-01 既存包括・追加包括・個別詳細・所属変更を別関係として各1本');
   for(const style of ['curve','elbow','straight'])for(const showWork of [true,false]){
     const fixture=structuredClone(next);
     Object.assign(fixture.meta.settings,{arrowStyle:style,visibleLayers:[true,true,true,true,showWork,true]});
