@@ -37,9 +37,20 @@ function parseTap(s){
       const file=m[2].split(' #')[0];assert(!fileRows.has(file)&&number>lastFile);fileRows.add(file);lastFile=number;
     }else assert.equal(number,j+1);
   });
-  assert(counts.tests+counts.suites>=+plan[1]);
+  // 子階層の結果行も実数で照合する。YAML診断内の類似文字列は数えない。
+  let diagnostic=null,nested=0,nestedFailures=0;
+  for(const l of a.slice(1,i)){
+    if(diagnostic!==null){if(l===diagnostic+'...')diagnostic=null;continue;}
+    const start=/^( +)---$/.exec(l);if(start){diagnostic=start[1];continue;}
+    if(/^(?: {4})+(?:not )?ok \d+(?: |$)/.test(l)){
+      nested++;
+      if(/^ +not ok /.test(l)||/\s#\s*(?:SKIP|TODO)\b/i.test(l))nestedFailures++;
+    }
+  }
+  assert.equal(diagnostic,null);
+  assert.equal(counts.tests+counts.suites,top.length+nested);
   assert(counts.tests>0);assert.equal(counts.tests,counts.pass+counts.fail+counts.cancelled+counts.skipped+counts.todo);
-  return {...counts,topLevel:+plan[1],topFailures:top.filter(l=>l.startsWith('not ok ')||/\s#\s*(?:SKIP|TODO)\b/i.test(l)).length};
+  return {...counts,topLevel:+plan[1],topFailures:top.filter(l=>l.startsWith('not ok ')||/\s#\s*(?:SKIP|TODO)\b/i.test(l)).length+nestedFailures};
 }
 const releaseLines=['PASS 3 assets / missing, notes, commit, digest and ZIP mismatch rejected','PASS 4 assets / missing, notes, commit, digest and ZIP mismatch rejected','PASS legacy note formats; real Git blob, two-entry ZIP, downloaded hashes, 3/4 file sets and mismatch rejection'];
 function parseRelease(s){const a=lines(s);assert.deepEqual(a.filter(l=>l.startsWith('PASS')),releaseLines);assert.equal(a.at(-1),releaseLines.at(-1));return {groups:3};}
