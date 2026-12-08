@@ -57,6 +57,11 @@ BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node tests/brow
 ```
 テスト専用のpackage.json・lockfileはtests/browser内に限定。初期lockは参照リポジトリでnpmが生成したPlaywright Core 1.56.1（依存なし）のエントリをそのまま転用し、npm ciで照合。更新時はnpmでlockを再生成し、ハッシュを推測しない。アプリのビルドは不要。
 
+## CI証跡・軽量開発版（#145）
+- Actionsの最終run completed/success、実HEAD、run ID・attempt、Job Summaryの両artifact IDを照合する。途中Summary・残存ZIP・報告生成成功だけでは合格ではない。欠落・未実施・キャンセルは非合格/未確認。
+- 詳細 verification-HEAD-runID-attempt は従来の全証跡と集計JSONを保持。軽量 development-pr-番号-HEAD-runID-attempt（PR以外はevent名）はHTML・架空JSON・集計・SHA256SUMS.txt・案内のみ。PRの最終記録から軽量artifactを取得しZIP展開後、ハッシュを照合してHTMLを開く。正式配布とは別。ログイン・権限・14日保持期限は残る。
+- 再実行は別attempt・別ID。古い証跡を上書きせず、期限切れ時は再実行を別証跡として扱う。詳細・元ログ・独立監査は省略しない。件数は関数テストと成功グループを区別する。
+
 ## GitHubプラグインでの作業
 1. 最新main・AGENTS.md・対象Issueを読む。ブランチを作る。
 2. HEADとGit commit APIからtree SHAを取得。変更ファイルをcreate_tree（base_tree_shaとUTF-8 content）にまとめ、create_commit（親HEAD）→update_ref（expected_sha指定、forceなし）。競合・通信断時は再送前にHEADと内容を確認する。
@@ -65,7 +70,7 @@ BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node tests/brow
 5. 実在組織データ・認証情報をコード・ログ・artifactに含めない。mainへの直接コミット・自動マージは禁止。
 
 ## 確認範囲
-現行関数テスト6ファイル、配布資産非破壊・CI依存監査、オフラインfile://で初回案内・チュートリアル・内蔵見本、タイトル編集、移管リンク作成、Undo/Redo、JSON実ダウンロードと再読込、都市サンプル、プレビュー、PNG/SVG実出力、狭幅・例外・外部通信・CSP。スクリーンショットは目視で日本語グリフ・重なり・文字切れを確認する。図内部のすべての組合せ・実機Office/印刷までは保証しない。既存の重点確認方針を維持する。
+現行関数テスト7ファイル（#145のCI集計テストを含む）、配布資産非破壊・CI依存監査、オフラインfile://で初回案内・チュートリアル・内蔵見本、タイトル編集、移管リンク作成、Undo/Redo、JSON実ダウンロードと再読込、都市サンプル、プレビュー、PNG/SVG実出力、狭幅・例外・外部通信・CSP。スクリーンショットは目視で日本語グリフ・重なり・文字切れを確認する。図内部のすべての組合せ・実機Office/印刷までは保証しない。既存の重点確認方針を維持する。
 
 ## 初回の実測記録（2026-12-04 JST）
 PR [#69](https://github.com/rmatsuoka-jpn/org-transition-maker/pull/69) の初回HEAD `623380c20f7a4c66432a7f603ff8a6b7a63edf82` を [run 47221354879](https://github.com/rmatsuoka-jpn/org-transition-maker/actions/runs/47221354879) で検証した。すべてのジョブ・ステップが成功。GitHubプラグインのtree/commit/ref更新、ドラフトPR作成、run・job・ログ・artifactの取得、ChatGPT環境でのZIP展開と画像確認を実施。Codexへの引継ぎは不要だった。
