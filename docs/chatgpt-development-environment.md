@@ -40,7 +40,7 @@ v2.0.0の全10段階の機能PR完了時のmain `b724cc953c89bdb8660a27e3a8ba226
 - workflowの直接の `uses:` は公式Actionリポジトリで確認した完全なコミットSHAに固定する。更新時も公式タグ・コミットを照合し、既存CIまたはPagesの動作を確認する。Action内部の依存まで完全に固定されることを意味しない。
 - 検証CIはcontents: read、checkoutの認証情報を残さない。Pages公開はmainのみで、既存の公開権限を維持する。CI専用のnpm依存は既存verify内の `npm audit --prefix tests/browser --audit-level=high` で検査し、high以上や検査失敗を見逃さない。専用の新規workflowは設けない。アプリ本体に依存や通信を追加しない。
 - 管理者はSettingsのAdvanced Security（表示名は環境による）でSecret Scanning、Push Protection、Dependency graph・Dependabot alerts、Private vulnerability reportingの利用可否と状態を確認する。アカウントの二要素認証は本人が確認する。利用不可・未実施は記録し、秘密情報や未修正の問題の詳細を公開Issueに書かない。非公開報告経路は有効化・確認できたものだけを案内する。
-- Releaseの変更不可設定と配布候補・再取得物のSHA-256照合は [配布手順](RELEASE.md) に従う。設定変更は管理者承認、有料サービスや権限拡大は無断で導入しない。
+- Releaseの変更不可設定と配布候補・再取得物のSHA-256照合は [配布手順](RELEASE.md) に従う。今後の新規配布はHTML/PDFの2添付、通常ZIP廃止、承認済みマニュアル流用、Prepare照合統合と公開後自動照合。単一管理者の既存Issueで事前承認・候補証跡を保持し、通常の実行操作はPrepare/公開の2回を目標とする。新契約の実公開は#143で実証するまで未確認。設定変更は管理者承認、有料サービスや権限拡大は無断で導入しない。
 
 ## アプリのセキュリティ検証範囲（#97）
 

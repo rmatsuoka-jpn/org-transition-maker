@@ -3,10 +3,15 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('PrepareManual','Prepare','VerifyDraft','VerifyPublished')][string]$Mode,
-    [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
+    [ValidateSet('Legacy','TwoFiles')][string]$AssetContract='Legacy',
+    [ValidateSet('Entry','Create','Verify')][string]$Stage,
+    [long]$ReleaseId,
+    [string]$CreatedSnapshot,
+    [string]$EvidenceDir='evidence',
     [ValidatePattern('^\d+\.\d+\.\d+$')][string]$FromVersion,
     [string]$ChangeNotes,
-    [ValidatePattern('^[0-9a-fA-F]{40}$')][string]$Commit,
+    [string]$Commit,
     [int]$SchemaVersion,
     [long]$VerifyRunId,
     [long]$PagesRunId,
@@ -18,12 +23,27 @@ param(
     [switch]$AllowMutablePublishedRelease
 )
 $ErrorActionPreference = 'Stop'
+if ($AssetContract -eq 'TwoFiles') {
+    if (!$Stage -or $Mode -eq 'PrepareManual' -or $PSBoundParameters.ContainsKey('Version') -or
+        $PSBoundParameters.ContainsKey('FromVersion') -or $PSBoundParameters.ContainsKey('ChangeNotes') -or
+        $PSBoundParameters.ContainsKey('SchemaVersion') -or $PSBoundParameters.ContainsKey('VerifyRunId') -or
+        $PSBoundParameters.ContainsKey('PagesRunId') -or $PSBoundParameters.ContainsKey('ExpectedPdfSha256') -or
+        $PSBoundParameters.ContainsKey('ExpectedZipSha256') -or $PSBoundParameters.ContainsKey('ManualPath') -or
+        $PSBoundParameters.ContainsKey('IncludeJsonConverter') -or $PSBoundParameters.ContainsKey('AllowMutablePublishedRelease')) {
+        throw 'TwoFiles rejects legacy inputs.'
+    }
+    & (Join-Path $PSScriptRoot 'release-flow.ps1') -Stage $Stage -Mode $Mode -Commit $Commit -ReleaseId $ReleaseId -CreatedSnapshot $CreatedSnapshot -RepoDir $RepoDir -EvidenceDir $EvidenceDir
+    return
+}
+if ($Mode -eq 'Prepare') { throw 'Legacy Prepare retired; use the approved TwoFiles workflow.' }
+if (!$Version) { throw 'Specify legacy version.' }
+if ($Stage -or $ReleaseId -or $CreatedSnapshot) { throw 'TwoFiles inputs are not allowed in legacy mode.' }
 if ($Mode -eq 'PrepareManual') {
     if (!$FromVersion) { throw 'Specify -FromVersion for manual preparation.' }
     & (Join-Path $PSScriptRoot 'prepare-manual.ps1') -Version $Version -FromVersion $FromVersion -RepoDir $RepoDir -ChangeNotes $ChangeNotes
     return
 }
-if (!$Commit -or $SchemaVersion -lt 1 -or $VerifyRunId -le 0 -or $PagesRunId -le 0 -or !$ExpectedPdfSha256) {
+if ($Commit -notmatch '^[0-9a-fA-F]{40}$' -or $SchemaVersion -lt 1 -or $VerifyRunId -le 0 -or $PagesRunId -le 0 -or !$ExpectedPdfSha256) {
     throw 'Specify approved commit, schema, CI and Pages run IDs, and PDF SHA-256.'
 }
 if ($Mode -eq 'VerifyPublished' -and !$ExpectedZipSha256) { throw 'Specify the approved draft ZIP SHA-256.' }
@@ -114,10 +134,8 @@ function Assert-DownloadedAssets([string]$Directory,[hashtable]$Hashes) {
 Get-Command git,gh -ErrorAction Stop | Out-Null
 Assert-Run $VerifyRunId '.github/workflows/verify.yml'
 Assert-Run $PagesRunId '.github/workflows/pages.yml'
-if ($Mode -eq 'Prepare') { Assert-Main }
 $existing = @(Releases)
 $refs = @(Tags)
-if ($Mode -eq 'Prepare' -and ($existing.Count -ne 0 -or $refs.Count -ne 0)) { throw 'Release or tag exists; no overwrite.' }
 if ($Mode -ne 'Prepare' -and $existing.Count -ne 1) { throw 'Expected one existing Release.' }
 if ($Mode -eq 'VerifyDraft' -and $refs.Count -ne 0) {
     if ($refs.Count -ne 1 -or $refs[0].object.type -ne 'commit' -or $refs[0].object.sha -ne $Commit) { throw 'Unexpected existing draft tag; inspect manually.' }
@@ -171,29 +189,6 @@ if ($IncludeJsonConverter) {
     Assert-Blob $converter $converterName
     $releaseExpected[$converterName] = Hash $converter
     $uploadPaths += $converter
-}
-if ($Mode -eq 'Prepare') {
-    Compress-Archive -LiteralPath $html,$pdf -DestinationPath $zip
-    Assert-Zip $zip $expected
-    $zipHash = Hash $zip
-    if ($ExpectedZipSha256 -and $zipHash -ne $ExpectedZipSha256) { throw 'ZIP differs from expected hash.' }
-    $ExpectedZipSha256 = $zipHash
-    $hashes = $releaseExpected.Clone()
-    $hashes[$zipName] = $zipHash
-    $changelog = Get-Content -LiteralPath (Join-Path $src 'CHANGELOG.md') -Raw -Encoding UTF8
-    $match = [regex]::Match($changelog, "(?ms)^## v$v(?=\s|$)[^\r\n]*\r?\n(.*?)(?=^## |\z)")
-    if (!$match.Success -or !$match.Groups[1].Value.Trim()) { throw 'CHANGELOG section not found.' }
-    $nl = [Environment]::NewLine
-    $notes = $match.Groups[1].Value.Trim() + $nl + $nl + '## SHA-256' + $nl
-    foreach ($name in ($hashes.Keys | Sort-Object)) { $notes += $nl + '- ' + $name + '  ' + $hashes[$name] }
-    $notes += $nl + $nl + "Commit: $Commit"
-    $notesFile = Join-Path $root 'release-notes.md'
-    [IO.File]::WriteAllText($notesFile,$notes,[Text.UTF8Encoding]::new($false))
-    Assert-Main
-    if (@(Releases).Count -ne 0 -or @(Tags).Count -ne 0) { throw 'Release or tag appeared; stop.' }
-    # Only remote mutation: create a new draft.
-    Run 'gh' (@('release','create',$tag,'--repo',$repo,'--draft','--target',$Commit,'--title',$tag,'--notes-file',$notesFile) + $uploadPaths) | Out-Host
-    $existing = @(Releases)
 }
 if ($existing.Count -ne 1) { throw 'Expected one Release; inspect manually.' }
 $release = $existing[0]
