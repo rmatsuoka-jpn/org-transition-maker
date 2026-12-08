@@ -1419,6 +1419,99 @@ async function main() {
     report.organization94B=output94;
     pass('#94-B 部→局の実ドラッグ・二段目Esc・組織リンクの右クリック・レイヤー変更・履歴・保存再開・CSV/SVG');
 
+    // #134：組織だけの図を実ドラッグで所属移管し、明示linksなしの保存・再表示・出力を確認する。
+    {
+      const ids=await page.evaluate(()=>{
+        const s=defaultState(),a=mkNode(2,'架空A部'),b=mkNode(2,'架空B部'),section=mkNode(3,'架空移管課'),team=mkNode(4,'架空係');
+        section.children=[team];a.children=[section];s.current=[a,b];
+        const copy=schema7PlanCopy(s),target=copy.revised.find(n=>n.originId===b.id),moved=copy.revised.find(n=>n.originId===a.id).children[0];
+        Object.assign(copy.meta.settings,{visibleLayers:[true,true,true,true,false,true],alignLevel:3,arrowStyle:'curve'});
+        setState(copy);ui.selected=null;ui.multi=[];setPanelOpen(false);renderAll();setZoom(.65);
+        return {source:section.id,target:target.id,copy:moved.id};
+      });
+      const before=await snapshot();
+      const readArrow=()=>page.evaluate(ids=>{
+        const layout=buildSvg('edit'),links=layout.interactionLinks,link=links.find(l=>l.fromId===ids.source&&l.toId===ids.copy);
+        const a=layout.anchors.org[ids.source],b=layout.anchors.org[ids.copy];
+        const groups=[...document.querySelectorAll('#diagram [data-rel-kind="arrow"]')].filter(e=>link&&JSON.parse(e.dataset.relLinks).includes(link.id));
+        const circles=groups.flatMap(e=>[...e.querySelectorAll('circle')]),heads=groups.flatMap(e=>[...e.querySelectorAll('polygon')]);
+        const near=(v,w)=>Math.abs(v-w)<.1;
+        return {count:links.length,from:link?.fromId,to:link?.toId,kinds:link?[link.fromKind,link.toKind]:[],
+          start:!!a&&circles.some(e=>near(+e.getAttribute('cx'),a.x+3)&&near(+e.getAttribute('cy'),a.y)),
+          end:!!b&&heads.some(e=>{const [x,y]=e.getAttribute('points').trim().split(/\s+/)[0].split(',').map(Number);return near(x,b.x-3)&&near(y,b.y);}),
+          paths:groups.flatMap(e=>[...e.querySelectorAll('path')]).filter(e=>e.getAttribute('stroke')!=='transparent').map(e=>e.getAttribute('d')),
+          editable:groups.some(e=>e.dataset.kind==='link'||e.querySelector('[data-kind="link"]')),
+          legend:layout.legendUsed.has('organization-outer'),
+          summary:schema7Analyze(state).rows.filter(r=>r.unit==='organization'&&r.fromId===ids.source&&r.toId===ids.copy).map(r=>r.kind)};
+      },ids);
+      assert.equal((await readArrow()).count,0);
+      await drag(rect('node',ids.source),rect('node',ids.target),()=>assertDropToast('team','所属変更'));
+      await apply();
+      const after=await snapshot();
+      assert.equal(after.links.length,0);assert(after.revised.find(n=>n.id===ids.target).children.some(n=>n.id===ids.copy));
+      const actual=await readArrow();assert.equal(actual.count,1);assert.deepEqual([actual.from,actual.to],[ids.source,ids.copy]);
+      assert.deepEqual(actual.kinds,['organization','organization']);assert(actual.start&&actual.end&&actual.paths.length&&actual.legend&&!actual.editable);
+      assert.equal(actual.summary.length,1);await snap('134-after-drag');
+      await click('#btnUndo');assert.deepEqual(await snapshot(),before);assert.equal((await readArrow()).count,0);
+      await click('#btnRedo');assert.deepEqual(await snapshot(),after);assert.equal((await readArrow()).count,1);
+      assert.deepEqual(JSON.parse(await download('mFile','#btnSave','134-placement.json')),after);
+      await loadJson(path.join(out,'134-placement.json'));assert.deepEqual(await snapshot(),after);assert.deepEqual(await readArrow(),actual);
+      const svg=(await download('mExport','#btnSvg','134-placement.svg')).toString('utf8');
+      assert(actual.paths.every(d=>svg.includes('d="'+d+'"'))&&!svg.includes('data-kind='));
+      const png=await download('mExport','#btnPng','134-placement.png');assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+      await page.evaluate(()=>{window.print=()=>{};}); // 再読込後の標準印刷呼び出しを抑止し、CDP PDFを生成する。
+      await menu('mExport','#btnPrint');
+      const print=await page.locator('#printArea .printPage').evaluateAll(els=>els.map(el=>el.innerHTML));
+      assert(print.length&&print.join('').includes('組織自体・'));for(let i=0;i<print.length;i++)await fs.writeFile(path.join(out,'134-print-'+(i+1)+'.svg'),print[i]);
+      // 先行テストが使用したpageのCDP印刷状態を引き継がない、新しいページで同じ本体の印刷DOMからPDFを出力する。
+      const printPage=await context.newPage();
+      try{
+        printPage.on('pageerror',e=>report.errors.push('134 print: '+e.message));
+        printPage.on('console',m=>{if(m.type()==='error')report.errors.push('134 print: '+m.text());});
+        await printPage.addInitScript(()=>{window.print=()=>{};});
+        await printPage.goto(pathToFileURL(path.join(root,'org-transition-maker.html')).href);
+        if(await printPage.locator('#newProjectDlg[open]').count())await printPage.locator('#projectCancel').click();
+        await printPage.evaluate(s=>{window.print=()=>{};setState(structuredClone(s));renderAll();},after);
+        await printPage.evaluate(()=>document.fonts.ready);
+        await printPage.evaluate(()=>doPrint());
+        const printAgain=await printPage.locator('#printArea .printPage').evaluateAll(els=>els.map(el=>el.innerHTML));
+        assert.deepEqual(printAgain,print);
+        await printPage.pdf({path:path.join(out,'134-print.pdf'),preferCSSPageSize:true,printBackground:true});
+        report.csp.push(...await printPage.evaluate(()=>window.__ciCsp||[]));
+      }finally{await printPage.close();}
+      await page.evaluate(()=>document.querySelector('#printArea').innerHTML='');
+      assert.deepEqual(await snapshot(),after);
+      report.placement134=actual;await fs.writeFile(path.join(out,'134-result.json'),JSON.stringify(actual,null,2));
+      pass('#134 実ドラッグ・組織実端点・Undo/Redo・保存復元・PNG/SVG/印刷');
+
+      // P2-01：手動部折りたたみは業務表示中のみ。既存の所属変更済みfixtureを使う。
+      const foldIds=await page.evaluate(s=>{
+        const f=structuredClone(s);f.meta.settings.visibleLayers[4]=true;
+        setState(f);ui.selected=null;ui.multi=[];renderAll();
+        const i=buildIndex(),a=i.get(f.current[0].id),b=i.get(f.revised.find(n=>n.children.length).id);
+        return [a.node.id,b.node.id];
+      },after);
+      const foldSnapshot=await page.evaluate(()=>JSON.stringify([state,undoStack,redoStack,lastSnap,dirty,localStorage.getItem(STORE_KEY)]));
+      const foldOutput=await page.evaluate(()=>[buildSvg('preview').svg,buildSvg('export').svg]);
+      for(const id of foldIds){
+        await page.evaluate(id=>toggleDeptFold(id),id);
+        const result=await page.evaluate(id=>{
+          const box=document.querySelector('#diagram [data-kind="deptFold"][data-id="'+id+'"]');
+          return {text:box?.querySelector('title')?.textContent,count:!!box,lines:buildSvg('edit').interactionLinks.filter(l=>l.placement).length};
+        },id);
+        assert(result.count&&result.text.includes('遷移リンク 1本（省略）')&&result.lines===0,'#134 P2-01 省略件数と線の消失');
+      }
+      // SVG titleにも同じ文言があるため、画面に描画されるtextだけを数える。
+      const foldedDom=await page.locator('#diagram text').allTextContents();
+      assert.equal(foldedDom.filter(t=>t==='遷移リンク 1本（省略）').length,2);
+      await snap('134-folded-counts');
+      assert.deepEqual(await page.evaluate(()=>[buildSvg('preview').svg,buildSvg('export').svg]),foldOutput);
+      for(const id of foldIds)await page.evaluate(id=>toggleDeptFold(id),id);
+      assert.equal(await page.evaluate(()=>buildSvg('edit').interactionLinks.filter(l=>l.placement).length),1);
+      assert.equal(await page.evaluate(()=>JSON.stringify([state,undoStack,redoStack,lastSnap,dirty,localStorage.getItem(STORE_KEY)])),foldSnapshot);
+      pass('#134 P2-01 片側・両側折りたたみ・省略件数・展開・正本と出力不変');
+    }
+
     // #94-B 独立レビューP1。以前に作成した組織対応と、後から追加した同名業務を保持する。
     const p1=await page.evaluate(()=>{
       const d=defaultState(),c=mkNode(1,'現行局'),old=mkNode(1,'改正後の旧所属局'),to=mkNode(1,'改正後の受入局');
