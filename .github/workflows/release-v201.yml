@@ -71,7 +71,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
           $raw = gh api --paginate --slurp 'repos/rmatsuoka-jpn/org-transition-maker/releases?per_page=100'
           if ($LASTEXITCODE -ne 0) { throw 'Metadata retrieval failed' }
-          $release = @($raw | Out-String | ConvertFrom-Json -NoEnumerate | ForEach-Object { foreach ($page in $_) { foreach ($item in $page) { if ($item.tag_name -ceq 'v2.0.1') { $item } } } })
+          $pages = $raw | Out-String | ConvertFrom-Json -NoEnumerate
+          $release = @(foreach ($page in $pages) { foreach ($item in $page) { if ($item.tag_name -ceq 'v2.0.1') { $item } } })
           if ($release.Count -ne 1) { throw 'Expected exactly one release' }
           $release[0] | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath evidence/release.json -Encoding utf8
           $expectedHtml = (Get-FileHash -LiteralPath evidence/org-transition-maker.html -Algorithm SHA256).Hash
@@ -116,7 +117,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
           $raw = gh api --paginate --slurp 'repos/rmatsuoka-jpn/org-transition-maker/releases?per_page=100'
           if ($LASTEXITCODE -ne 0) { throw 'Metadata retrieval failed' }
-          $release = @($raw | Out-String | ConvertFrom-Json -NoEnumerate | ForEach-Object { foreach ($page in $_) { foreach ($item in $page) { if ($item.tag_name -ceq 'v2.0.1') { $item } } } })
+          $pages = $raw | Out-String | ConvertFrom-Json -NoEnumerate
+          $release = @(foreach ($page in $pages) { foreach ($item in $page) { if ($item.tag_name -ceq 'v2.0.1') { $item } } })
           if ($release.Count -ne 1) { throw 'Expected exactly one release' }
           $release[0] | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath evidence/release.json -Encoding utf8
           $expectedHtml = (Get-FileHash -LiteralPath evidence/org-transition-maker.html -Algorithm SHA256).Hash
