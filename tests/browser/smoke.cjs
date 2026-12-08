@@ -2493,6 +2493,19 @@ async function main() {
     await fs.copyFile(path.join(root,'docs/plans/issue-116-ai-evaluation.md'),path.join(out,'116-ai-evaluation.md'));
     const exampleParsed116=await page.evaluate(()=>parseImport(IMPORT_EXAMPLE));
     assert(!exampleParsed116.error&&!exampleParsed116.warns.length);
+    // #126: 内蔵の架空例を実際の取り込み計画で確認する。AI生成結果ではない。
+    const example126=await page.evaluate(()=>{
+      const empty=schema7Blank(),before=JSON.stringify(empty);
+      const plan=schema7PlanImport(parseImport(IMPORT_EXAMPLE),'current','replace',empty);
+      const entries=[...schema7Validate(plan.next).values()];
+      const parents=entries.filter(e=>e.layer===5&&e.node.text==='文書の収受');
+      return {parents:parents.length,details:parents[0]?.node.details.map(d=>d.text),
+        status:parents[0]?.node.status,orgPath:parents[0]?.path.slice(0,-1).map(n=>n.name),
+        direct:entries.some(e=>e.layer===5&&e.node.text==='公印の管理'&&e.parent.layer===3&&!e.node.details.length),
+        count:plan.count,sourceUnchanged:JSON.stringify(empty)===before};
+    });
+    assert.deepEqual(example126,{parents:1,details:['受付','仕分け'],status:'abolished',orgPath:['行政局','総務部','総務課','総務係'],direct:true,count:3,sourceUnchanged:true});
+    report.import126={authoredExample:true,sharedParent:true,orgPath:true,parentStatus:true,standaloneTask:true,sourceUnchanged:true,independentAiComparison:'not-run'};
     await fs.writeFile(path.join(out,'116-ai-example-parsed.json'),JSON.stringify({source:'authored-example-not-ai-output',parsed:exampleParsed116},null,2));
     report.import116={entryPoints:true,copySuccessAndFailureInjected:true,counts:true,warning:true,conflictBlocked:true,selection:true,keyboard:true,cancelUnchanged:true,narrowBounds:true,revisedAppendAndUndo:true,exampleParsed:true,independentAiComparison:'not-run'};
     pass('#116 標準取り込み・AI導線・件数・警告と中止・取消・フォーカス・狭幅文字大');
