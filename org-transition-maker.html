@@ -7558,6 +7558,13 @@ function positionTutorialPopup(reposition=false){
   resetTutorialToastPosition();
   const el=$('#tutorial'),gap=8,toolbar=$('#toolbar').getBoundingClientRect();
   const area={left:gap,top:Math.min(Math.max(gap,toolbar.bottom+gap),Math.max(gap,window.innerHeight-64)),right:window.innerWidth-gap,bottom:window.innerHeight-gap};
+  // #125: 図側の幅が狭い時は、表示中の通知とズーム帯を案内の候補領域から除く。
+  // 長文・極小画面で十分な領域を確保できない時は従来の回避・退避を維持する。
+  if(window.matchMedia('(min-width:521px) and (max-width:720px)').matches&&
+     !document.body.matches('.panel-closed,.preview')&&$('#toast').classList.contains('show')){
+    const limit=$('#toast').getBoundingClientRect().top-gap;
+    if(limit-area.top>=160)area.bottom=Math.min(area.bottom,limit);
+  }
   el.style.maxHeight=Math.max(48,area.bottom-area.top)+'px';
   const size=el.getBoundingClientRect(),w=size.width,h=size.height;
   const maxX=Math.max(area.left,area.right-w),maxY=Math.max(area.top,area.bottom-h);
