@@ -2515,7 +2515,7 @@ function printReferences(linkPages,links){
     if(!groups.has(endpoint))groups.set(endpoint,{id,type,outgoing,ownPage,styles:new Map(),rows:0});
     const group=groups.get(endpoint),key=JSON.stringify([linkColor(link,I),schema7LinkLegendKey(link,I),link.relation]);
     if(!group.styles.has(key))group.styles.set(key,{link,refs:[],lines:[]});
-    group.styles.get(key).refs.push({index,page,label:link.projected?projectionLabelText(link):''});
+    group.styles.get(key).refs.push({index,page,label:link.projected||link.parallelPlacement?projectionLabelText(link):''});
   };
   links.forEach(link=>{
     const fromPages=linkPages.get(printAnchorKey(link.fromKind,link.fromId))||[],toPages=linkPages.get(printAnchorKey(link.toKind,link.toId))||[];
@@ -2997,8 +2997,10 @@ function buildSvgLayout(mode, options = {}){
   // 異なる元区分・色を同じ表示端点へ投影した場合、独立した端子と経路にする。
   const pairGroups=new Map();
   for(const o of items){const key=JSON.stringify([o.l.fromKind,o.l.fromId,o.l.toKind,o.l.toId]);if(!pairGroups.has(key))pairGroups.set(key,[]);pairGroups.get(key).push(o);}
-  for(const group of pairGroups.values())if(group.length>1&&group.some(o=>o.l.projected))group.forEach((o,i)=>{
+  for(const group of pairGroups.values())if(group.length>1&&group.some(o=>o.l.projected||o.l.placement))group.forEach((o,i)=>{
     o.parallel=true;
+    // 所属変更と業務包括が同じ可視組織端点に重なっても、区別して描画・印刷する。
+    if(group.some(v=>v.l.placement))o.l.parallelPlacement=true;
     for(const end of ['a','b']){const a=o[end],span=Math.max(0,(a.bottom??a.y+7)-(a.top??a.y-7)-10),step=Math.min(14,span/(group.length-1));o[end]={...a,y:a.y+(i-(group.length-1)/2)*step};}
   });
   // 上位の組織箱から中央へ直接引くと下位の箱を横切る。帯の上に専用の横経路を確保し、隣の列間を通す。

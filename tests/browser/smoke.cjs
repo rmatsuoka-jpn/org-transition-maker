@@ -1459,6 +1459,7 @@ async function main() {
       const svg=(await download('mExport','#btnSvg','134-placement.svg')).toString('utf8');
       assert(actual.paths.every(d=>svg.includes('d="'+d+'"'))&&!svg.includes('data-kind='));
       const png=await download('mExport','#btnPng','134-placement.png');assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+      await page.evaluate(()=>{window.print=()=>{};}); // 再読込後の標準印刷呼び出しを抑止し、CDP PDFを生成する。
       await menu('mExport','#btnPrint');
       const print=await page.locator('#printArea .printPage').evaluateAll(els=>els.map(el=>el.innerHTML));
       assert(print.length&&print.join('').includes('組織自体・'));for(let i=0;i<print.length;i++)await fs.writeFile(path.join(out,'134-print-'+(i+1)+'.svg'),print[i]);

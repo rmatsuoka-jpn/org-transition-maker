@@ -930,6 +930,50 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
   setState(explicit);assert(buildSvg('preview').interactionLinks.length===1,'#134 同じ組織明示リンクと二重描画しない');
 }
 
+// #134 業務混在・同じ端点の異種関係・非表示投影・上位所属変更。
+{
+  const s=defaultState(),a=mkNode(2,'架空A部'),b=mkNode(2,'架空B部'),sc=mkNode(3,'架空移管課'),tm=mkNode(4,'架空係'),task=mkTask('架空業務'),detail=mkDetail('架空詳細');
+  task.details=[detail];tm.children=[task];sc.children=[tm];a.children=[sc];s.current=[a,b];
+  const original=schema7PlanCopy(s),target=original.revised.find(n=>n.originId===b.id),plan=planOrganizationTransfer(original,sc.id,target.id);
+  const next=plan.next,idx=schema7Index(next),copy=[...idx.values()].find(e=>e.side==='revised'&&e.node.originId===sc.id);
+  const rDetail=[...idx.values()].find(e=>e.side==='revised'&&e.node.originId===detail.id);
+  // 同じ実組織端点の業務包括と所属変更は異なる意味。個別詳細も保持する。
+  next.links.push({id:newObjectId(next),fromId:sc.id,toId:copy.node.id,relation:'coverage',color:''});
+  next.links.push({id:newObjectId(next),fromId:detail.id,toId:rDetail.node.id,relation:'individual',color:''});
+  for(const style of ['curve','elbow','straight'])for(const showWork of [true,false]){
+    const fixture=structuredClone(next);
+    Object.assign(fixture.meta.settings,{arrowStyle:style,visibleLayers:[true,true,true,true,showWork,true]});
+    setState(fixture);
+    const before=JSON.stringify(state),view=buildSvg('edit'),out=buildSvg('export');
+    assert(view.interactionLinks.filter(l=>l.placement).length===1&&view.interactionLinks.filter(l=>!l.placement).length===next.links.length&&out.legendUsed.has('organization-outer'),'#134 業務混在でも所属変更1本と明示リンク保持');
+    if(!showWork){
+      const pair=view.interactionLinks.filter(l=>l.fromId===sc.id&&l.toId===copy.node.id);
+      assert(pair.length===2&&pair.every(l=>l.parallelPlacement)&&pair.every(l=>view.projectionLabels.some(p=>p.id===l.id)),'#134 同じ組織端点の包括と所属変更を並行・区分別表示');
+    }
+    assert(JSON.stringify(state)===before,'#134 3線種・業務切替で正本不変');
+  }
+  const projected=structuredClone(next);projected.meta.settings.visibleLayers=[true,true,false,true,false,true];setState(projected);
+  let link=buildSvg('preview').interactionLinks.find(l=>l.placement);
+  assert(link?.projected&&link.fromId===a.id&&link.toId===target.id,'#134 非表示課は表示中の実在親へ投影');
+  projected.meta.settings.visibleLayers=[true,false,false,false,true,true];setState(projected);
+  const hidden=buildSvg('preview');assert(!hidden.interactionLinks.some(l=>l.placement)&&hidden.visibilityReport.unprojectable.length===3,'#134 表示可能な祖先なしは線を出さず通知');
+  // 部→局：親の変更は部1本、所属が変わらない配下は追加しない。
+  const d=defaultState(),l=mkNode(1,'架空局A'),r=mkNode(1,'架空局B'),dept=mkNode(2,'架空部'),leaf=mkNode(4,'架空空係');
+  dept.children=[leaf];l.children=[dept];d.current=[l,r];
+  const initial=schema7PlanCopy(d),dest=initial.revised.find(n=>n.originId===r.id);
+  const moved=planOrganizationTransfer(initial,dept.id,dest.id);
+  setState(moved.next);
+  const deptArrows=buildSvg('preview').interactionLinks.filter(l=>l.placement);
+  assert(deptArrows.length===1&&deptArrows[0].fromId===dept.id,'#134 上位部の移管も配下継続とは区別');
+  // 係→部：中間階層省略とレイヤー変更。
+  const e=defaultState(),da=mkNode(2,'架空部A'),db=mkNode(2,'架空部B'),sec=mkNode(3,'架空課'),team=mkNode(4,'架空係');
+  sec.children=[team];da.children=[sec];e.current=[da,db];
+  const ec=schema7PlanCopy(e),dest2=ec.revised.find(n=>n.originId===db.id),m=planOrganizationTransfer(ec,team.id,dest2.id,3);
+  setState(m.next);
+  link=buildSvg('preview').interactionLinks.find(l=>l.placement);
+  assert(link?.fromId===team.id&&buildIndex().get(link.toId).layer===3,'#134 係の所属・レイヤー変更を実在端点に表示');
+}
+
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
 
