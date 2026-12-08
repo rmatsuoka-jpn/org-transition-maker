@@ -488,7 +488,7 @@ async function main() {
     assert(!(await page.locator('#impRun').isDisabled()));await click('#impRun');
     if(await page.locator('#actionChoices [data-choice="none"]').isVisible())await click('#actionChoices [data-choice="none"]');
     assert(await page.evaluate(()=>!state.meta.settings.visibleLayers[0]&&state.current.some(n=>n.layer===1)&&state.current.some(n=>n.layer===2)));
-    await click('[data-menu="mView"]');await click('#chkLayer1');await page.keyboard.press('Escape');
+    await click('[data-menu="mView"]');await click('#chkLayer1 + span');await page.keyboard.press('Escape');
     assert(await page.evaluate(()=>state.meta.settings.visibleLayers[0]&&JSON.parse(localStorage.getItem(STORE_KEY)).meta.settings.visibleLayers[0]));
     const savedThree=await download('mFile','#btnSave','133-three.json');
     assert.deepEqual(JSON.parse(savedThree),await snapshot());
