@@ -25,7 +25,7 @@ PowerPointで図形や矢印を手作業で並べる手間をなくし、引き�
 
 ### 実務利用（HTMLダウンロード）
 
-1. [Releases（リリース）](https://github.com/rmatsuoka-jpn/org-transition-maker/releases) から、利用する正式版の `org-transition-maker.html` と対応する操作マニュアル（PDF）をダウンロードします。v2.0.1ではv2.0.0のPDFを共用します。
+1. [最新版の本体HTML（必須）](https://github.com/rmatsuoka-jpn/org-transition-maker/releases/latest/download/org-transition-maker.html) を保存します。操作マニュアル（必要な方）は[最新版Release](https://github.com/rmatsuoka-jpn/org-transition-maker/releases/latest)のAssetsから対応PDFを取得してください。v2.0.1ではv2.0.0のPDFを共用します。今後の新配布契約はHTML・PDFの2添付です。Source code（zip/tar.gz）は利用者向けではありません。
 2. ダブルクリックしてブラウザ（Microsoft Edge／Google Chrome 推奨）で開きます。
 3. 初回はタイトルに「（サンプル）」が付いた見本と案内が表示されます。［サンプルで試す（チュートリアル）］、［新規作成（サンプルあり）］、［新規作成（白紙）］から選びます。案内を閉じて見本のまま続けることもできます。保存データを復元した場合は案内を出しません。
 

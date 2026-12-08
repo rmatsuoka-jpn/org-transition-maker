@@ -9,8 +9,8 @@
 ### まずはこちら
 
 - **[ブラウザで試す（体験版）](https://rmatsuoka-jpn.github.io/org-transition-maker/)**
-- **[ダウンロード（配布版）](https://github.com/rmatsuoka-jpn/org-transition-maker/releases)**
-- **[操作マニュアル（PDF・v2.0.0／v2.0.1共用）](docs/manual/manual-v200.pdf)**
+- **[本体HTMLをダウンロード（必須・最新版）](https://github.com/rmatsuoka-jpn/org-transition-maker/releases/latest/download/org-transition-maker.html)**
+- **[操作マニュアル（PDF・必要な方）](https://github.com/rmatsuoka-jpn/org-transition-maker/releases/latest)** — Assetsから対応PDFを取得。[v2.0.1用PDF（旧配布名）](https://github.com/rmatsuoka-jpn/org-transition-maker/releases/download/v2.0.1/manual-v200.pdf)
 
 体験版は開発中の版になる場合があります。架空データだけでお試しください。実務ではReleasesから配布版HTMLと対象版に対応するマニュアルを取得し、所属団体で許可された環境で利用してください。
 
@@ -37,7 +37,7 @@
 
 ## 使い始めるには
 
-1. [Releases](https://github.com/rmatsuoka-jpn/org-transition-maker/releases) から `org-transition-maker.html` と対応する操作マニュアルを取得します。v2.0.1の公開状況はReleasesで確認してください。
+1. 上の本体HTML（必須）を保存します。操作マニュアルは必要に応じて最新版ReleaseのAssetsから取得します。GitHubが自動生成するSource code（zip/tar.gz）は利用者向け配布物ではありません。
 2. HTMLファイルをダブルクリックし、Microsoft EdgeまたはGoogle Chromeで開きます。
 3. 初回はサンプルやチュートリアルで基本操作を試すか、白紙から作成できます。編集は1つの画面（タブ・ブラウザ）で行ってください。
 
@@ -45,7 +45,7 @@
 
 旧正式版（v1.0.0・v1.0.1）の保存JSONは直接開けません。原本を保管し、管理者から個別に入手した独立JSON変換HTMLで変換してから新版で開いてください。変換HTMLはv1.0.xからの移行用で、正式Release・通常ZIPには含めません。
 
-v2.0.1は操作手順・保存形式に変更がないため、[v2.0.0の操作マニュアル（PDF）](docs/manual/manual-v200.pdf)をそのまま使用します。正式Releaseにはv2.0.1本体HTML、既存のmanual-v200.pdf、その2ファイルを収録した通常ZIPを添付します。
+v2.0.1は操作手順・保存形式に変更がないため、[v2.0.0の操作マニュアル（PDF）](docs/manual/manual-v200.pdf)をそのまま使用します。v2.0.1の正式Releaseには本体HTML、既存のmanual-v200.pdf、通常ZIPが添付されています。今後の正式配布は本体HTMLと操作マニュアルPDFの2添付を予定し、操作変更が軽微な場合は承認済みマニュアルを流用します。旧配布物はそのまま残ります。
 
 [詳細操作・仕様ガイド（v2.0.1）](docs/USER_GUIDE.md)
 

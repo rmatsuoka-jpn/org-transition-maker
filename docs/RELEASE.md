@@ -1,6 +1,8 @@
 # リリース（配布）の手順
 
-正式版は GitHub Releases で単一HTMLと同じ版の操作マニュアル（PDF）を配布します。v2.0.0は本体HTML・同版PDF・通常ZIPの3添付とします。独立JSON変換HTMLは正式Release・通常ZIPに含めません。GitHub Pagesはmain追従の体験版であり、正式配布物とは区別します。
+## 現行契約（#140・#141・#143）
+
+今後の正式版はGitHub Releasesで `org-transition-maker.html`（必須）と `manual.pdf`（必要な利用者向け）の2添付を配布する。独自の通常配布ZIPを廃止する。GitHub自動Source code ZIP/TAR、CI artifact ZIP、アプリの部別画像ZIPは別。独立JSON変換HTMLは必要な利用者への管理者個別配布を継続する。過去公開タグ・Release・添付を変更・削除しない。Pagesはmain追従の体験版であり正式配布とは別。初回の新契約実公開・自動照合は#143で実証するまで未確認。
 
 ## 版番号の付け方
 
@@ -18,77 +20,81 @@
 - v2.0.0は[当時のAGENTS.md（固定SHA）](https://github.com/rmatsuoka-jpn/org-transition-maker/blob/53c569fba6deeb25a71e41324c74c817c8016111/AGENTS.md)記載の全10段階の機能PR（#94-Aから#118、追加修正#112を含む）、#122の総合検証・完了承認、利用者文書・リリース関連文書の確定、配布準備、独立最終監査の後、管理者の正式公開承認を経て正式公開済みです（#132、実施履歴）。Pagesはmain追従の体験版を継続し、正式配布版はReleasesで確認します。v1.0.1以前の公開済みタグ・添付を変更しません。
 - #94-Cの独立したschema6→7変換HTMLはv1.0.xからv2.0.0への移行時に限り、必要な利用者に管理者が個別に配布します（2026-12-07管理者方針変更、#94・#130）。従来の第4添付方針に優先し、正式Release・通常ZIPへの添付と継続的な同梱は行いません。変換HTMLと既存検証はリポジトリに保持します。
 
-## 手順
+## 1. 準備・マニュアル判断
 
-1. 対象版のロードマップ・総合確認・操作マニュアル・文書整合の状況を確認します（v1.0.xまでの記録は#19、#64、#78、#85、v2.0.0の機能順序は[当時のAGENTS.md（固定SHA）](https://github.com/rmatsuoka-jpn/org-transition-maker/blob/53c569fba6deeb25a71e41324c74c817c8016111/AGENTS.md)、総合検証は#122、正式配布は#132（実施履歴））。実IME・実マウス・Office・実切断・実LGWAN・印刷等は実施結果と未確認事項を区別し、管理者が配布可否を判断します。v2.0.0の#122では物理印刷を対象外とし、Windows標準印刷プレビュー・代表PDF保存で確認しました（2026-12-07管理者承認）。縮小されたWindows/Office代表試験・LGWAN代表6項目・管理者の実ネットワーク切断確認を採用し、省略項目・未取得の実機証跡は[#122独立総合監査](https://github.com/rmatsuoka-jpn/org-transition-maker/issues/122#issuecomment-7483980542)の範囲を超えて合格扱いしません。
-2. #122の総合検証完了承認と別途の正式配布準備承認後、リリース準備PRで `org-transition-maker.html` の冒頭コメント（`Version x.y.z`）と `const APP_VERSION`、`CHANGELOG.md`、README、USER_GUIDE、同じ版のマニュアルを照合・更新します。編集用Word原本と画面素材・架空データはリポジトリで管理します。
-3. 最終候補HEADのCI、代表動作、HTMLの版・スキーマ・CSP、PDFの対象版と実画面を確認します。対象版の総合検証（v1.0.0は#64、v2.0.0は#122）の結果を活用し、版表示・文書のみの変更では無関係な実機試験を全面再実行しません。
-4. 独立最終確認と管理者承認の後、PRをmainにマージします。最終mainのコミット、CI、配布ファイルの一致を確認します。
-5. GitHub Releasesでドラフトを作成します。
-   - タグ：`vx.y.z`（例：`v1.0.0`）。検証済みのmainのコミットを対象とする。
-   - タイトル：`vx.y.z`
-   - 本文：CHANGELOGの該当版と利用上の注意
-   - 添付：`org-transition-maker.html`、同じ版の操作マニュアルPDF。通常ZIPにはこの2ファイルを格納し、個別添付と一致させる。通常ZIPを含む3添付とし、独立JSON変換HTMLは別途管理者が個別配布する。
-6. VerifyDraftで再取得照合し、最終main・CI/Pages・ドラフトRelease本文・3添付・ZIP内2点・実ハッシュを対象に独立最終監査を実施・記録します。管理者の正式公開承認後にReleaseを公開します。VerifyPublishedで公開タグと実配布物を再照合します。配布ファイルのダウンロード・開封、版番号、Pages反映を確認し、関連Issueに記録します。
-
-## 小規模な更新時の省コスト方針
-
-- 既存のマニュアル原本・画面素材とCI結果を再利用し、操作変更・版番号・利用上の注意だけを更新します。未変更の画面は撮り直さず撮影版を明記します。PDF生成・ZIP・ハッシュ・Release登録はCLIやヘッドレス処理を優先し、GUI自動操作は必要な場合に限ります。
-- GitHub接続で可能な処理はChatGPTと既存CIで行います。実機Office、バイナリ生成・Release登録等の接続でできない処理は、短い人の確認や決まったローカルコマンドに切り分けます。実施不能な確認は未確認と記録し、公開可否は管理者が判断します。
-- 配布ファイルの照合、承認、公開後の再取得確認は省略しません。
-
-### v2.0.1限定のマニュアル流用（#137）
-
-2026-12-08の管理者承認により、操作手順・保存形式を変更しないv2.0.1では既存の承認済み `docs/manual/manual-v200.pdf` をバイト単位でそのまま使用する。Word/PDFの改版・新規生成は不要。README、USER_GUIDE、CHANGELOGに共用を明示し、配布物は本体HTML、`manual-v200.pdf`、`org-transition-maker-v2.0.1.zip` の3添付（ZIP内2点）とする。全照合モードで `-ManualPath docs/manual/manual-v200.pdf` を指定し、承認済みPDFのSHA-256・Git blob、ZIP内と個別添付の一致を確認する。表紙はv2.0.0のままであり、v2.0.1専用マニュアルとは表記しない。この例外はv2.0.1に限定し、以後の更新は別途判断する。独立監査・CI・配布照合・正式公開承認は省略しない。
-
-## 共通リリーススクリプト（#103）
-
-PowerShell 7、git、認証済みGitHub CLI（gh api --slurp対応）を使います。PrepareManualによるWord COM方式のマニュアル作成にはWindowsとMicrosoft Wordが必要です。手動で準備した承認済みPDFも使用できます。入口を `scripts/release.ps1` に統一し、承認を挟む段階ごとに実行します。
-
-### 1. マニュアル準備（PRマージ前）
-
-小規模な変更は承認済み前版Word原本と変更点のMarkdownを再利用し、Word COMを非表示で実行します。例（版番号は次回に読み替え、変更点原稿を先に用意）：
-
+- 管理者の正式配布準備開始承認を別途得る。対象版の総合確認・既存実機条件・未確認事項を確認。実IME・Office・実切断・LGWAN・印刷などの必要範囲は既存承認と変更リスクに従い、無関係な全項目を繰り返さない。CI成功で実機未確認を代用しない。
+- 操作の大幅変更、従来手順が通用しない新機能ではマニュアルを改版。操作影響なし・軽微な場合は直前の承認済みWord/PDF原本をバイトそのまま流用し、版番号合わせだけの表紙・ファイル名変更や再生成・版面監査をしない。小さな補足はREADME/USER_GUIDE/CHANGELOG。重大誤記・安全性・適用性疑義は管理者と協議。原本のパス・実版・適用版・流用/改版理由・承認参照・Git blob/SHA-256を準備PRで独立確認する。
+- 改版時のみ必要なWord/PDF生成・版面監査を行う。PrepareManualは従来どおりWindows/Word COMで実行可能。既存原本を変更しない。
 ```powershell
 pwsh -NoProfile -File scripts/release.ps1 -Mode PrepareManual -FromVersion 1.0.1 -Version 1.0.2 -ChangeNotes docs/manual/v102-changes.md
 ```
 
 既存原本を保持して新しいDOCX・PDFを生成します。版表記は表紙・ヘッダー・フッターのみ更新し、過去の変更記録を一律置換しません。変更点を追記し、保存済みDOCXを別のWordセッションでPDF変換します。確認済み原稿の変更とPDF生成の自動化であり、スクリーンショットやマニュアル本文の正しさを自動判断するものではありません。表紙・変更頁・歴史的な版表記・原本・PDFを確認し、READMEリンク・CHANGELOG・HTML版を整合させ、PRで承認してからマージします。4階層対応等の大きな変更は必要な本文・画像を修正し、手動で同版PDFを準備しても構いません。既存候補は上書きしません。旧版専用スクリプトは記録として維持します。
 
-### 2. 配布準備・照合（PRマージ・CI成功後）
 
-検証済みmainの完全SHA・保存スキーマ・成功したmainの検証CI/Pages run ID・承認済み同版PDFのSHA-256を指定します。PDF標準パスは `docs/manual/manual-v101.pdf` のように版番号のドットを除いたものです。必要に応じて `-ManualPath` で指定します。
+- 準備PRでHTMLのVersion/APP_VERSION/SCHEMA_VERSION・CHANGELOGの `## vx.y.z` 節・README・USER_GUIDE・マニュアルを整合。正式配布準備PRに限って `docs/release-plan.json` を置く。次回版は別決定であり、今回の開発PRで作らない。
+- リリース計画の必須項目：version（アプリ版）、schema（整数）、manualPath（docs/manual/内の承認PDF原本）、manualVersion（実版）、manualSha256（64桁小文字）、flowContract（整数2）、managementIssue（配布管理Issue番号）、manualReason（改版/流用理由）、manualApproval（承認参照）。未知・重複キー、欠落、不正値、パス逸脱は拒否。計画識別子は承認SHA内のGit blob SHA。自己参照SHAは入れない。
+- 準備PRの独立最終確認・管理者マージ承認後、最終mainの完全SHA・同SHAの最新成功main push verify.yml/Pages run/attemptを確認。準備から公開後照合までは通常main、候補、タグ、設定を変更しない。
 
+## 2. Prepare（通常の実行操作①）
+
+- SettingsのRelease immutabilityが有効であることを確認。初回・変更時の記録を活用できるが有効性不明なら停止。管理者の明示的な準備承認を最終SHA/計画に拘束してAIが配布管理Issueに追記（下記）。承認の代理判断はしない。
+- Actions「正式配布準備・照合」（release.yml）のRun workflow、main、mode=Prepare、approved_commit=承認済み完全SHAを指定。release_idは空欄。版・スキーマ・PDF・CI/Pages IDは自動取得。旧ZIP入力は不要。
+- 入口で誤ref・承認欠落・既存Release/tag・失敗/待ち/欠落run・計画不一致を拒否。新規draft作成だけcontents:write、後続照合は読み取り。作成前に再確認し、同一Release IDの2添付を実再取得・hash照合する。作成途中に失敗したdraftは自動修復・削除・上書き・再作成しない。必要時のみ同じSHAと既存Release IDでVerifyDraftを実行（読み取り専用。欠落資産を補わない）。
+- Actionsの最終conclusion=success、terminalのVERIFIED_DRAFT、実artifact ID/digestとmanifest・実ダウンロード・Pages両URLの照合を確認。途中Summaryや残存artifactだけで合格扱いしない。AIが配布管理Issueに事前候補manifest・run/attempt/artifact ID/digest・有効期限を記録し、独立配布監査で実artifactを再取得。最終HEADと候補の同一性、承認・実際の設定・既存実機条件を評価する。
+
+## 3. 正式公開（通常の実行操作②）
+
+- 独立配布監査A判定後、公開直前のmain・候補Release/asset ID、実ファイルhash、本文・タグ状態・immutable設定を再確認。必要ならVerifyDraft。候補変更は再照合・再承認。確認とクリックの間の競合窓は残り、concurrencyは他の手動/API操作をロックしない。
+- 管理者の正式公開承認を別途得てAIが公開前に記録。管理者が対象IDのdraftのみGitHub画面で公開する。自動公開、既存資産編集・削除は禁止。
+- release:publishedでVerifyPublishedが自動起動する。実Release/tag/commit・immutable=true、事前承認manifest、2添付・本文・実ダウンロード、Pagesを読み取り照合。旧正式Releaseは既知ID/tag/commit、pre-releaseは実API属性で対象外。NOT_APPLICABLEは照合成功ではない。
+- AIが自動runの存在、最終conclusion=success、VERIFIED_PUBLISHED、実artifactとhashを確認。未起動/失敗/取消/欠落は未確認として完了保留。同じ承認済み完全SHAとRelease IDを指定しmainからVerifyPublishedを手動実行できる（同一の検証契約、公開後はmainの実行SHAが承認SHAと異なってもよい）。本番イベント不発の理由・代替・管理者判断を記録し、自動化成功と混同しない。公開後不一致は原因調査・新しい版等を別判断。既存公開資産は変更しない。
+- mainが進んだ場合、正式配布の照合は元の承認SHA、Pagesは現在mainの成功run/attemptと両URL実バイトで別判定する。deployment IDの同一性は保証しない。最新run失敗/待ち・途中進行・不一致は保留。承認時のpush CI/Pages証跡を手動runで代用しない。
+- 最新版APIが対象Release ID/tagを返し、latest/downloadの両添付がHTTP 200かつ承認hash一致であることをAIが確認。初回新契約の公開成功まではREADMEのPDF導線をlatest Assetsと旧版明示リンクにし、存在しない固定名へリンクしない。初回照合後に通常文書PRへ統合可能な承認済み更新で固定名PDFリンクを有効化し、切替後にlatestと両実リンクを再確認する。不一致時は切替を止める。
+- #141は初回リンク実確認が残ればopen。#143は次回承認済み正式公開の実動作・自動起動/代替・実ダウンロード・immutable・同一性・操作回数/PC要否/例外を確認するまでopen。通常の実行操作2回（Prepare起動と公開ボタン）は目標、承認自体は省略しない。
+
+## 4. 承認・候補記録の最小契約
+
+単一管理者と明示指示を転記する委任AIを信頼主体とする。GitHub上の同一認証から本人承認とAI転記の会話真正性を独立証明するものではない。権限者自身の意図的改変への耐性は対象外。専用branch/hash chain/多重保存は設けない。管理者の判断とAIの記録は区別する。
+
+配布管理Issueのコメント冒頭に `OTM-RELEASE-APPROVAL`、次行以降にJSONオブジェクト（コードフェンスなし）。共通項目は type、repo、issue、tag、commit（完全SHA）、planBlob（承認計画Git blob）、approvalText（管理者の明示指示原文）、approvalSource（administrator または ai-transcription）、recordedBy（rmatsuoka-jpn）、approvalTime（ISO時刻）、scope。実API comment ID/author ID/created_at/updated_atを確認する。準備承認と公開承認は別記録。
+
+| 種類（type） | 必須追加項目 |
+|---|---|
+| PREPARE_APPROVED | scope=prepare、immutableConfirmed=true（実設定確認済み） |
+| PUBLISH_APPROVED | scope=publish、releaseId、prepareCommentId、runId、runAttempt、artifactId、artifactDigest（sha256:接頭辞付き）、artifactExpiresAt、auditCommentId、manifest（公開前実artifactのmanifest.jsonの完全値） |
+| REVOKED | targetCommentId（取消対象）、共通の対象・承認原文・主体。訂正は取消後に新承認を追記 |
+
+独立配布監査の記録は同じIssueに `OTM-RELEASE-AUDIT` 改行＋JSON（result=A、commit、releaseId、runId、runAttempt、artifactId、artifactDigest）。独立監査の評価内容は通常のレビュー記録を参照する。公開前の順序は準備承認→成功候補run→独立監査→公開承認→公開。欠落・矛盾・編集・取消・順序不明は停止。事後承認で遡及しない。artifact有効時は実archive/digest/manifestと実添付を再取得照合。期限切れ時は公開前に記録したmanifest・成功run/attempt・監査・承認済みGit blobを確認し、再取得不能を明記。不足時は保留。現Releaseのdigestを期待値にしない。コメントの削除等の完全検出は保証しない。
+
+## 5. 権限と検証
+
+- 既定の読み取り設定を維持。release.ymlはcontents/actions/issues読み取り、信頼済みmainの新規draft作成jobのみcontents:write。固定SHA Action、persist-credentials=false、PAT/secret/外部サービスなし。追加権限/設定変更は別承認。タグ由来コードは自己検査より先に起動するため単一管理者・信頼済みrefと既存保護を前提とする。旧workflowの起動停止はマージ後運用開始前に確認し、起動可能なら停止して別協議する。
+- verify.ymlの既存関数・旧3/4添付検証・ブラウザ・依存監査・集計・成果物を維持。新2添付・実Git blob・承認/候補・最新run・CLI入口・権限/終端等の代表異常系を非破壊fixtureで検証。試験目的で実Release/tagを作成しない。
+- リリース失敗時は現資産変更禁止。hashは同一性を確認するものであり、公開元の真正性やアプリの安全性を単独で保証しない。
+- 旧3/4添付のVerifyDraft/VerifyPublished・PrepareManualを保持。旧Prepareは停止し、旧v201 workflowは履歴のみ。過去版の照合では当時の入力を使用するが、既存資産は変更しない。
 例（v1.0.1の既存ドラフトを読み取り専用で確認）：
 
 ```powershell
 pwsh -NoProfile -File scripts/release.ps1 -Mode VerifyDraft -Version 1.0.1 -Commit e76b458b7f0dfb85d29935c0b6d38ccb85e707ee -SchemaVersion 6 -VerifyRunId 47458641715 -PagesRunId 47458641710 -ExpectedPdfSha256 d336f9378c136ada0b2d1ae1b9b0cf4efd4e7f4ff0e607918ef80bc47ac7dd65 -ExpectedZipSha256 c686e9b27f3c4b5dc0f81495b04d84b1ceb22899f8fe448797ee59673dc25a2f
 ```
 
-- `Prepare`：コミット・CI・版・PDF・Git blobを確認し、ZIPとハッシュ付き本文を生成、新規ドラフトだけを作成して再取得照合します。既存Release・タグがあれば中止。新規作成時のZIP期待ハッシュは通常不要です。
-- `VerifyDraft`：既存ドラフトを再取得して照合するだけ。Release変更不可設定を確認し、管理者の正式公開承認後に `gh release edit v1.0.1 --repo rmatsuoka-jpn/org-transition-maker --draft=false`（対象版に読み替え）を別途実行します。
-- `VerifyPublished`：公開済みReleaseの実タグ・変更不可状態・承認済みドラフトZIPハッシュ（必須）・添付・再取得内容を照合します。変更不可が利用できない場合の例外は管理者承認を得てから `-AllowMutablePublishedRelease` を指定します。
-- 作業ツリーを変更せず、一時ディレクトリに候補・照合用ファイルを残します。失敗時は記録を確認し、既存ドラフトがある場合はVerifyDraftで確認します。自動公開・上書き・削除はしません。GitHub認証情報はghで管理します。
-- 初回の共通化はWindowsでの代表確認まで未検証として扱います。旧版の正式配布物は変更せず、次回の実配布で作成モードを確認します。無関係な全機能再検証は不要ですが、正式配布には対象mainの成功したpush CIとPagesが必須です。
 
-## 配布物の整合性確認（#96）
+## 6. 利用者への案内
 
-正式公開の前に、検証済みのmainコミットとタグの対象が一致すること、添付するHTML・PDF（ZIPがある場合はその内容）が検証済みファイルと一致することを確認します。
-
-- 配布候補の各ファイルについてSHA-256を計算し、ファイル名と値を記録します。Windows PowerShellでは `Get-FileHash -Algorithm SHA256 -LiteralPath 'ファイル名'`、Linuxでは `sha256sum ファイル名` を使用できます。
-- GitHubが各Release assetに記録するSHA-256（digest）と配布候補の値を照合し、Release本文にも各配布ファイルのSHA-256を記載します。公開後にReleaseからファイルを再取得し、記録した値と照合します。ZIPを配布する場合は展開し、個別添付と内容が一致することも確認します。
-- Releaseの変更不可設定（SettingsのReleases）を次回公開前に確認します。既存の公開済みReleaseに遡及適用されるとはみなさず、利用できない場合は管理者承認なしに公開済みのタグや添付を差し替えない運用とします。修正は原則として新しい版で公開します。
-- 版、タグの対象コミット、公開後の照合結果、未確認事項を関連PRまたはIssueに記録します。ハッシュ照合はファイルの同一性の確認であり、公開元の真正性やアプリの安全性を単独で保証するものではありません。
-
-## 利用者への案内
-
-正式ReleaseからHTMLと同版PDFを取得し、HTMLをMicrosoft EdgeまたはGoogle Chromeで開きます。所属団体の情報管理ルールに従い、実務データは許可された環境で扱ってください。体験版では架空データのみ利用します。
-
+HTMLをMicrosoft EdgeまたはGoogle Chromeで開く。所属団体の情報管理ルールに従い実務データは許可された環境で扱う。体験版では架空データのみ利用する。
 再編集にはJSONが必要です。更新前にJSONを別途保管してください。v2.0.0本体は旧JSONを直接読み込めません。v1.0.0/v1.0.1のJSONが必要な場合は旧版で保存し、管理者から個別に入手した#94-Cの独立変換HTMLで新しいファイルに変換してから新版で再開します。旧原本・旧自動保存は上書きせず、変換不能時は中止します。新版のJSON往復・同梱見本・旧形式拒否を確認します。
 
 
-### v2.0.0の移行用JSON変換HTML（管理者による個別配布）
-Prepare・VerifyDraft・VerifyPublishedの各モードでは `-IncludeJsonConverter` を指定しません。既存の3添付経路を使用し、正式配布時にschema7での3添付・ZIP内2点の実照合を確認します。変換HTMLのリポジトリ内保持と既存3/4添付非破壊テストは維持し、既存CI内の3/4添付非破壊テストの成功条件は免除しません。今回の実配布候補で第4添付を作成・照合する試験は不要です。管理者が個別配布する際は、対象コミットの `org-transition-json-converter.html` と本体のschema整合、旧原本保護、Git blob・SHA-256を確認し、配布するファイルの同一性を確認します。正式Releaseのasset digestとは分けて扱います。
+
+独立変換HTMLは管理者が個別配布し、対象コミットの本体schema整合・旧原本保護・Git blob/SHA-256を確認する。既存の変換機能と旧3/4添付非破壊テストを維持する。
+
+## 過去の記録（現行手順ではない）
+
+以下のv2.0.0/v2.0.1の3添付・通常ZIP・手動3runは当時の契約。既存記録は保持し、新規配布には上記を適用する。#132・#137と当時のPR・Actionsが実施結果の正本。
+### v2.0.1限定のマニュアル流用（#137）
+
+2026-12-08の管理者承認により、操作手順・保存形式を変更しないv2.0.1では既存の承認済み `docs/manual/manual-v200.pdf` をバイト単位でそのまま使用する。Word/PDFの改版・新規生成は不要。README、USER_GUIDE、CHANGELOGに共用を明示し、配布物は本体HTML、`manual-v200.pdf`、`org-transition-maker-v2.0.1.zip` の3添付（ZIP内2点）とする。全照合モードで `-ManualPath docs/manual/manual-v200.pdf` を指定し、承認済みPDFのSHA-256・Git blob、ZIP内と個別添付の一致を確認する。表紙はv2.0.0のままであり、v2.0.1専用マニュアルとは表記しない。この例外はv2.0.1に限定し、以後の更新は別途判断する。独立監査・CI・配布照合・正式公開承認は省略しない。
 
 
 ## v2.0.0 配布前後チェックリスト（#122・#128・#130・#132）
