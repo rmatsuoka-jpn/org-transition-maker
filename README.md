@@ -10,11 +10,11 @@
 
 - **[ブラウザで試す（体験版）](https://rmatsuoka-jpn.github.io/org-transition-maker/)**
 - **[ダウンロード（配布版）](https://github.com/rmatsuoka-jpn/org-transition-maker/releases)**
-- **[操作マニュアル（PDF・v2.0.0）](docs/manual/manual-v200.pdf)**
+- **[操作マニュアル（PDF・v2.0.0／v2.0.1共用）](docs/manual/manual-v200.pdf)**
 
-体験版は開発中の版になる場合があります。架空データだけでお試しください。実務ではReleasesから配布版HTMLと同じ版のマニュアルを取得し、所属団体で許可された環境で利用してください。
+体験版は開発中の版になる場合があります。架空データだけでお試しください。実務ではReleasesから配布版HTMLと対象版に対応するマニュアルを取得し、所属団体で許可された環境で利用してください。
 
-## 主な機能（v2.0.0）
+## 主な機能（v2.0.1）
 
 | できること | 内容 |
 | --- | --- |
@@ -33,11 +33,11 @@
 
 ![6レイヤーを切り替える表示設定](docs/images/readme/v200-layer-settings.png)
 
-*局・部・課・係・業務・詳細の表示切替。画像は総合検証CIで取得したv2.0.0-dev.1の実画面抜粋で、正式版とは版表示のみが異なります。*
+*局・部・課・係・業務・詳細の表示切替。画像は総合検証CIで取得したv2.0.0-dev.1の実画面抜粋で、v2.0.1でも基本操作は同じです。*
 
 ## 使い始めるには
 
-1. [Releases](https://github.com/rmatsuoka-jpn/org-transition-maker/releases) から `org-transition-maker.html` と同じ版の操作マニュアルを取得します。v2.0.0の公開状況はReleasesで確認してください。
+1. [Releases](https://github.com/rmatsuoka-jpn/org-transition-maker/releases) から `org-transition-maker.html` と対応する操作マニュアルを取得します。v2.0.1の公開状況はReleasesで確認してください。
 2. HTMLファイルをダブルクリックし、Microsoft EdgeまたはGoogle Chromeで開きます。
 3. 初回はサンプルやチュートリアルで基本操作を試すか、白紙から作成できます。編集は1つの画面（タブ・ブラウザ）で行ってください。
 
@@ -45,13 +45,13 @@
 
 旧正式版（v1.0.0・v1.0.1）の保存JSONは直接開けません。原本を保管し、管理者から個別に入手した独立JSON変換HTMLで変換してから新版で開いてください。変換HTMLはv1.0.xからの移行用で、正式Release・通常ZIPには含めません。
 
-v2.0.0の[操作マニュアル（PDF）](docs/manual/manual-v200.pdf)。正式Releaseには本体HTMLと同版PDF、その2ファイルを収録した通常ZIPを添付します。
+v2.0.1は操作手順・保存形式に変更がないため、[v2.0.0の操作マニュアル（PDF）](docs/manual/manual-v200.pdf)をそのまま使用します。正式Releaseにはv2.0.1本体HTML、既存のmanual-v200.pdf、その2ファイルを収録した通常ZIPを添付します。
 
-[詳細操作・仕様ガイド（v2.0.0）](docs/USER_GUIDE.md)
+[詳細操作・仕様ガイド（v2.0.1）](docs/USER_GUIDE.md)
 
 ### 基本の作業手順
 
-v2.0.0の基本の流れは、現行の組織・業務を入力 → ファイルの「組織改正・引き継ぎ」で改正後へコピー → 改正後を編集・移管 → チェック → 保存・出力です。再編集するためにはJSONで保存してください。
+v2.0.1の基本の流れは、現行の組織・業務を入力 → ファイルの「組織改正・引き継ぎ」で改正後へコピー → 改正後を編集・移管 → チェック → 保存・出力です。再編集するためにはJSONで保存してください。
 
 v1.0.1の操作は[同版の操作マニュアル（PDF）](docs/manual/manual-v101.pdf)をご覧ください。
 
