@@ -1463,7 +1463,22 @@ async function main() {
       await menu('mExport','#btnPrint');
       const print=await page.locator('#printArea .printPage').evaluateAll(els=>els.map(el=>el.innerHTML));
       assert(print.length&&print.join('').includes('組織自体・'));for(let i=0;i<print.length;i++)await fs.writeFile(path.join(out,'134-print-'+(i+1)+'.svg'),print[i]);
-      await page.pdf({path:path.join(out,'134-print.pdf'),preferCSSPageSize:true,printBackground:true});
+      // 先行テストが使用したpageのCDP印刷状態を引き継がない、新しいページで同じ本体の印刷DOMからPDFを出力する。
+      const printPage=await context.newPage();
+      try{
+        printPage.on('pageerror',e=>report.errors.push('134 print: '+e.message));
+        printPage.on('console',m=>{if(m.type()==='error')report.errors.push('134 print: '+m.text());});
+        await printPage.addInitScript(()=>{window.print=()=>{};});
+        await printPage.goto(pathToFileURL(path.join(root,'org-transition-maker.html')).href);
+        if(await printPage.locator('#newProjectDlg[open]').count())await printPage.locator('#projectCancel').click();
+        await printPage.evaluate(s=>{window.print=()=>{};setState(structuredClone(s));renderAll();},after);
+        await printPage.evaluate(()=>document.fonts.ready);
+        await printPage.evaluate(()=>doPrint());
+        const printAgain=await printPage.locator('#printArea .printPage').evaluateAll(els=>els.map(el=>el.innerHTML));
+        assert.deepEqual(printAgain,print);
+        await printPage.pdf({path:path.join(out,'134-print.pdf'),preferCSSPageSize:true,printBackground:true});
+        report.csp.push(...await printPage.evaluate(()=>window.__ciCsp||[]));
+      }finally{await printPage.close();}
       await page.evaluate(()=>document.querySelector('#printArea').innerHTML='');
       assert.deepEqual(await snapshot(),after);
       report.placement134=actual;await fs.writeFile(path.join(out,'134-result.json'),JSON.stringify(actual,null,2));
