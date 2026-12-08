@@ -69,8 +69,18 @@ jobs:
           New-Item -ItemType Directory -Path evidence | Out-Null
           gh release download v2.0.1 --repo rmatsuoka-jpn/org-transition-maker --dir evidence
           if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
-          gh api repos/rmatsuoka-jpn/org-transition-maker/releases/tags/v2.0.1 > evidence/release.json
+          $raw = gh api --paginate --slurp 'repos/rmatsuoka-jpn/org-transition-maker/releases?per_page=100'
           if ($LASTEXITCODE -ne 0) { throw 'Metadata retrieval failed' }
+          $release = @($raw | Out-String | ConvertFrom-Json -NoEnumerate | ForEach-Object { foreach ($page in $_) { foreach ($item in $page) { if ($item.tag_name -ceq 'v2.0.1') { $item } } } })
+          if ($release.Count -ne 1) { throw 'Expected exactly one release' }
+          $release[0] | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath evidence/release.json -Encoding utf8
+          $expectedHtml = (Get-FileHash -LiteralPath evidence/org-transition-maker.html -Algorithm SHA256).Hash
+          foreach ($name in @('index.html','org-transition-maker.html')) {
+            $url = 'https://rmatsuoka-jpn.github.io/org-transition-maker/' + $(if ($name -eq 'index.html') { '' } else { $name })
+            $out = 'evidence/pages-' + $name
+            curl --fail --silent --show-error --location --max-time 60 --output $out $url
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash -cne $expectedHtml) { throw 'Pages content mismatch' }
+          }
           Get-FileHash -Algorithm SHA256 evidence/* | Format-Table -AutoSize
       - name: 独立照合用の実配布物
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -104,8 +114,18 @@ jobs:
           New-Item -ItemType Directory -Path evidence | Out-Null
           gh release download v2.0.1 --repo rmatsuoka-jpn/org-transition-maker --dir evidence
           if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
-          gh api repos/rmatsuoka-jpn/org-transition-maker/releases/tags/v2.0.1 > evidence/release.json
+          $raw = gh api --paginate --slurp 'repos/rmatsuoka-jpn/org-transition-maker/releases?per_page=100'
           if ($LASTEXITCODE -ne 0) { throw 'Metadata retrieval failed' }
+          $release = @($raw | Out-String | ConvertFrom-Json -NoEnumerate | ForEach-Object { foreach ($page in $_) { foreach ($item in $page) { if ($item.tag_name -ceq 'v2.0.1') { $item } } } })
+          if ($release.Count -ne 1) { throw 'Expected exactly one release' }
+          $release[0] | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath evidence/release.json -Encoding utf8
+          $expectedHtml = (Get-FileHash -LiteralPath evidence/org-transition-maker.html -Algorithm SHA256).Hash
+          foreach ($name in @('index.html','org-transition-maker.html')) {
+            $url = 'https://rmatsuoka-jpn.github.io/org-transition-maker/' + $(if ($name -eq 'index.html') { '' } else { $name })
+            $out = 'evidence/pages-' + $name
+            curl --fail --silent --show-error --location --max-time 60 --output $out $url
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash -cne $expectedHtml) { throw 'Pages content mismatch' }
+          }
           Get-FileHash -Algorithm SHA256 evidence/* | Format-Table -AutoSize
       - name: 独立照合用の実配布物
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
