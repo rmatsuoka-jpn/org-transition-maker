@@ -993,6 +993,26 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
   assert(link?.fromId===team.id&&buildIndex().get(link.toId).layer===3,'#134 係の所属・レイヤー変更を実在端点に表示');
 }
 
+// #136 保護域の直接検証。架空の局所座標で正当な交点と保護域を区別する。
+{
+  const probe=(obstacles,pieces=[],junctions=[])=>{
+    const a={x:100,y:50,top:30,bottom:70,col:0,dir:1};
+    const item={l:{fromId:'a',toId:'b',fromKind:'organization',toKind:'organization'},a:{...a,x:180,y:20},b:{x:260,y:20},aAccess:{actual:a,original:a,jog:116}};
+    const ctx={accessObstacles:obstacles,anchors:{org:{a},box:{},task:{}},lines:['既存経路'],
+      structureGeometry:pieces.length?[{pieces,junctions,safeCut:true,lineIndex:0,bounds:accessBounds(pieces.flatMap(p=>[p.a,p.b,...(p.q?[p.q]:[])]))}]:[]};
+    const widths={current:[16,24,24,24,24],revised:[16,24,24,24,24]};
+    const plan=planOrganizationAccess(ctx,[item],{positions:{}},{XL:[0],XR:[0],W:[100]},widths,emptyStructureWidths(),false);
+    return {plan,y:item.aAccess.actual.y,svg:ctx.lines[0]};
+  };
+  const obstacle=probe([{rect:[108,48,110,52]}]);
+  assert(!obstacle.plan.failed&&Math.abs(obstacle.y-50)>=8,'#136 注記等の保護矩形は切断せず端子回避');
+  const bridge=probe([],[{a:[112,36],b:[120,36],q:[116,30]}]);
+  assert(bridge.plan.failed&&bridge.svg==='既存経路','#136 Q橋の保護域では既存経路を切らない');
+  const branch=probe([],[{a:[104,35],b:[160,35]}],[[116,35]]);
+  assert(branch.plan.failed&&branch.svg==='既存経路','#136 真分岐の保護域では切断しない');
+  const cross=probe([],[{a:[104,35],b:[160,35]}],[[104,35],[160,35]]);
+  assert(!cross.plan.failed&&cross.svg.includes('M104,35 L113,35 M119,35 L160,35'),'#136 非接続直交交点だけ6px切れ目・残枝維持');
+}
 // #136 原事象：業務非表示・課揃え、移管課と残留課・受入課。
 {
   const d=defaultState(),a=mkNode(2,'架空A部'),b=mkNode(2,'架空B部');

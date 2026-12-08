@@ -1738,6 +1738,56 @@ async function main() {
       }
       await snap('136-two-explicit');
       pass('#136 近接明示2本の3線種・左右の実クリック/右クリック');
+      // 密集例は全頁を基準へ戻し、印刷前の選択を実UIで確認する。
+      const densePrint=await page.evaluate(f=>{
+        const s=structuredClone(f.data),dest=s.revised.at(-1);
+        for(let i=0;i<6;i++){const n=mkNode(3,'架空密集先'+i);n.children=[mkNode(4,'架空係')];dest.children.push(n);s.links.push({id:newObjectId(s),relation:'organization',fromId:f.from,toId:n.id,color:''});}
+        setState(s);ui.selected=null;setPanelOpen(false);renderAll();
+        const base=makePrintPagesBase(),out=makePrintPages();window.__print136=0;window.print=()=>{window.__print136++;};
+        return {pages:out?.length,all:!!base&&out?.length===base.length&&out.every((p,i)=>p.accessFallback&&p.svg===base[i].svg&&p.W===base[i].W&&p.H===base[i].H)};
+      },fixture);
+      assert(densePrint.pages>1&&densePrint.all,'#136 密集印刷全頁が基準一致');
+      const denseBefore=await snapshot();
+      await page.evaluate(()=>doPrint());await page.locator('#actionDlg[open]').waitFor();
+      assert((await page.locator('#actionSummary').innerText()).includes('従来の経路'));
+      await page.locator('#actionDlg[open] [data-choice="cancel"]').click();
+      assert.equal(await page.evaluate(()=>window.__print136),0);
+      await page.evaluate(()=>doPrint());await page.locator('#actionDlg[open] [data-choice="print"]').click();
+      assert.equal(await page.evaluate(()=>window.__print136),1);
+      assert.equal(await page.locator('#printArea .printPage').count(),densePrint.pages);
+      await page.evaluate(()=>{document.querySelector('#printArea').innerHTML='';window.print=()=>{};});
+      assert.deepEqual(await snapshot(),denseBefore);
+      pass('#136 密集印刷の全頁基準復帰・事前警告・中止と続行');
+      // 通常改善と密集復帰が混在する部別ZIP。各実PNG生成に渡るSVGを基準と照合。
+      const zipCase=await page.evaluate(()=>{
+        const d=defaultState(),a=mkNode(2,'架空A部'),b=mkNode(2,'架空B部'),c=mkNode(2,'架空C部'),e=mkNode(2,'架空D部');
+        const section=name=>{const n=mkNode(3,name);n.children=[mkNode(4,'架空係')];return n;};
+        const moved=section('架空移管課'),dense=section('架空密集課');a.children=[moved,section('架空残留課')];b.children=[section('架空受入課')];c.children=[dense,section('架空残留課')];e.children=[section('架空受入課')];d.current=[a,b,c,e];
+        const s=schema7PlanCopy(d),dest=s.revised.find(n=>n.originId===b.id),src=s.revised.find(n=>n.originId===a.id),dest2=s.revised.find(n=>n.originId===e.id),src2=s.revised.find(n=>n.originId===c.id);
+        dest.children.unshift(src.children.shift());dest2.children.unshift(src2.children.shift());
+        for(let i=0;i<6;i++){const n=section('架空密集先'+i);dest2.children.push(n);s.links.push({id:newObjectId(s),relation:'organization',fromId:dense.id,toId:n.id,color:''});}
+        Object.assign(s.meta.settings,{visibleLayers:[true,true,true,true,false,true],alignLevel:3,arrowStyle:'curve'});
+        setState(s);ui.selected=null;setPanelOpen(false);ui.slideExport=true;renderAll();
+        const plan=departmentExportPlan('current','all'),layouts=plan.map(deptScope=>imageLayout({deptScope},true)),baseline=plan.map(deptScope=>imageLayout({deptScope,accessBaseline:true},true));
+        const original=toPngBlob,seen=[];window.__routingZip136={original,seen};
+        toPngBlob=async layout=>{const base=baseline[seen.length];seen.push(!!base&&layout.svg===base.svg&&layout.W===base.W&&layout.H===base.H&&layout.W*9===layout.H*16);return original(layout);};
+        return {count:plan.length,improved:layouts.filter(p=>!p.accessFallback&&p.accessPlan?.changed).length,fallback:layouts.filter(p=>p.accessFallback).length};
+      });
+      try{
+        assert(zipCase.improved>0&&zipCase.fallback>0,'#136 通常改善と密集復帰の混在fixture');
+        const before=await snapshot();
+        await menu('mExport','#btnDeptZip');
+        await page.locator('input[name="zipSide"][value="current"]').check();await page.locator('input[name="zipRange"][value="all"]').check();
+        const [zip]=await Promise.all([page.waitForEvent('download',{timeout:90000}),click('#deptZipRun')]);
+        await zip.saveAs(path.join(out,'136-fallback-departments.zip'));assert.equal(await zip.failure(),null);
+        await page.waitForFunction(()=>!ui.zipBusy);
+        const actual=await page.evaluate(()=>({seen:window.__routingZip136.seen,warning:document.querySelector('#toast').textContent}));
+        assert.equal(actual.seen.length,zipCase.count);assert(actual.seen.every(Boolean)&&actual.warning.includes('従来の経路'),'#136 16:9部別ZIP全対象の基準復帰と警告');
+        const bytes=await fs.readFile(path.join(out,'136-fallback-departments.zip'));
+        assert.equal(bytes.readUInt32LE(0),0x04034b50);assert.equal(bytes.readUInt16LE(bytes.length-12),zipCase.count);
+        assert.deepEqual(await snapshot(),before);report.routingZip136={...zipCase,allBaseline:true,warning:true};
+      }finally{await page.evaluate(()=>{toPngBlob=window.__routingZip136.original;delete window.__routingZip136;ui.slideExport=false;});}
+      pass('#136 16:9部別ZIP全対象の基準復帰・実PNG生成・警告・正本保護');
       // 異なる既存対応行をまたぐ実組織リンク。ページ番号を直接与えない。
       const ids=await page.evaluate(()=>{
         const d=defaultState();
