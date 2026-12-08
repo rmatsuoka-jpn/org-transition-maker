@@ -923,11 +923,27 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
     assert(view.anchors.org[section.id]&&view.anchors.org[copy.node.id]&&out.legendUsed.has('organization-outer'),'#134 実組織端点・出力凡例');
     assert(JSON.stringify(state)===original,'#134 描画は保存データを変更しない');
   }
+  // P2-01：保存リンクが空でも、折りたたみで省略する所属変更を数える。
+  setState(structuredClone(after));
+  state.meta.settings.visibleLayers=[true,true,true,true,true,true];
+  const foldedBefore=JSON.stringify(state),F=buildIndex(),previewBefore=buildSvg('preview').svg,exportBefore=buildSvg('export').svg;
+  const scopeIds=[a.id,target.id];
+  assert(scopeIds.every(id=>deptFoldCounts(F.get(id).node,F).links===1),'#134 P2-01 所属変更の省略件数は両端の所属で各1本');
+  assert(deptFoldCounts(F.get(b.id).node,F).links===0,'#134 P2-01 無関係な所属は0本');
+  for(const id of scopeIds){
+    ui.foldedDepts.add(id);
+    const folded=buildSvg('edit');
+    assert(folded.svg.includes('遷移リンク 1本（省略）')&&!folded.interactionLinks.some(l=>l.placement),'#134 P2-01 片側・両側折りたたみで実線を省略し件数表示');
+  }
+  assert(buildSvg('preview').svg===previewBefore&&buildSvg('export').svg===exportBefore&&JSON.stringify(state)===foldedBefore,'#134 P2-01 折りたたみはプレビュー・出力・正本に影響しない');
+  ui.foldedDepts.clear();assert(buildSvg('edit').interactionLinks.filter(l=>l.placement).length===1,'#134 P2-01 展開で所属変更線を復元');
   setState(before);assert(!buildSvg('preview').interactionLinks.length,'#134 通常継続には不要な線なし');
+  assert(deptFoldCounts(buildIndex().get(a.id).node,buildIndex()).links===0,'#134 P2-01 継続は省略件数に追加しない');
   const hidden=structuredClone(after);hidden.meta.settings.hidden=[target.id];setState(hidden);
   assert(!buildSvg('preview').interactionLinks.length,'#134 非表示の所属に線を描かない');
   const explicit=structuredClone(after);explicit.links=[{id:newObjectId(explicit),fromId:section.id,toId:copy.node.id,relation:'organization',color:''}];
   setState(explicit);assert(buildSvg('preview').interactionLinks.length===1,'#134 同じ組織明示リンクと二重描画しない');
+  assert([a.id,target.id].every(id=>deptFoldCounts(buildIndex().get(id).node,buildIndex()).links===1),'#134 P2-01 同じ組織明示リンクとの二重計上なし');
 }
 
 // #134 業務混在・同じ端点の異種関係・非表示投影・上位所属変更。
@@ -940,6 +956,8 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
   // 同じ実組織端点の業務包括と所属変更は異なる意味。個別詳細も保持する。
   next.links.push({id:newObjectId(next),fromId:sc.id,toId:copy.node.id,relation:'coverage',color:''});
   next.links.push({id:newObjectId(next),fromId:detail.id,toId:rDetail.node.id,relation:'individual',color:''});
+  setState(structuredClone(next));
+  assert([a.id,target.id].every(id=>deptFoldCounts(buildIndex().get(id).node,buildIndex()).links===3),'#134 P2-01 所属変更・業務包括・個別詳細を別関係として各1本');
   for(const style of ['curve','elbow','straight'])for(const showWork of [true,false]){
     const fixture=structuredClone(next);
     Object.assign(fixture.meta.settings,{arrowStyle:style,visibleLayers:[true,true,true,true,showWork,true]});

@@ -1483,6 +1483,32 @@ async function main() {
       assert.deepEqual(await snapshot(),after);
       report.placement134=actual;await fs.writeFile(path.join(out,'134-result.json'),JSON.stringify(actual,null,2));
       pass('#134 実ドラッグ・組織実端点・Undo/Redo・保存復元・PNG/SVG/印刷');
+
+      // P2-01：手動部折りたたみは業務表示中のみ。既存の所属変更済みfixtureを使う。
+      const foldIds=await page.evaluate(s=>{
+        const f=structuredClone(s);f.meta.settings.visibleLayers[4]=true;
+        setState(f);ui.selected=null;ui.multi=[];renderAll();
+        const i=buildIndex(),a=i.get(f.current[0].id),b=i.get(f.revised.find(n=>n.children.length).id);
+        return [a.node.id,b.node.id];
+      },after);
+      const foldSnapshot=await page.evaluate(()=>JSON.stringify([state,undoStack,redoStack,lastSnap,dirty,localStorage.getItem(STORE_KEY)]));
+      const foldOutput=await page.evaluate(()=>[buildSvg('preview').svg,buildSvg('export').svg]);
+      for(const id of foldIds){
+        await page.evaluate(id=>toggleDeptFold(id),id);
+        const result=await page.evaluate(id=>{
+          const box=document.querySelector('#diagram [data-kind="deptFold"][data-id="'+id+'"]');
+          return {text:document.querySelector('#diagram').textContent,count:!!box,lines:buildSvg('edit').interactionLinks.filter(l=>l.placement).length};
+        },id);
+        assert(result.count&&result.text.includes('遷移リンク 1本（省略）')&&result.lines===0,'#134 P2-01 省略件数と線の消失');
+      }
+      const foldedDom=await page.locator('#diagram').textContent();
+      assert.equal((foldedDom.match(/遷移リンク 1本（省略）/g)||[]).length,2);
+      await snap('134-folded-counts');
+      assert.deepEqual(await page.evaluate(()=>[buildSvg('preview').svg,buildSvg('export').svg]),foldOutput);
+      for(const id of foldIds)await page.evaluate(id=>toggleDeptFold(id),id);
+      assert.equal(await page.evaluate(()=>buildSvg('edit').interactionLinks.filter(l=>l.placement).length),1);
+      assert.equal(await page.evaluate(()=>JSON.stringify([state,undoStack,redoStack,lastSnap,dirty,localStorage.getItem(STORE_KEY)])),foldSnapshot);
+      pass('#134 P2-01 片側・両側折りたたみ・省略件数・展開・正本と出力不変');
     }
 
     // #94-B 独立レビューP1。以前に作成した組織対応と、後から追加した同名業務を保持する。
