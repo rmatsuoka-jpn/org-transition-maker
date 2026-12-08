@@ -1,13 +1,13 @@
 # ChatGPT・GitHub Actions 開発環境（#68）
 
-## 現行の検証基準（2026-12-07、#122）
+## 検証基準と履歴（#122）
 
-全10段階の機能PR完了時のmain `b724cc953c89bdb8660a27e3a8ba2264a9202c12` において、`node --test tests/*.test.cjs`（6ファイル）、`tests/release-assets.test.ps1`、CI専用依存の監査、オフラインfile://の実ブラウザ試験を実施する構成。workflowの自動起動対象は本体・独立JSON変換HTML・samples・tests・scripts/release.ps1・verify.yml。文書のみのPRではverifyを自動実行しない。Pagesはmain更新または手動実行で別に公開する。
+v2.0.0の全10段階の機能PR完了時のmain `b724cc953c89bdb8660a27e3a8ba2264a9202c12` において、`node --test tests/*.test.cjs`（6ファイル）、`tests/release-assets.test.ps1`、CI専用依存の監査、オフラインfile://の実ブラウザ試験を実施する構成。workflowの自動起動対象は本体・独立JSON変換HTML・samples・tests・scripts/release.ps1・verify.yml。文書のみのPRではverifyを自動実行しない。Pagesはmain更新または手動実行で別に公開する。
 
 過去の初回4ファイルの試験、スキーマ6互換性は当時の記録。現行本体はスキーマ7専用、旧JSONは安全に拒否し、独立変換HTMLで変換する。旧自動保存を保護する。重要な検証ZIPは14日の期限内に別途保全し、HEAD・run・artifact・SHA-256を記録する。[棚卸し・証跡一覧](plans/issue-122-verification-baseline.md) を参照。マージ後のブランチ自動削除は管理者承認済みの運用方針だが、実設定と既存ブランチの削除は別に確認する。
 
 ## 方針
-原則としてChatGPTが設計、実装、検証、修正、PR作成、セルフレビューを一貫して担当する。GitHubプラグインを使用し、直接のgit/npm通信が使えなくてもActionsで代替する。Codexへのコード作成・修正の委託は例外とし、技術的制約、Windows固有環境、明確な効率上の利点等に基づきChatGPTが判断する。理由・範囲・完了条件を示し、ChatGPTが成果物をレビューする。Codexによる実画面検証はChatGPTが必要性を提案し、管理者が実施可否を判断する。一律のPR完了条件とはしない。個別承認済みの完了条件は維持する。実機LGWAN・Windows Edge/Chrome固有の挙動、Office貼付、物理印刷は正式公開前に必要な確認を行う。CI成功は実機の全項目成功ではない。
+原則としてChatGPTが設計、実装、検証、修正、PR作成、セルフレビューを一貫して担当する。GitHubプラグインを使用し、直接のgit/npm通信が使えなくてもActionsで代替する。Codexへのコード作成・修正の委託は例外とし、技術的制約、Windows固有環境、明確な効率上の利点等に基づきChatGPTが判断する。理由・範囲・完了条件を示し、ChatGPTが成果物をレビューする。Codexによる実画面検証はChatGPTが必要性を提案し、管理者が実施可否を判断する。一律のPR完了条件とはしない。個別承認済みの完了条件は維持する。レビュー・実機再確認はAGENTS.mdの変更リスク分類とTESTING.mdに従い、変更に直接必要な実機項目を管理者と判断する。正式配布前の必要な確認はRELEASE.mdに従う。CI成功は実機の全項目成功ではない。
 
 参照：[offline-qr-transfer 開発環境の実測記録](https://github.com/rmatsuoka-jpn/offline-qr-transfer/blob/main/docs/chatgpt-development-environment.md)。アプリ本体へのnpm依存・ビルド・分割は導入しない。CIのみPlaywright CoreとOS日本語フォントを使用する。
 
@@ -19,7 +19,7 @@
 2. 一時HTTPサーバーを127.0.0.1のみにバインドする。配信ディレクトリは対象HTMLと架空の検証データだけに限定し、認証情報・実務データ・リポジトリ全体を公開しない。必要な実行権限は正式な承認手順に従う。アプリのコード・CSP・依存関係を変更しない。
 3. Codexのサイドバーブラウザを基本とし、正式Chrome拡張機能も利用可能。localhost上で画面を認識し、実操作、視認性、保存・出力を変更範囲に応じて確認する。CLI・Playwrightのみの結果はCodex実画面操作の代替としない。
 4. ファイル選択・印刷等で利用者承認が必要ならその旨を通知し、未完了・制御中断を明記する。成功・失敗・未実施を区別し、画面・出力・ログ、HEADとブラウザ環境をPRに記録する。検証後は起動したサーバーを停止する。
-5. HTTPでの結果はfile://の保存領域、クリップボード、OS固有の挙動を保証しない。閉域・単独HTMLの配布仕様、既存オフラインCI、公開前総合実機確認を維持する。
+5. HTTPでの結果はfile://の保存領域、クリップボード、OS固有の挙動を保証しない。閉域・単独HTMLの配布仕様、既存オフラインCI、正式配布前の必要な実機確認を維持する。
 6. スクリーンショットは可能な範囲でブラウザの表示領域を広く取り、図全体の概要に加え、確認対象の箱・文字・線・編集パネルが判読できる倍率（アプリ内表示100〜125%程度を目安に調整）で撮影する。単なる画像の後処理による拡大で代替しない。比較前後は同じ倍率・表示範囲を基本とし、倍率・画面寸法を記録する。狭幅などの検証条件は維持し、必要に応じて詳細画像を追加する。原寸画像を保存する。画面変更を含むPRでは代表画像（全体・変更箇所の詳細、必要な場合のみ前後比較）をPR本文または検証コメントから参照可能にすることを推奨する。正式な添付機能が利用できない場合は管理者への原寸画像共有や取得可能なCI成果物へのリンクで補完し、未共有は記録する。画像添付のためだけにリポジトリへ画像をコミットしない。画面変更のないPRでは一律に求めない。
 
 予備テストの実測報告は [PR #109](https://github.com/rmatsuoka-jpn/org-transition-maker/pull/109) を参照。Windows・Node.js一時サーバー・サイドバーブラウザで起動、クリック、課・係切替、名称変更、Undo、画面取得、JSON/CSV/PNG/SVGダウンロードを確認したとの管理者報告。JSON再読込は承認待ちによる中断、印刷プレビュー・ドラッグ・外部通信監視は未確認。ChatGPTによる当該成果物の独立確認は未実施。
@@ -60,7 +60,7 @@ BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node tests/brow
 ## GitHubプラグインでの作業
 1. 最新main・AGENTS.md・対象Issueを読む。ブランチを作る。
 2. HEADとGit commit APIからtree SHAを取得。変更ファイルをcreate_tree（base_tree_shaとUTF-8 content）にまとめ、create_commit（親HEAD）→update_ref（expected_sha指定、forceなし）。競合・通信断時は再送前にHEADと内容を確認する。
-3. PR作成後、対象head SHAのrun一覧、job一覧、ログ、artifact一覧を取得。runのconclusionとcheckoutログのHEADを照合。
+3. PR作成後、CI対象変更なら対象head SHAのrun一覧、job一覧、ログ、artifact一覧を取得。対象外で未起動の場合はその理由を記録する。runのconclusionとcheckoutログのHEADを照合。
 4. artifact ZIPを取得し、実際に展開できることを確認。画面PNGと出力PNG/SVG、browser-result.jsonを確認し、失敗なら修正・再検証。保存期限は14日。PRにrun URL・HEAD・目視結果・未実施を記録する。未取得や未実施を成功扱いしない。
 5. 実在組織データ・認証情報をコード・ログ・artifactに含めない。mainへの直接コミット・自動マージは禁止。
 
@@ -85,4 +85,14 @@ PR [#69](https://github.com/rmatsuoka-jpn/org-transition-maker/pull/69) の初�
 実行時にupload-artifactのNode.js 20非推奨警告とpunycode警告が出た。成功を妨げていないが、将来のActions更新時に対応する。フォント取得が比較的大きいが、現時点ではキャッシュ・並列化を追加する必要はない。PRの最終HEADの検証はPR本文・コメントとrunを参照（この記録は初回実測であり、自己参照のため最終HEADを文書内に固定しない）。
 
 ## 新しい開発セッションへの引継ぎ文
-> 最新mainのAGENTS.mdとdocs/chatgpt-development-environment.mdを最初に読み、対象Issueに対応してください。GitHubプラグインで機能単位のコミットとドラフトPRを作成し、検証CIの最終HEAD・ログ・成果物を確認してください。アプリ本体は単一HTML・ビルド不要・外部依存なし・閉域対応を維持します。Codexによるコード作成・修正はChatGPTが例外的な必要性を判断し、理由・範囲・完了条件を明示して委託してください。Codexによる実画面検証は必要性を管理者に提案し、実施可否の判断を受けてください。未実施の実機固有項目は明記してください。マージは管理者判断です。
+
+新規着手：
+> GitHubプラグインを使い、AGENTS.md・対象Issue #XXX・最新mainを確認し、承認済み範囲内で設計・実装・検証を進め、ドラフトPRに記録してください。マージ・正式公開は別承認。
+
+開発の再開：
+> GitHubプラグインを使い、PR #XXXの開発を継続。AGENTS.md、対象Issue、PR最新進捗・HEAD・承認を確認し、承認済み範囲内で次工程を実施してPRに記録してください。マージ・正式公開は別承認。
+
+独立レビュー：
+> GitHubプラグインを使い、実装担当とは別の立場でPR #XXXを独立レビュー。AGENTS.md・対象Issue・最新HEAD・承認範囲・実差分・必要な証跡を確認し、指摘・未確認・判定をPRに記録してください。今回はレビューのみ。修正・マージ・公開は未承認。
+
+中断復帰時はPR本文の最新段階とコメントを確認し、対象HEAD・承認者/範囲・CI実行/未実施・成果物・残事項から再開点を確定する。古いHEADの結果や不明な操作を成功扱いしない。必要な情報だけ指示文に補足し、承認記録の全文は転載しない。既存Issue・PR・Actionsを正本とし専用帳票を増やさない。
