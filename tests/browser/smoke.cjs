@@ -1497,12 +1497,13 @@ async function main() {
         await page.evaluate(id=>toggleDeptFold(id),id);
         const result=await page.evaluate(id=>{
           const box=document.querySelector('#diagram [data-kind="deptFold"][data-id="'+id+'"]');
-          return {text:document.querySelector('#diagram').textContent,count:!!box,lines:buildSvg('edit').interactionLinks.filter(l=>l.placement).length};
+          return {text:box?.querySelector('title')?.textContent,count:!!box,lines:buildSvg('edit').interactionLinks.filter(l=>l.placement).length};
         },id);
         assert(result.count&&result.text.includes('遷移リンク 1本（省略）')&&result.lines===0,'#134 P2-01 省略件数と線の消失');
       }
-      const foldedDom=await page.locator('#diagram').textContent();
-      assert.equal((foldedDom.match(/遷移リンク 1本（省略）/g)||[]).length,2);
+      // SVG titleにも同じ文言があるため、画面に描画されるtextだけを数える。
+      const foldedDom=await page.locator('#diagram text').allTextContents();
+      assert.equal(foldedDom.filter(t=>t==='遷移リンク 1本（省略）').length,2);
       await snap('134-folded-counts');
       assert.deepEqual(await page.evaluate(()=>[buildSvg('preview').svg,buildSvg('export').svg]),foldOutput);
       for(const id of foldIds)await page.evaluate(id=>toggleDeptFold(id),id);
