@@ -993,6 +993,25 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
   assert(link?.fromId===team.id&&buildIndex().get(link.toId).layer===3,'#134 係の所属・レイヤー変更を実在端点に表示');
 }
 
+// #136 原事象：業務非表示・課揃え、移管課と残留課・受入課。
+{
+  const d=defaultState(),a=mkNode(2,'架空A部'),b=mkNode(2,'架空B部');
+  const section=name=>{const n=mkNode(3,name);n.children=[mkNode(4,'架空係')];return n;};
+  const moved=section('架空移管課');a.children=[moved,section('架空残留課')];b.children=[section('架空受入課')];d.current=[a,b];
+  const copy=schema7PlanCopy(d),dest=copy.revised.find(n=>n.originId===b.id),src=copy.revised.find(n=>n.originId===a.id);
+  const target=src.children.shift();dest.children.unshift(target);
+  Object.assign(copy.meta.settings,{visibleLayers:[true,true,true,true,false,true],alignLevel:3,arrowStyle:'curve'});
+  setState(schema7Parse(JSON.stringify(copy)));
+  const before=JSON.stringify(state);
+  const view=buildSvg('edit'),out=buildSvg('export'),left=view.anchors.org[moved.id],right=view.anchors.org[target.id];
+  assert(view.interactionLinks.length===1&&view.interactionLinks[0].placement,'#136 原再現の導出線1本');
+  const circles=[...out.svg.matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="2.8" fill="([^"]+)"/g)];
+  const heads=[...out.svg.matchAll(/<polygon points="([^, ]+),([^ ]+) [^"]+" fill="([^"]+)"/g)];
+  assert(circles.some(m=>+m[1]===left.x+3&&Math.abs(+m[2]-left.y)>=8&&m[3]===COL.blue),'#136 原事象の始点丸は階層線の中心から分離');
+  assert(heads.some(m=>+m[1]===right.x-3&&Math.abs(+m[2]-right.y)>=8&&m[3]===COL.blue),'#136 原事象の矢じりは階層線の中心から分離');
+  assert(out.legendUsed.has('organization-outer')&&JSON.stringify(state)===before,'#136 原端点・凡例・正本を維持');
+}
+
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
 
