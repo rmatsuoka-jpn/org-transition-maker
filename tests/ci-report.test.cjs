@@ -11,6 +11,13 @@ test('実Node TAPの階層planとtestsを区別',()=>{
   try{const file=path.join(dir,'nested.test.cjs');fs.writeFileSync(file,"const {test}=require('node:test'); test('parent',async t=>{await t.test('child',()=>{});});\n");const env={...process.env};delete env.NODE_TEST_CONTEXT;const p=parseTap(execFileSync(process.execPath,['--test','--test-reporter=tap',file],{encoding:'utf8',env}));assert.equal(p.topLevel,1);assert.equal(p.tests,2);}finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('TAP 末尾・件数・重複・途中・偽集計拒否',()=>{assert.equal(parseTap(tap).pass,1);for(const s of [tap.replace('# pass 1','# pass 2'),tap.replace('# fail 0\n',''),tap.replace('ok 1','ok 2'),tap.replace('1..1','1..2'),tap.replace('# tests 1','# tests 1\n# tests 1'),tap+'# tests 1\n',tap.replace('# pass 1','    # pass 1')])assert.throws(()=>parseTap(s));});
+test('複数ファイルの実出力番号混在を受理し集計重複は拒否',()=>{
+  // run 47992055137のNode v24出力: 個別通番とファイル番号が混在。
+  const mixed='TAP version 13\nok 1 - first\nok 2 - second\nok 2 - tests/elbow-arrows.test.cjs\nok 4 - fourth\nok 4 - tests/sticky-notes.test.cjs\n1..5\n# tests 5\n# suites 0\n# pass 5\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 9\n';
+  assert.equal(parseTap(mixed).tests,5);
+  assert.throws(()=>parseTap(mixed.replace('ok 4 - tests/sticky-notes.test.cjs','ok 2 - tests/elbow-arrows.test.cjs')));
+  assert.throws(()=>parseTap(mixed.replace('# tests 5','# tests 4').replace('# pass 5','# pass 4')));
+});
 test('PowerShell実PASS契約',()=>{assert.equal(parseRelease(releaseLines.join('\n')).groups,3);assert.throws(()=>parseRelease(releaseLines.slice(0,2).join('\n')));assert.throws(()=>parseRelease([...releaseLines,releaseLines[0]].join('\n')));});
 test('ブラウザ欠測・不正・finally異常を区別',()=>{assert.equal(parseBrowser(browser,head).complete,true);assert.throws(()=>parseBrowser({...browser,head:'b'.repeat(40)},head));assert.throws(()=>parseBrowser({...browser,dialogs:null},head));assert.equal(parseBrowser({...browser,csp:['取得失敗']},head).csp,1);assert.equal(parseBrowser({...browser,checks:[]},head).complete,false);});
 test('全outcome・証跡・件数・HEADが必要',()=>{

@@ -27,9 +27,19 @@ function parseTap(s){
   assert(/^# duration_ms [0-9]+(?:\.[0-9]+)?$/.test(a.at(-1)));
   assert.equal(a.filter(l=>/^1\.\./.test(l)).length,1);
   const top=a.slice(0,i).filter(l=>/^(?:not )?ok \d+(?: |$)/.test(l));
-  assert.equal(top.length,+plan[1]);top.forEach((l,j)=>assert.equal(+/^(?:not )?ok (\d+)/.exec(l)[1],j+1));
+  assert.equal(top.length,+plan[1]);
+  // Node 24の複数ファイル実行では個別テストの通番と、ファイル単位の結果番号が混在する。
+  const fileRows=new Set();let lastFile=0;
+  top.forEach((l,j)=>{
+    const m=/^(?:not )?ok (\d+)(?: - (.*))?$/.exec(l);assert(m);
+    const number=+m[1];assert(Number.isSafeInteger(number)&&number>0&&number<=+plan[1]);
+    if(/^tests\/[A-Za-z0-9_.-]+\.test\.cjs(?:\s+#.*)?$/.test(m[2]||'')){
+      const file=m[2].split(' #')[0];assert(!fileRows.has(file)&&number>lastFile);fileRows.add(file);lastFile=number;
+    }else assert.equal(number,j+1);
+  });
+  assert(counts.tests+counts.suites>=+plan[1]);
   assert(counts.tests>0);assert.equal(counts.tests,counts.pass+counts.fail+counts.cancelled+counts.skipped+counts.todo);
-  return {...counts,topLevel:+plan[1],topFailures:top.filter(l=>l.startsWith('not ok ')).length};
+  return {...counts,topLevel:+plan[1],topFailures:top.filter(l=>l.startsWith('not ok ')||/\s#\s*(?:SKIP|TODO)\b/i.test(l)).length};
 }
 const releaseLines=['PASS 3 assets / missing, notes, commit, digest and ZIP mismatch rejected','PASS 4 assets / missing, notes, commit, digest and ZIP mismatch rejected','PASS legacy note formats; real Git blob, two-entry ZIP, downloaded hashes, 3/4 file sets and mismatch rejection'];
 function parseRelease(s){const a=lines(s);assert.deepEqual(a.filter(l=>l.startsWith('PASS')),releaseLines);assert.equal(a.at(-1),releaseLines.at(-1));return {groups:3};}
@@ -47,7 +57,7 @@ function evidence(dir,name){
   if(name.endsWith('.png'))assert(b.length>=33&&b.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))&&b.readUInt32BE(8)===13&&b.toString('ascii',12,16)==='IHDR'&&b.readUInt32BE(16)>0&&b.readUInt32BE(20)>0&&b.toString('ascii',b.length-8,b.length-4)==='IEND');
   else if(name.endsWith('.svg')){const s=b.toString('utf8').trim();assert(/^(?:<\?xml[^?]*\?>\s*)?<svg(?:\s|>)/.test(s)&&/<\/svg>$/.test(s));}
   else if(name.endsWith('.pdf'))assert(b.toString('ascii',0,5)==='%PDF-'&&/%%EOF\s*$/.test(b.toString('latin1')));
-  else if(name.endsWith('.json')){const j=JSON.parse(b.toString('utf8'));assert(object(j)&&Object.keys(j).length>0);if(name==='sample-saved.json')assert.equal(j.schemaVersion,7);if(name==='verification-summary.json')assert.equal(j.schemaVersion,1);}
+  else if(name.endsWith('.json')){const j=JSON.parse(b.toString('utf8'));assert(object(j)&&Object.keys(j).length>0);if(name==='sample-saved.json')assert.equal(j.schemaVersion,7);if(name==='verification-summary.json')assert.equal(j.schemaVersion,1);if(name==='134-result.json'){assert.equal(j.count,1);assert(typeof j.from==='string'&&typeof j.to==='string'&&Array.isArray(j.paths)&&j.paths.length>0&&Array.isArray(j.summary)&&j.summary.length===1);}}
 }
 function inspect(dir,name,parse){
   const p=path.join(dir,name);if(!fs.existsSync(p))return {state:'missing',value:null};
