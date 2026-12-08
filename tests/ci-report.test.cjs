@@ -5,7 +5,7 @@ const {parseTap,parseRelease,parseBrowser,assess,evidence,verifyLight,finalState
 const head='a'.repeat(40),tap='TAP version 13\nok 1 - example\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 1.2\n';
 const browser={head,browser:'123.0.0',checks:['外部通信・CSP違反・例外なし'],errors:[],network:[],csp:[],dialogs:[]};
 const out=Object.fromEntries(stages.map(k=>[k,'success']));
-const proof={unit:{state:'valid',value:parseTap(tap)},release:{state:'valid',value:{groups:3}},browser:{state:'valid',value:parseBrowser(browser,head)}};
+const proof={unit:{state:'valid',value:parseTap(tap)},release:{state:'valid',value:{groups:releaseLines.length}},browser:{state:'valid',value:parseBrowser(browser,head)}};
 test('実Node TAPの階層planとtestsを区別',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ci-tap-'));
   try{const file=path.join(dir,'nested.test.cjs');fs.writeFileSync(file,"const {test}=require('node:test'); test('parent',async t=>{await t.test('child',()=>{});});\n");const env={...process.env};delete env.NODE_TEST_CONTEXT;const p=parseTap(execFileSync(process.execPath,['--test','--test-reporter=tap',file],{encoding:'utf8',env}));assert.equal(p.topLevel,1);assert.equal(p.tests,2);}finally{fs.rmSync(dir,{recursive:true,force:true});}
@@ -18,7 +18,7 @@ test('複数ファイルの実出力番号混在を受理し集計重複は拒�
   assert.throws(()=>parseTap(mixed.replace('ok 4 - tests/sticky-notes.test.cjs','ok 2 - tests/elbow-arrows.test.cjs')));
   assert.throws(()=>parseTap(mixed.replace('# tests 5','# tests 4').replace('# pass 5','# pass 4')));
 });
-test('PowerShell実PASS契約',()=>{assert.equal(parseRelease(releaseLines.join('\n')).groups,3);assert.throws(()=>parseRelease(releaseLines.slice(0,2).join('\n')));assert.throws(()=>parseRelease([...releaseLines,releaseLines[0]].join('\n')));});
+test('PowerShell実PASS契約',()=>{assert.equal(parseRelease(releaseLines.join('\n')).groups,releaseLines.length);assert.throws(()=>parseRelease(releaseLines.slice(0,2).join('\n')));assert.throws(()=>parseRelease([...releaseLines,releaseLines[0]].join('\n')));});
 test('ブラウザ欠測・不正・finally異常を区別',()=>{assert.equal(parseBrowser(browser,head).complete,true);assert.throws(()=>parseBrowser({...browser,head:'b'.repeat(40)},head));assert.throws(()=>parseBrowser({...browser,dialogs:null},head));assert.equal(parseBrowser({...browser,csp:['取得失敗']},head).csp,1);assert.equal(parseBrowser({...browser,checks:[]},head).complete,false);});
 test('全outcome・証跡・件数・HEADが必要',()=>{
   assert.equal(assess(out,proof,true,[]),true);

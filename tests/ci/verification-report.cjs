@@ -52,8 +52,8 @@ function parseTap(s){
   assert(counts.tests>0);assert.equal(counts.tests,counts.pass+counts.fail+counts.cancelled+counts.skipped+counts.todo);
   return {...counts,topLevel:+plan[1],topFailures:top.filter(l=>l.startsWith('not ok ')||/\s#\s*(?:SKIP|TODO)\b/i.test(l)).length+nestedFailures};
 }
-const releaseLines=['PASS 3 assets / missing, notes, commit, digest and ZIP mismatch rejected','PASS 4 assets / missing, notes, commit, digest and ZIP mismatch rejected','PASS legacy note formats; real Git blob, two-entry ZIP, downloaded hashes, 3/4 file sets and mismatch rejection'];
-function parseRelease(s){const a=lines(s);assert.deepEqual(a.filter(l=>l.startsWith('PASS')),releaseLines);assert.equal(a.at(-1),releaseLines.at(-1));return {groups:3};}
+const releaseLines=['PASS 3 assets / missing, notes, commit, digest and ZIP mismatch rejected','PASS 4 assets / missing, notes, commit, digest and ZIP mismatch rejected','PASS legacy note formats; real Git blob, two-entry ZIP, downloaded hashes, 3/4 file sets and mismatch rejection','PASS two-file plan schema and invalid input rejection','PASS strict two assets and approved candidate identity','PASS latest matching run and failed or missing run rejection'];
+function parseRelease(s){const a=lines(s);assert.deepEqual(a.filter(l=>l.startsWith('PASS')),releaseLines);assert.equal(a.at(-1),releaseLines.at(-1));return {groups:releaseLines.length};}
 function parseBrowser(b,head){
   assert(object(b)&&sha(head)&&b.head===head&&version(b.browser));
   assert(Array.isArray(b.checks)&&b.checks.every(v=>typeof v==='string'&&v.length>0));
@@ -76,7 +76,7 @@ function inspect(dir,name,parse){
 }
 function assess(out,proof,metadataValid,missing){
   const u=proof.unit.value,r=proof.release.value,b=proof.browser.value;
-  return Boolean(metadataValid&&stages.every(id=>out[id]==='success')&&Object.values(proof).every(p=>p.state==='valid')&&u&&u.tests>0&&u.pass===u.tests&&!u.topFailures&&!u.fail&&!u.cancelled&&!u.skipped&&!u.todo&&r&&r.groups===3&&b&&b.complete&&b.groups>0&&!b.failure&&!b.errors&&!b.network&&!b.csp&&!b.dialogs&&!missing.length);
+  return Boolean(metadataValid&&stages.every(id=>out[id]==='success')&&Object.values(proof).every(p=>p.state==='valid')&&u&&u.tests>0&&u.pass===u.tests&&!u.topFailures&&!u.fail&&!u.cancelled&&!u.skipped&&!u.todo&&r&&r.groups===releaseLines.length&&b&&b.complete&&b.groups>0&&!b.failure&&!b.errors&&!b.network&&!b.csp&&!b.dialogs&&!missing.length);
 }
 function metadata(e){
   const actual=attempt(()=>git('rev-parse','HEAD').toString().trim()),event=['pull_request','push','workflow_dispatch'].includes(e.GITHUB_EVENT_NAME)?e.GITHUB_EVENT_NAME:null;

@@ -73,3 +73,47 @@ try {
     Must-Reject { Assert-DownloadedAssets $src $downloadExpected }
     Write-Output 'PASS legacy note formats; real Git blob, two-entry ZIP, downloaded hashes, 3/4 file sets and mismatch rejection'
 } finally { if (Test-Path $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force } }
+
+# New contract tests: synthetic metadata only, no release/tag API calls.
+. (Join-Path $PSScriptRoot '../scripts/release-contract.ps1')
+$plan = [ordered]@{version='2.0.2';schema=7;manualPath='docs/manual/manual-v200.pdf';manualVersion='2.0.0';manualSha256=('d'*64);flowContract=2;managementIssue=999;manualReason='unchanged';manualApproval='approved fixture'}
+$json = $plan | ConvertTo-Json -Compress
+if ((Read-ReleasePlan $json).manualVersion -cne '2.0.0') { throw 'Plan parse mismatch.' }
+Must-Reject { Read-ReleasePlan ($json.Replace('manual-v200.pdf','../bad.pdf')) }
+Must-Reject { Read-ReleasePlan ($json.Replace('"schema":7','"schema":"7"')) }
+Must-Reject { Read-ReleasePlan ($json.Replace('"schema":7','"schema":7,"schema":7')) }
+Must-Reject { Read-ReleasePlan ($json.Replace('"schema":7','"unknown":7')) }
+Write-Output 'PASS two-file plan schema and invalid input rejection'
+$hashes = @{'org-transition-maker.html'=('c'*64);'manual.pdf'=('d'*64)}
+$body = 'approved notes'
+$bodyHash = Get-TextSha256 $body
+$release = [pscustomobject]@{name='v2.0.2';body=$body;assets=@(
+    [pscustomobject]@{name='org-transition-maker.html';id=1;size=123;state='uploaded';digest=('sha256:'+('c'*64))},
+    [pscustomobject]@{name='manual.pdf';id=2;size=456;state='uploaded';digest=('sha256:'+('d'*64))}
+)}
+$approved = Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2'
+Assert-CandidateAssets (Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2') $approved
+$release.assets[1].name='Manual.pdf'
+Must-Reject { Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2' }
+$release.assets[1].name='manual.pdf'
+$release.assets[1].id=3
+Must-Reject { Assert-CandidateAssets (Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2') $approved }
+$release.assets[1].id=2
+$release.body='changed'
+Must-Reject { Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2' }
+$release.body=$body
+$assets=$release.assets; $release.assets=@($assets[0])
+Must-Reject { Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2' }
+$release.assets=@($assets)+@($assets[0])
+Must-Reject { Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2' }
+Write-Output 'PASS strict two assets and approved candidate identity'
+$path='.github/workflows/verify.yml'
+$run1=[pscustomobject]@{id=1;run_number=1;run_attempt=1;head_sha=$commit;head_branch='main';path=$path;event='push';status='completed';conclusion='success'}
+$run2=$run1.PSObject.Copy();$run2.id=2;$run2.run_number=2;$run2.conclusion='failure'
+Must-Reject { Select-LatestSuccessfulRun @($run1,$run2) $commit $path }
+$run2.status='in_progress'
+Must-Reject { Select-LatestSuccessfulRun @($run1,$run2) $commit $path }
+$run2.status='completed';$run2.conclusion='success'
+if ((Select-LatestSuccessfulRun @($run1,$run2) $commit $path).id -ne 2) { throw 'Selected old run.' }
+Must-Reject { Select-LatestSuccessfulRun @($run1,$run2) ('f'*40) $path }
+Write-Output 'PASS latest matching run and failed or missing run rejection'
