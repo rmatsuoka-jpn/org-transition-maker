@@ -2889,7 +2889,19 @@ function accessCutPath(plan,cuts){
   return result.join(' ');
 }
 function planOrganizationAccess(ctx,items,notes,columns,widths,structureWidths,straight){
-  const occupied=[],cuts=new Map(),fixed=[],boxes=[];
+  const occupied=[],cuts=new Map(),fixed=[],boxes=[],portGroups=new Map();
+  for(const o of items)for(const end of ['a','b']){
+    const a=o[end+'Access'];if(!a)continue;
+    const key=end+'|'+(end==='a'?o.l.fromId:o.l.toId);if(!portGroups.has(key))portGroups.set(key,[]);
+    portGroups.get(key).push({o,end,a});
+  }
+  // 同じ箱の端子は上下と帯トラックの順を揃え、箱に近い上端子から短いレーンを使う。
+  // 既存の予約トラックの交換だけで解ける場合は、追加帯や全体探索を必要としない。
+  for(const group of portGroups.values())if(group.length>1){
+    const ordered=group.slice().sort((a,b)=>a.a.actual.y-b.a.actual.y||group.indexOf(a)-group.indexOf(b));
+    const tracks=group.map(v=>v.o[v.end].y).sort((a,b)=>a-b);
+    ordered.forEach((v,i)=>{v.a.trackChanged=v.o[v.end].y!==tracks[i];v.o[v.end]={...v.o[v.end],y:tracks[i]};v.a.preferred=16+i*8;});
+  }
   for(const [side,dir,X] of [['current',1,columns.XL],['revised',-1,columns.XR]]){
     for(const [id,a] of Object.entries(ctx.anchors.org)){
       if(a.dir!==dir)continue;
@@ -2905,13 +2917,13 @@ function planOrganizationAccess(ctx,items,notes,columns,widths,structureWidths,s
     const a=o[end+'Access'];if(!a)fixed.push({point:[o[end].x+(end==='a'?3:-3),o[end].y],end});
   }
   let eligible=false,changed=false,attempts=0;
-  const retry=()=>({eligible,failed:true,attempts});
+  const retry=(side,col)=>({eligible,failed:true,attempts,retryColumn:{side,col}});
   for(const o of items)for(const end of ['a','b']){
     const access=o[end+'Access'];if(!access)continue;eligible=true;
     const original=access.original||access.actual,dir=end==='a'?1:-1,side=end==='a'?'current':'revised',id=end==='a'?o.l.fromId:o.l.toId;
     const bound=o[end],gap=widths[side][original.col+1]+structureWidths[side][original.col+1];
     const ys=[access.actual.y,...[-8,8,-12,12,-16,16].map(d=>original.y+d)];
-    const distances=[Math.abs(access.jog-original.x),16,20,24,28,32,36,40];
+    const distances=[access.preferred??Math.abs(access.jog-original.x),Math.abs(access.jog-original.x),16,20,24,28,32,36,40].filter(d=>d+4<=gap);
     const startX=original.x+dir*3;
     // 直線の中央終端は角度によって最大9pxずれる。実際の補正を候補評価にも使う。
     const ang=straight?Math.atan2(o.b.y-o.a.y,o.b.x-3-(o.a.x+3)):0;
@@ -2959,10 +2971,10 @@ function planOrganizationAccess(ctx,items,notes,columns,widths,structureWidths,s
       if(invalid)continue;
       selected={y,jog,point,segs,local};break candidate;
     }
-    if(!selected)return retry();
+    if(!selected)return retry(side,original.col+1);
     for(const [p,cs] of selected.local)cuts.set(p,[...(cuts.get(p)||[]),...cs]);
     occupied.push({point:selected.point,segs:selected.segs,end});
-    if(selected.y!==access.actual.y||selected.jog!==access.jog||selected.local.size)changed=true;
+    if(selected.y!==access.actual.y||selected.jog!==access.jog||selected.local.size||access.trackChanged)changed=true;
     access.actual={...original,y:selected.y};access.jog=selected.jog;access.hitWidth=7;
   }
   for(const plan of ctx.structureGeometry){const d=accessCutPath(plan,cuts);if(d!==null)ctx.lines[plan.lineIndex]='<path d="'+d+'" fill="none" stroke="'+COL.structure+'" stroke-width="1.2"/>';}
@@ -2977,7 +2989,8 @@ function buildSvg(mode,options={}){
     const result=buildSvgLayout(mode,{...options,dimensions:options.dimensions||diagramMetrics(state,!!options.print),
       bands:base.bands,notePlan:base.notePlan,noteWidths:base.noteWidths,structureWidths:widths,
       projectionPadding:base.projectionPadding,centerGap:base.centerGap,routeImprovement:true});
-    const extra=Object.keys(widths).flatMap(side=>widths[side].map((v,i)=>v-base.structureWidths[side][i]));
+    const budgetWidths=options.accessGlobalWidths||base.structureWidths;
+    const extra=Object.keys(widths).flatMap(side=>widths[side].map((v,i)=>Math.max(0,v-budgetWidths[side][i])));
     const bandExtra=result.projectionPadding.map((v,i)=>Math.max(0,v-(base.projectionPadding[i]||0)));
     if(extra.some(v=>v>ACCESS_LIMITS.column)||extra.reduce((a,b)=>a+b,0)>ACCESS_LIMITS.total||
       bandExtra.some(v=>v>ACCESS_LIMITS.band)||bandExtra.reduce((a,b)=>a+b,0)>ACCESS_LIMITS.bands||
@@ -2988,9 +3001,14 @@ function buildSvg(mode,options={}){
       if(!result.accessPlan?.changed)return base;
       return {...result,accessRetries:retry};
     }
-    if(retry===ACCESS_LIMITS.retries||options.print)return baseline;
+    if(retry===ACCESS_LIMITS.retries)return baseline;
     // 不足時の再試行も、既存余白の削減ではなく対象列だけを増やす。
-    const next=Object.fromEntries(Object.entries(widths).map(([side,values])=>[side,values.map((v,i)=>result.accessColumns?.[side]?.includes(i)?Math.max(v+4,result.structureRequired[side][i]):v)]));
+    const next=Object.fromEntries(Object.entries(widths).map(([side,values])=>[side,values.map((v,i)=>{
+      const failed=result.accessPlan?.retryColumn;
+      // 失敗した側と同じ列対を先に協調拡張（左右の同じ端子群が同時に成立する余地を確保）。
+      const needs=failed?i===failed.col&&result.accessColumns?.[side]?.includes(i):result.accessColumns?.[side]?.includes(i);
+      return needs?Math.max(v+4,result.structureRequired[side][i]):v;
+    })]));
     if(JSON.stringify(next)===JSON.stringify(widths))return baseline;
     widths=next;
   }
@@ -7249,23 +7267,25 @@ function paginatePrintBands(full, pageH, render, footerReserve){
 function makePrintPagesBase(onFailure=()=>{},accessBaseline=true,routeState=null){
   // まず通常幅で改ページし、実際に同じページにある枝だけの必要幅を調べる。
   // 幅を増やすと改ページも変わり得るので、全ページを同じ幅で再計算する。
-  let centerGap=PRINT_CENTER_GAP;
+  let centerGap=routeState?.baseCenterGap??PRINT_CENTER_GAP;
   while(true){
-    const pages=makePrintPagesAtGap(centerGap,undefined,accessBaseline,routeState);
+    const pages=makePrintPagesAtGap(centerGap,routeState?.baseWidths,accessBaseline,routeState);
     if(!pages)return null;
     const required=pages.reduce((max,p)=>Math.max(max,p.elbowRequiredGap),centerGap);
     if(required<=centerGap)return pages;
     if(centerGap>=PRINT_ELBOW_MAX_GAP){onFailure('elbow');return null;}
+    if(routeState&&++routeState.retries>ACCESS_LIMITS.retries){routeState.failed=true;throw routeState;}
     centerGap=Math.min(PRINT_ELBOW_MAX_GAP,required);
   }
 }
 function makePrintPagesAtGap(centerGap,structureWidths,accessBaseline=true,routeState=null){
   const build=opts=>{
-    const layout=buildSvg('export',{...opts,accessBaseline});
+    const layout=buildSvg('export',{...opts,accessBaseline,accessGlobalWidths:routeState?.baseWidths});
     if(routeState&&layout.accessFallback){routeState.failed=true;throw routeState;}
     return layout;
   };
-  const full = build({ print: true,centerGap,structureWidths }), paper = state.meta.settings.printPaper;
+  // 全図は改ページ・参照の基準だけに使う。跨ページ線は候補頁の実端点で評価する。
+  const full = buildSvg('export',{print:true,centerGap,structureWidths,accessBaseline:true}), paper = state.meta.settings.printPaper;
   const pageH = Math.floor(full.W * (paper === 'A3' ? 279 / 404 : 192 / 281));
   const printRefRows = new Map();
   const estimatedLegend = new Set(full.legendUsed);
@@ -7278,7 +7298,10 @@ function makePrintPagesAtGap(centerGap,structureWidths,accessBaseline=true,route
   let footerReserve = 0;
   while (true){
     const pages = paginatePrintBands(full, pageH, render, footerReserve);
-    if(wider())return makePrintPagesAtGap(centerGap,needed,accessBaseline,routeState);
+    if(wider()){
+      if(routeState&&++routeState.retries>ACCESS_LIMITS.retries){routeState.failed=true;throw routeState;}
+      return makePrintPagesAtGap(centerGap,needed,accessBaseline,routeState);
+    }
     if (!pages) return null;
 
     const linkPages = new Map(),printIndex=buildIndex();
@@ -7304,7 +7327,7 @@ function makePrintPagesAtGap(centerGap,structureWidths,accessBaseline=true,route
       printRefRows.set(id, rows);
       grew = true;
     }
-    if (grew) continue;
+    if (grew){if(routeState&&++routeState.retries>ACCESS_LIMITS.retries){routeState.failed=true;throw routeState;}continue;}
 
     // 上位組織が再掲されても付箋は最初の該当ページにだけ出し、凡例は実際に描いた表現を集める。
     const remaining = new Set(full.noteIds), used = new Set();
@@ -7317,19 +7340,23 @@ function makePrintPagesAtGap(centerGap,structureWidths,accessBaseline=true,route
       return options;
     });
     const output = pageOptions.map(options => observe(build({ ...options, legendUsed: used })));
-    if(wider())return makePrintPagesAtGap(centerGap,needed,accessBaseline,routeState);
+    if(wider()){
+      if(routeState&&++routeState.retries>ACCESS_LIMITS.retries){routeState.failed=true;throw routeState;}
+      return makePrintPagesAtGap(centerGap,needed,accessBaseline,routeState);
+    }
     const last = output.at(-1);
     if (output.some((page, i) => i < output.length - 1 && page.contentH + 24 > pageH)) return null;
     const overflow = last.contentH + 24 - pageH;
     if (overflow <= 0) return output;
     // 最終出力の凡例で余白を使い切った場合は、帯の境目でページを割り直す。
+    if(routeState&&++routeState.retries>ACCESS_LIMITS.retries){routeState.failed=true;throw routeState;}
     footerReserve += overflow;
   }
 }
 function makePrintPages(onFailure=()=>{}){
   const baseline=makePrintPagesBase(onFailure,true);
   if(!baseline||!baseline.some(p=>p.accessEligible))return baseline;
-  const routeState={failed:false};
+  const routeState={failed:false,retries:0,baseWidths:baseline[0].structureWidths,baseCenterGap:baseline[0].centerGap};
   let pages;
   try{pages=makePrintPagesBase(()=>{},false,routeState);}catch(e){if(e!==routeState)throw e;}
   // 現行のページ分割・倍率を優先する。改善は全頁で成立する時だけ採用。
