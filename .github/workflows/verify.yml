@@ -32,11 +32,13 @@ jobs:
       EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: 検証対象を取得
+        id: checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ env.EXPECTED_HEAD }}
           persist-credentials: false
       - name: HEADと環境確認
+        id: head
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
           git rev-parse HEAD
@@ -44,34 +46,85 @@ jobs:
           node --version
           npm --version
       - name: 既存の関数テスト
+        id: unit
         shell: bash
         run: |
           set -o pipefail
           mkdir -p artifacts
-          node --test tests/*.test.cjs | tee artifacts/unit-test.txt
+          node --test --test-reporter=tap tests/*.test.cjs | tee artifacts/unit-test.txt
       - name: 変換元の正式タグを取得（検証専用）
+        id: tags
         run: git fetch --no-tags origin refs/tags/v1.0.0:refs/tags/v1.0.0 refs/tags/v1.0.1:refs/tags/v1.0.1
       - name: 配布添付集合の非破壊検証
+        id: release
         shell: pwsh
         run: ./tests/release-assets.test.ps1 | Tee-Object -FilePath artifacts/release-assets.txt
       - name: ブラウザ検証専用依存
+        id: dependencies
         run: npm ci --prefix tests/browser --ignore-scripts --no-audit --no-fund
       - name: CI専用依存の既知脆弱性確認
+        id: audit
         run: npm audit --prefix tests/browser --audit-level=high
       - name: 日本語フォント（CIのみ）
+        id: fonts
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
           fc-match 'Noto Sans CJK JP'
           fc-match :lang=ja
       - name: オフライン実ブラウザ試験
+        id: browser
         run: |
           BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node tests/browser/smoke.cjs
+      - name: 検証結果の構造化
+        id: report
+        if: always()
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          OUT_CHECKOUT: ${{ steps.checkout.outcome }}
+          OUT_HEAD: ${{ steps.head.outcome }}
+          OUT_UNIT: ${{ steps.unit.outcome }}
+          OUT_TAGS: ${{ steps.tags.outcome }}
+          OUT_RELEASE: ${{ steps.release.outcome }}
+          OUT_DEPENDENCIES: ${{ steps.dependencies.outcome }}
+          OUT_AUDIT: ${{ steps.audit.outcome }}
+          OUT_FONTS: ${{ steps.fonts.outcome }}
+          OUT_BROWSER: ${{ steps.browser.outcome }}
+        run: node tests/ci/verification-report.cjs report
       - name: 検証成果物
+        id: detail
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: verification-${{ env.EXPECTED_HEAD }}
+          name: verification-${{ env.EXPECTED_HEAD }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/
           retention-days: 14
           if-no-files-found: warn
+      - name: 軽量開発版の準備
+        id: prepare
+        if: ${{ success() && steps.report.outputs.candidate == 'true' && steps.detail.outcome == 'success' }}
+        env:
+          DETAIL_ID: ${{ steps.detail.outputs.artifact-id }}
+          DETAIL_URL: ${{ steps.detail.outputs.artifact-url }}
+        run: node tests/ci/verification-report.cjs prepare
+      - name: 軽量開発版
+        id: development
+        if: ${{ success() && steps.prepare.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: development-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name }}-${{ env.EXPECTED_HEAD }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: development-artifact/
+          retention-days: 14
+          if-no-files-found: error
+      - name: 最終Job Summary
+        if: always()
+        env:
+          REPORT_OUT: ${{ steps.report.outcome }}
+          DETAIL_OUT: ${{ steps.detail.outcome }}
+          PREPARE_OUT: ${{ steps.prepare.outcome }}
+          DEVELOPMENT_OUT: ${{ steps.development.outcome }}
+          DETAIL_ID: ${{ steps.detail.outputs.artifact-id }}
+          DETAIL_URL: ${{ steps.detail.outputs.artifact-url }}
+          DEVELOPMENT_ID: ${{ steps.development.outputs.artifact-id }}
+          DEVELOPMENT_URL: ${{ steps.development.outputs.artifact-url }}
+        run: node tests/ci/verification-report.cjs summary
