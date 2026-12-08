@@ -7,7 +7,7 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 
 - 正式版は [Releases](https://github.com/rmatsuoka-jpn/org-transition-maker/releases/latest)、開発対象は作業開始時のmain・対象PRのHEADで確認する。Pagesはmain追従の体験版。版番号・SHA・進捗をこの文書に毎回転記しない。
 - AGENTS.md＝継続ルール、Issue＝要望・承認済み仕様・完了条件、PR＝進捗・検証・承認・次作業、Actions＝実行結果・成果物、Releases＝正式配布版、CHANGELOG＝変更履歴。過去の個別承認と証跡は保持する。
-- v2.0.0総合検証・正式配布は #122・#132、v2.0.1修正・配布は #134・#137、[証跡一覧](docs/plans/issue-122-verification-baseline.md) に記録済み。現行の配布契約は [RELEASE.md](docs/RELEASE.md) に従う。独立JSON変換HTMLは必要な利用者への管理者個別配布（#94・#130）。
+- v2.0.0総合検証・正式配布は #122・#132、v2.0.1修正・配布は #134・#137、[証跡一覧](docs/plans/issue-122-verification-baseline.md) に記録済み。今後の正式配布はHTMLと固定配布名 manual.pdf の2添付、操作影響が軽微なら承認済みマニュアル原本流用、通常ZIP廃止、Prepare内照合・公開後自動照合（#140・#141・#143）。現行の配布契約・失敗時停止・事前承認記録は [RELEASE.md](docs/RELEASE.md) に従う。初回新契約の実公開・固定名リンク実確認前は未実証として扱う。独立JSON変換HTMLは必要な利用者への管理者個別配布（#94・#130）。
 - 現行検証CIは verify.yml を正とする。関数テスト・PowerShell配布資産検証・CI依存監査・file://実ブラウザ試験を維持する。
 - 証跡は対象HEAD、run ID、artifact ID、必要なSHA-256をPRに記録し、重要な期限付き成果物は期限前に保全する。作業ブランチへの参照は固定SHAを用い、マージ後自動削除を基本とし、未統合履歴・参照を保護する（#139）。main・公開済みタグ・Release・配布資産は削除・上書きしない。
 

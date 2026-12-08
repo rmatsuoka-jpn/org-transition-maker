@@ -1,0 +1,293 @@
+# Run the real release.ps1 entry and flow against a local Git repository and
+# in-process gh/curl doubles. No real GitHub writes, tags, or release are made.
+$ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot '../scripts/release-contract.ps1')
+function Reject([scriptblock]$Action) {
+    $ok=$false
+    try { & $Action | Out-Null } catch { $ok=$true }
+    if(!$ok) { throw 'Expected CLI rejection.' }
+}
+$fixture=Join-Path ([IO.Path]::GetTempPath()) ('otm-flow-test-'+[guid]::NewGuid().ToString('N'))
+$envNames=@('GITHUB_REPOSITORY','GITHUB_EVENT_NAME','GITHUB_EVENT_PATH','GITHUB_REF','GITHUB_SHA','GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','GITHUB_OUTPUT','GH_TOKEN')
+$oldEnv=@{}
+foreach($k in $envNames){$oldEnv[$k]=[Environment]::GetEnvironmentVariable($k)}
+$global:otmFixture_realGit=(Get-Command git -CommandType Application | Select-Object -First 1).Source
+$global:otmFixture_stubRepo='rmatsuoka-jpn/org-transition-maker'
+try {
+    $global:otmFixture_localRepo=Join-Path $fixture 'repo'
+    New-Item -ItemType Directory -Path (Join-Path $global:otmFixture_localRepo 'docs/manual') -Force | Out-Null
+    Invoke-ReleaseGit $global:otmFixture_localRepo @('init','-q') | Out-Null
+    Invoke-ReleaseGit $global:otmFixture_localRepo @('config','user.name','fixture') | Out-Null
+    Invoke-ReleaseGit $global:otmFixture_localRepo @('config','user.email','fixture@example.invalid') | Out-Null
+    Set-Content -LiteralPath (Join-Path $global:otmFixture_localRepo 'org-transition-maker.html') -Value @('Version 2.0.2',"const APP_VERSION = '2.0.2';",'const SCHEMA_VERSION = 7;',"<meta content=""default-src 'none'; connect-src 'none'"">")
+    $pdf=Join-Path $global:otmFixture_localRepo 'docs/manual/manual-v200.pdf'
+    Set-Content -LiteralPath $pdf -Value '%PDF-fixture'
+    $plan=@{version='2.0.2';schema=7;manualPath='docs/manual/manual-v200.pdf';manualVersion='2.0.0';manualSha256=(Get-FileHash -LiteralPath $pdf -Algorithm SHA256).Hash.ToLowerInvariant();flowContract=2;managementIssue=999;manualReason='unchanged';manualApproval='fixture'}
+    Set-Content -LiteralPath (Join-Path $global:otmFixture_localRepo 'docs/release-plan.json') -Value ($plan | ConvertTo-Json -Compress)
+    Set-Content -LiteralPath (Join-Path $global:otmFixture_localRepo 'CHANGELOG.md') -Value @('## v2.0.2','fixture change')
+    Invoke-ReleaseGit $global:otmFixture_localRepo @('add','.') | Out-Null
+    Invoke-ReleaseGit $global:otmFixture_localRepo @('commit','-qm','fixture') | Out-Null
+    $global:otmFixture_sha=(Invoke-ReleaseGit $global:otmFixture_localRepo @('rev-parse','HEAD') | Out-String).Trim()
+    $blob=(Invoke-ReleaseGit $global:otmFixture_localRepo @('rev-parse','HEAD:docs/release-plan.json') | Out-String).Trim()
+    $now=[DateTimeOffset]::UtcNow
+    function NewComment($Record,[long]$Id,$Time,[string]$Marker='OTM-RELEASE-APPROVAL'){
+        $date=$Time.ToString('o')
+        return @{id=$Id;user=@{id=235097729};created_at=$date;updated_at=$date;body=($Marker+[char]10+($Record | ConvertTo-Json -Depth 40 -Compress))}
+    }
+    $rec=@{type='PREPARE_APPROVED';repo=$global:otmFixture_stubRepo;issue=999;tag='v2.0.2';commit=$global:otmFixture_sha;planBlob=$blob;approvalText='fixture';approvalSource='ai-transcription';recordedBy='rmatsuoka-jpn';approvalTime=$now.AddMinutes(-40).ToString('o');scope='prepare';immutableConfirmed=$true}
+    $prepare=NewComment $rec 1 ($now.AddMinutes(-30))
+    $global:otmFixture_state=@{comments=@($prepare);release=$null;writes=0;bytes=@{};tag=$false;failedRun=$false;badDownload=$false;artifact=$null;zip=$null}
+    $global:otmFixture_runs=@{
+        '100'=@{id=100;run_number=1;run_attempt=1;head_sha=$global:otmFixture_sha;head_branch='main';path='.github/workflows/verify.yml';event='push';status='completed';conclusion='success'};
+        '101'=@{id=101;run_number=1;run_attempt=1;head_sha=$global:otmFixture_sha;head_branch='main';path='.github/workflows/pages.yml';event='push';status='completed';conclusion='success'};
+        '500'=@{id=500;run_number=2;run_attempt=1;head_sha=$global:otmFixture_sha;head_branch='main';path='.github/workflows/release.yml';event='workflow_dispatch';status='completed';conclusion='success';created_at=$now.AddMinutes(-20).ToString('o');updated_at=$now.AddMinutes(-15).ToString('o')}
+    }
+    # Network doubles reject every unexpected route or method. Git fetch is local-only.
+    function git {
+        if($args -contains 'fetch'){
+            if($args[-1] -cne $global:otmFixture_sha) { throw 'Unexpected fixture fetch.' }
+            $global:LASTEXITCODE=0
+            return
+        }
+        & $global:otmFixture_realGit @args
+        $global:LASTEXITCODE=$LASTEXITCODE
+    }
+    function gh {
+        $global:LASTEXITCODE=0
+        if($args[0] -cne 'api') { throw 'Unexpected gh command.' }
+        if($args -contains '--method'){
+            if($env:GH_TOKEN -cne 'fixture-draft-write'){throw 'Read token cannot mutate.'}
+            if($args[2] -cne 'POST' -or $args[3] -cne "repos/$global:otmFixture_stubRepo/releases" -or $global:otmFixture_state.release) { throw 'Forbidden fixture mutation.' }
+            $p=Get-Content -LiteralPath $args[-1] -Raw | ConvertFrom-Json -AsHashtable
+            if($p.draft -ne $true -or $p.prerelease -ne $false -or $p.target_commitish -cne $global:otmFixture_sha) { throw 'Unsafe create body.' }
+            $global:otmFixture_state.writes++
+            $global:otmFixture_state.release=@{id=42;tag_name=$p.tag_name;target_commitish=$p.target_commitish;name=$p.name;body=$p.body;draft=$true;prerelease=$false;immutable=$false;assets=@()}
+            return (ConvertTo-Json -InputObject $global:otmFixture_state.release -Depth 40 -Compress)
+        }
+        $path=[string]$args[-1]
+        $prefix="repos/$global:otmFixture_stubRepo/"
+        if(!$path.StartsWith($prefix)) { throw 'Unexpected fixture API.' }
+        $path=$path.Substring($prefix.Length)
+        # Read-only token must not call draft list at all before publication.
+        if($env:GH_TOKEN -ceq 'fixture-read' -and (!$global:otmFixture_state.release -or $global:otmFixture_state.release.draft) -and $path -match '^releases(?:/|\?)'){throw 'Draft API unavailable to read token.'}
+        $data=switch -Regex ($path) {
+            '^branches/main$' { @{commit=@{sha=$global:otmFixture_sha}};break }
+            '^issues/999$' { @{number=999};break }
+            '^issues/999/comments\?' { ,(,@($global:otmFixture_state.comments));break }
+            '^releases\?' { if($global:otmFixture_state.release){,(,@($global:otmFixture_state.release))}else{,(,@())};break }
+            '^releases/42$' { if(!$global:otmFixture_state.release){throw 'Missing fixture release.'};$global:otmFixture_state.release;break }
+            '^releases/42/assets\?' { ,(,@($global:otmFixture_state.release.assets));break }
+            '^git/matching-refs/tags/v2\.0\.2$' { if($global:otmFixture_state.tag){,@(@{ref='refs/tags/v2.0.2';object=@{type='commit';sha=$global:otmFixture_sha}})}else{,@()};break }
+            '^actions/workflows/(verify|pages)\.yml/runs\?' {
+                $id=if($Matches[1] -ceq 'verify'){'100'}else{'101'}
+                $run=$global:otmFixture_runs[$id].Clone()
+                if($global:otmFixture_state.failedRun){$run.conclusion='failure'}
+                ,@(@{workflow_runs=@($run)})
+                break
+            }
+            '^actions/runs/([0-9]+)(/attempts/1)?$' { $global:otmFixture_runs[$Matches[1]];break }
+            '^actions/artifacts/600$' { $global:otmFixture_state.artifact;break }
+            default { throw "Unexpected fixture API route: $path" }
+        }
+        ConvertTo-Json -InputObject $data -Depth 50 -Compress
+    }
+    function curl {
+        $global:LASTEXITCODE=0
+        $url=[string]$args[-1]
+        if($args -contains '--request'){
+            if($env:GH_TOKEN -cne 'fixture-draft-write'){throw 'Read token cannot upload.'}
+            if($args[[Array]::IndexOf($args,'--request')+1] -cne 'POST' -or $url -cnotmatch '^https://uploads\.github\.com/repos/rmatsuoka-jpn/org-transition-maker/releases/42/assets\?name=(org-transition-maker\.html|manual\.pdf)$' -or !$global:otmFixture_state.release.draft){throw 'Forbidden fixture upload.'}
+            $name=$Matches[1]
+            if($global:otmFixture_state.bytes.ContainsKey($name)){throw 'Duplicate fixture upload.'}
+            $file=$args[[Array]::IndexOf($args,'--data-binary')+1].Substring(1)
+            $bytes=[IO.File]::ReadAllBytes($file)
+            $asset=@{id=(201+$global:otmFixture_state.bytes.Count);name=$name;state='uploaded';size=$bytes.Length;digest=('sha256:'+[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant())}
+            $global:otmFixture_state.bytes[$name]=$bytes
+            $global:otmFixture_state.release.assets+=@($asset)
+            $global:otmFixture_state.writes++
+            return (ConvertTo-Json -InputObject $asset -Compress)
+        }
+        $out=$args[[Array]::IndexOf($args,'--output')+1]
+        if($url -cmatch '^https://rmatsuoka-jpn\.github\.io/org-transition-maker/(org-transition-maker\.html)?$'){
+            [IO.File]::Copy((Join-Path $global:otmFixture_localRepo 'org-transition-maker.html'),$out)
+        }elseif($url -cmatch '^https://api\.github\.com/repos/rmatsuoka-jpn/org-transition-maker/releases/assets/([0-9]+)$'){
+            $id=[long]$Matches[1]
+            $a=@($global:otmFixture_state.release.assets | Where-Object {$_.id -eq $id})
+            if($a.Count -ne 1){throw 'Missing fixture asset.'}
+            if($global:otmFixture_state.badDownload){[IO.File]::WriteAllText($out,'bad')}else{[IO.File]::WriteAllBytes($out,$global:otmFixture_state.bytes[$a[0].name])}
+        }elseif($url -ceq "https://api.github.com/repos/$global:otmFixture_stubRepo/actions/artifacts/600/zip"){
+            [IO.File]::Copy($global:otmFixture_state.zip,$out)
+        }else{throw 'Unexpected fixture download.'}
+    }
+    $env:GITHUB_REPOSITORY=$global:otmFixture_stubRepo
+    $env:GITHUB_EVENT_NAME='workflow_dispatch'
+    $env:GITHUB_EVENT_PATH=Join-Path $fixture 'event.json'
+    $env:GITHUB_REF='refs/heads/main'
+    $env:GITHUB_SHA=$global:otmFixture_sha
+    $env:GITHUB_RUN_ID='500'
+    $env:GITHUB_RUN_ATTEMPT='1'
+    $env:GH_TOKEN='synthetic-token-no-network'
+    Set-Content -LiteralPath $env:GITHUB_EVENT_PATH -Value '{}'
+    $entry=Join-Path $PSScriptRoot '../scripts/release.ps1'
+    function Execute([string]$Stage,[string]$Mode,[long]$Id=0,[string]$Created='',[string]$Evidence=''){
+        $env:GH_TOKEN=if($Stage -cne 'Entry' -and $Mode -cin @('Prepare','VerifyDraft')){'fixture-draft-write'}else{'fixture-read'}
+        $env:GITHUB_OUTPUT=Join-Path $fixture ([guid]::NewGuid().ToString('N')+'.out')
+        if(!$Evidence){$Evidence=Join-Path $fixture ([guid]::NewGuid().ToString('N')+'-evidence')}
+        $inputSha=if($env:GITHUB_EVENT_NAME -ceq 'release'){''}else{$global:otmFixture_sha}
+        & $entry -AssetContract TwoFiles -Stage $Stage -Mode $Mode -Commit $inputSha -ReleaseId $Id -CreatedSnapshot $Created -RepoDir $global:otmFixture_localRepo -EvidenceDir $Evidence | Out-Null
+        Get-Content -LiteralPath $env:GITHUB_OUTPUT
+    }
+    Reject { & $entry -Mode Prepare -Version '2.0.2' }
+    Reject { & $entry -AssetContract TwoFiles -Mode Prepare -Stage Entry -ExpectedZipSha256 ('a'*64) }
+    $env:GITHUB_REF='refs/heads/other'
+    Reject { Execute Entry Prepare }
+    Reject { Execute Create Prepare }
+    $env:GITHUB_REF='refs/heads/main'
+    $global:otmFixture_state.comments=@()
+    Reject { Execute Create Prepare }
+    $global:otmFixture_state.comments=@($prepare)
+    $global:otmFixture_state.failedRun=$true
+    Reject { Execute Create Prepare }
+    $global:otmFixture_state.failedRun=$false
+    if($global:otmFixture_state.writes -ne 0 -or 'state=APPLICABLE' -cnotin @(Execute Entry Prepare)){throw 'Entry performed mutation or failed.'}
+    $createdLine=@(Execute Create Prepare | Where-Object { $_.StartsWith('created=') })
+    if($createdLine.Count -ne 1 -or $global:otmFixture_state.writes -ne 3){throw 'New draft mutation count mismatch.'}
+    $created=$createdLine[0].Substring(8)
+    # Entry succeeds even when drafts are hidden from its token; duplicate creation
+    # must still be blocked before any POST by the write-capable Create stage.
+    if('state=APPLICABLE' -cnotin @(Execute Entry Prepare)){throw 'Read entry attempted draft list.'}
+    Reject { Execute Create Prepare }
+    if('state=APPLICABLE' -cnotin @(Execute Entry VerifyDraft 42)){throw 'Draft recovery entry attempted privileged read.'}
+    if($global:otmFixture_state.writes -ne 3){throw 'Duplicate create mutated.'}
+    $evidence=Join-Path $fixture 'evidence'
+    if('state=VERIFIED_DRAFT' -cnotin @(Execute Verify Prepare 0 $created $evidence)){throw 'Prepare verification failed.'}
+    if('state=VERIFIED_DRAFT' -cnotin @(Execute Verify VerifyDraft 42)){throw 'Read-only draft verification failed.'}
+    $global:otmFixture_state.badDownload=$true
+    Reject { Execute Verify VerifyDraft 42 }
+    $global:otmFixture_state.badDownload=$false
+    if($global:otmFixture_state.writes -ne 3){throw 'Read-only stage mutated.'}
+    Write-Output 'PASS CLI new draft only, legacy and unsafe input rejection, read-only draft verification'
+    # Publish is simulated by changing only the in-memory fixture, never by the code.
+    $global:otmFixture_state.release.draft=$false
+    $global:otmFixture_state.release.immutable=$true
+    $global:otmFixture_state.release.published_at=$now.AddMinutes(-2).ToString('o')
+    $global:otmFixture_state.tag=$true
+    Reject { Execute Verify VerifyPublished 42 }
+    $manifest=Get-Content -LiteralPath (Join-Path $evidence 'manifest.json') -Raw | ConvertFrom-Json -AsHashtable
+    $global:otmFixture_state.zip=Join-Path $fixture 'approved.zip'
+    Compress-Archive -Path (Join-Path $evidence '*') -DestinationPath $global:otmFixture_state.zip
+    $digest='sha256:'+(Get-FileHash -LiteralPath $global:otmFixture_state.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    $expiry=$now.AddDays(1).ToString('o')
+    $global:otmFixture_state.artifact=@{id=600;digest=$digest;workflow_run=@{id=500;head_sha=$global:otmFixture_sha};expired=$false;expires_at=$expiry}
+    $audit=NewComment @{result='A';commit=$global:otmFixture_sha;releaseId=42;runId=500;runAttempt=1;artifactId=600;artifactDigest=$digest} 2 ($now.AddMinutes(-10)) 'OTM-RELEASE-AUDIT'
+    $publish=$rec.Clone();$publish.type='PUBLISH_APPROVED';$publish.scope='publish';$publish.approvalTime=$now.AddMinutes(-6).ToString('o')
+    $publish.releaseId=42;$publish.prepareCommentId=1;$publish.runId=500;$publish.runAttempt=1;$publish.artifactId=600;$publish.artifactDigest=$digest;$publish.artifactExpiresAt=$expiry;$publish.auditCommentId=2;$publish.manifest=$manifest
+    $pc=NewComment $publish 3 ($now.AddMinutes(-5))
+    $global:otmFixture_state.comments=@($prepare,$audit,$pc)
+    $env:GITHUB_RUN_ID='501'
+    if('state=VERIFIED_PUBLISHED' -cnotin @(Execute Verify VerifyPublished 42)){throw 'Manual published verification failed.'}
+    $global:otmFixture_state.release.immutable=$false
+    Reject { Execute Verify VerifyPublished 42 }
+    $global:otmFixture_state.release.immutable=$true
+    $global:otmFixture_state.artifact.digest='sha256:'+('f'*64)
+    Reject { Execute Verify VerifyPublished 42 }
+    $global:otmFixture_state.artifact.digest=$digest
+    $env:GITHUB_EVENT_NAME='release';$env:GITHUB_REF='refs/tags/v2.0.2'
+    $event=@{action='published';repository=@{full_name=$global:otmFixture_stubRepo};release=@{id=42;tag_name='v2.0.2';draft=$false;prerelease=$false}}
+    Set-Content -LiteralPath $env:GITHUB_EVENT_PATH -Value ($event | ConvertTo-Json -Depth 10)
+    if('state=APPLICABLE' -cnotin @(Execute Entry VerifyPublished) -or 'state=VERIFIED_PUBLISHED' -cnotin @(Execute Verify VerifyPublished)){throw 'Automatic published verification failed.'}
+    Reject { Execute Create Prepare }
+    $event.release.prerelease=$true;$global:otmFixture_state.release.prerelease=$true
+    Set-Content -LiteralPath $env:GITHUB_EVENT_PATH -Value ($event | ConvertTo-Json -Depth 10)
+    if('state=NOT_APPLICABLE' -cnotin @(Execute Entry VerifyPublished)){throw 'Excluded release incorrectly classified.'}
+    if($global:otmFixture_state.writes -ne 3){throw 'Published read-only path mutated.'}
+    Write-Output 'PASS CLI published event and manual verification, approved artifact, immutable and excluded release checks'
+} catch {
+    Write-Host $_.ScriptStackTrace
+    throw
+} finally {
+    Remove-Variable -Scope Global -Name 'otmFixture_realGit','otmFixture_stubRepo','otmFixture_localRepo','otmFixture_sha','otmFixture_state','otmFixture_runs' -ErrorAction SilentlyContinue
+    foreach($k in $envNames){[Environment]::SetEnvironmentVariable($k,$oldEnv[$k])}
+    if(Test-Path -LiteralPath $fixture){Remove-Item -LiteralPath $fixture -Recurse -Force}
+}
+# Static workflow contract and PowerShell syntax, without dispatching a release workflow.
+$root=Join-Path $PSScriptRoot '..'
+foreach($file in @('scripts/release.ps1','scripts/release-contract.ps1','scripts/release-flow.ps1')){
+    $tokens=$null;$errors=$null
+    $null=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root $file),[ref]$tokens,[ref]$errors)
+    if($errors.Count){throw ($errors | Out-String)}
+}
+$wf=Get-Content -LiteralPath (Join-Path $root '.github/workflows/release.yml') -Raw
+if([regex]::Matches($wf,'(?m)^\s+contents: write\s*$').Count -ne 1 -or
+    $wf -cnotmatch '(?ms)^  draft:.*?permissions:\s+contents: write' -or
+    $wf -cnotmatch '(?m)^  published:' -or
+    $wf -cnotmatch '(?m)^  terminal:\r?\n    needs: \[entry, draft, published\]' -or
+    $wf -cnotmatch '(?m)^  release:\r?\n    types: \[published\]' -or
+    $wf -cnotmatch '(?m)^  workflow_dispatch:' -or
+    $wf -cnotmatch '(?m)^    if: always\(\)' -or
+    $wf -cnotmatch 'NOT_APPLICABLE' -or $wf -cnotmatch 'VERIFIED_PUBLISHED' -or
+    $wf -cnotmatch 'cancel-in-progress: false' -or $wf -cnotmatch 'issues: read' -or
+    (Test-Path -LiteralPath (Join-Path $root '.github/workflows/release-v201.yml'))){throw 'Release workflow contract mismatch.'}
+foreach($match in [regex]::Matches($wf,'(?m)^\s+- (?:id: [^\r\n]+\r?\n\s+)?uses: ([^\r\n ]+)')){
+    if($match.Groups[1].Value -cnotmatch '^[A-Za-z0-9_/-]+@[0-9a-f]{40}$'){throw 'Action is not SHA-pinned.'}
+}
+# Confirm the write permission cannot migrate to another job, and the Create
+# step runs only for Prepare. The published branch has no write permissions.
+$draftJob=[regex]::Match($wf,'(?ms)^  draft:\r?\n(.*?)(?=^  published:)').Groups[1].Value
+$publishedJob=[regex]::Match($wf,'(?ms)^  published:\r?\n(.*?)(?=^  terminal:)').Groups[1].Value
+$entryJob=[regex]::Match($wf,'(?ms)^  entry:\r?\n(.*?)(?=^  draft:)').Groups[1].Value
+if(!$draftJob.Contains("github.event_name == 'workflow_dispatch'") -or !$draftJob.Contains("github.ref == 'refs/heads/main'") -or
+    !$draftJob.Contains("needs.entry.outputs.mode == 'VerifyDraft'") -or
+    $draftJob -cnotmatch "(?m)^      - id: create\r?\n        if: .*needs\.entry\.outputs\.mode == 'Prepare'" -or
+    $draftJob -cnotmatch '(?m)^      - id: verify' -or
+    !$publishedJob.Contains("needs.entry.outputs.mode == 'VerifyPublished'") -or
+    $publishedJob -cmatch 'contents: write|Stage Create' -or $entryJob -cmatch 'contents: write|Stage Create'){throw 'Draft privilege boundary mismatch.'}
+# Exercise the actual terminal run block with synthetic job outcomes.
+# A child PowerShell isolates exit 0 in the explicit NOT_APPLICABLE branch.
+$terminalBlock=[regex]::Match($wf,'(?ms)^  terminal:\r?\n.*?^        run: \|\r?\n(.*)\z').Groups[1].Value
+if(!$terminalBlock.Trim()){throw 'Missing terminal block.'}
+$terminalFile=Join-Path ([IO.Path]::GetTempPath()) ('otm-terminal-'+[guid]::NewGuid().ToString('N')+'.ps1')
+$summaryFile=$terminalFile+'.summary'
+$terminalVars=@('ENTRY_RESULT','ENTRY_STATE','MODE','DRAFT_RESULT','PUBLISHED_RESULT','DRAFT_STATE','PUBLISHED_STATE','DRAFT_RELEASE_ID','PUBLISHED_RELEASE_ID','DRAFT_ARTIFACT_ID','PUBLISHED_ARTIFACT_ID','DRAFT_ARTIFACT_DIGEST','PUBLISHED_ARTIFACT_DIGEST','GITHUB_STEP_SUMMARY')
+$saved=@{}
+foreach($key in $terminalVars){$saved[$key]=[Environment]::GetEnvironmentVariable($key)}
+try {
+    Set-Content -LiteralPath $terminalFile -Value ($terminalBlock -replace '(?m)^          ','')
+    $env:GITHUB_STEP_SUMMARY=$summaryFile
+    function Check-Terminal([hashtable]$Values,[string]$Expected,[bool]$Success){
+        foreach($key in $terminalVars){if($key -cne 'GITHUB_STEP_SUMMARY'){[Environment]::SetEnvironmentVariable($key,$null)}}
+        foreach($key in $Values.Keys){[Environment]::SetEnvironmentVariable($key,[string]$Values[$key])}
+        if(Test-Path -LiteralPath $summaryFile){Remove-Item -LiteralPath $summaryFile -Force}
+        # Capture a failed child as a result even when native command error
+        # integration is enabled in the outer PowerShell.
+        $PSNativeCommandUseErrorActionPreference=$false
+        $output=& pwsh -NoProfile -NonInteractive -File $terminalFile 2>&1
+        $code=$LASTEXITCODE
+        if(($code -eq 0) -ne $Success -or !(Test-Path -LiteralPath $summaryFile) -or
+            !((Get-Content -LiteralPath $summaryFile -Raw).StartsWith($Expected))){throw "Unexpected terminal result: $Expected / exit $code / $output"}
+    }
+    $draftOK=@{ENTRY_RESULT='success';ENTRY_STATE='APPLICABLE';MODE='Prepare';DRAFT_RESULT='success';PUBLISHED_RESULT='skipped';DRAFT_STATE='VERIFIED_DRAFT';DRAFT_RELEASE_ID='42';DRAFT_ARTIFACT_ID='600';DRAFT_ARTIFACT_DIGEST=('a'*64)}
+    Check-Terminal $draftOK 'VERIFIED_DRAFT' $true
+    $recovery=$draftOK.Clone();$recovery.MODE='VerifyDraft'
+    Check-Terminal $recovery 'VERIFIED_DRAFT' $true
+    $publishedOK=@{ENTRY_RESULT='success';ENTRY_STATE='APPLICABLE';MODE='VerifyPublished';DRAFT_RESULT='skipped';PUBLISHED_RESULT='success';PUBLISHED_STATE='VERIFIED_PUBLISHED';PUBLISHED_RELEASE_ID='42';PUBLISHED_ARTIFACT_ID='601';PUBLISHED_ARTIFACT_DIGEST=('b'*64)}
+    Check-Terminal $publishedOK 'VERIFIED_PUBLISHED' $true
+    Check-Terminal @{ENTRY_RESULT='success';ENTRY_STATE='NOT_APPLICABLE';DRAFT_RESULT='skipped';PUBLISHED_RESULT='skipped'} 'NOT_APPLICABLE' $true
+    foreach($status in @('failure','cancelled','skipped','')){
+        $bad=$draftOK.Clone();$bad.DRAFT_RESULT=$status
+        Check-Terminal $bad 'FAIL:' $false
+    }
+    $bad=$draftOK.Clone();$bad.DRAFT_ARTIFACT_ID=''
+    Check-Terminal $bad 'FAIL:' $false
+    $bad=$publishedOK.Clone();$bad.DRAFT_RESULT='success'
+    Check-Terminal $bad 'FAIL:' $false
+    $bad=$publishedOK.Clone();$bad.PUBLISHED_STATE='VERIFIED_DRAFT'
+    Check-Terminal $bad 'FAIL:' $false
+    # Finish with a real successful child so the expected nonzero exit codes
+    # from negative cases cannot leak into the enclosing CI step.
+    Check-Terminal $draftOK 'VERIFIED_DRAFT' $true
+} finally {
+    foreach($key in $terminalVars){[Environment]::SetEnvironmentVariable($key,$saved[$key])}
+    foreach($file in @($terminalFile,$summaryFile)){if(Test-Path -LiteralPath $file){Remove-Item -LiteralPath $file -Force}}
+}
+Write-Output 'PASS release workflow trigger, permissions, legacy retirement and terminal contract'

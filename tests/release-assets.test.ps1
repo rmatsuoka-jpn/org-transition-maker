@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $path = Join-Path $PSScriptRoot '../scripts/release.ps1'
 $tokens = $null; $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors)
-if ($errors.Count) { throw ($errors | Out-String) }
+if ($errors.Count) { throw (($errors | ForEach-Object { "$($_.Extent.StartLineNumber):$($_.Extent.StartColumnNumber) $($_.Message)" }) -join [Environment]::NewLine) }
 foreach ($name in @('Run','Hash','Assert-Blob','Assert-Zip','Assert-ReleaseAssets','Assert-DownloadedAssets')) {
     $fn = $ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true)
     if (!$fn) { throw "Missing function: $name" }
@@ -73,3 +73,94 @@ try {
     Must-Reject { Assert-DownloadedAssets $src $downloadExpected }
     Write-Output 'PASS legacy note formats; real Git blob, two-entry ZIP, downloaded hashes, 3/4 file sets and mismatch rejection'
 } finally { if (Test-Path $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force } }
+
+# New contract tests: synthetic metadata only, no release/tag API calls.
+. (Join-Path $PSScriptRoot '../scripts/release-contract.ps1')
+$plan = [ordered]@{version='2.0.2';schema=7;manualPath='docs/manual/manual-v200.pdf';manualVersion='2.0.0';manualSha256=('d'*64);flowContract=2;managementIssue=999;manualReason='unchanged';manualApproval='approved fixture'}
+$json = $plan | ConvertTo-Json -Compress
+if ((Read-ReleasePlan $json).manualVersion -cne '2.0.0') { throw 'Plan parse mismatch.' }
+Must-Reject { Read-ReleasePlan ($json.Replace('manual-v200.pdf','../bad.pdf')) }
+Must-Reject { Read-ReleasePlan ($json.Replace('"schema":7','"schema":"7"')) }
+Must-Reject { Read-ReleasePlan ($json.Replace('"schema":7','"schema":7,"schema":7')) }
+Must-Reject { Read-ReleasePlan ($json.Replace('"schema":7','"unknown":7')) }
+Write-Output 'PASS two-file plan schema and invalid input rejection'
+$hashes = @{'org-transition-maker.html'=('c'*64);'manual.pdf'=('d'*64)}
+$body = 'approved notes'
+$bodyHash = Get-TextSha256 $body
+$release = [pscustomobject]@{name='v2.0.2';body=$body;assets=@(
+    [pscustomobject]@{name='org-transition-maker.html';id=1;size=123;state='uploaded';digest=('sha256:'+('c'*64))},
+    [pscustomobject]@{name='manual.pdf';id=2;size=456;state='uploaded';digest=('sha256:'+('d'*64))}
+)}
+$approved = Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2'
+Assert-CandidateAssets (Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2') $approved
+$release.assets[1].name='Manual.pdf'
+Must-Reject { Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2' }
+$release.assets[1].name='manual.pdf'
+$release.assets[1].id=3
+Must-Reject { Assert-CandidateAssets (Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2') $approved }
+$release.assets[1].id=2
+$release.body='changed'
+Must-Reject { Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2' }
+$release.body=$body
+$assets=$release.assets; $release.assets=@($assets[0])
+Must-Reject { Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2' }
+$release.assets=@($assets)+@($assets[0])
+Must-Reject { Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2' }
+Write-Output 'PASS strict two assets and approved candidate identity'
+$path='.github/workflows/verify.yml'
+$run1=[pscustomobject]@{id=1;run_number=1;run_attempt=1;head_sha=$commit;head_branch='main';path=$path;event='push';status='completed';conclusion='success'}
+$run2=$run1.PSObject.Copy();$run2.id=2;$run2.run_number=2;$run2.conclusion='failure'
+Must-Reject { Select-LatestSuccessfulRun @($run1,$run2) $commit $path }
+$run2.status='in_progress'
+Must-Reject { Select-LatestSuccessfulRun @($run1,$run2) $commit $path }
+$run2.status='completed';$run2.conclusion='success'
+if ((Select-LatestSuccessfulRun @($run1,$run2) $commit $path).id -ne 2) { throw 'Selected old run.' }
+Must-Reject { Select-LatestSuccessfulRun @($run1,$run2) ('f'*40) $path }
+Write-Output 'PASS latest matching run and failed or missing run rejection'
+
+
+# Real Git blob fixture for fixed-name PDF and deterministic notes.
+$fixture = Join-Path ([IO.Path]::GetTempPath()) ('otm-two-'+[guid]::NewGuid().ToString('N'))
+try {
+    New-Item -ItemType Directory -Path (Join-Path $fixture 'repo/docs/manual') -Force | Out-Null
+    $repoDirFixture = Join-Path $fixture 'repo'
+    Invoke-ReleaseGit $repoDirFixture @('init','-q') | Out-Null
+    Invoke-ReleaseGit $repoDirFixture @('config','user.name','fixture') | Out-Null
+    Invoke-ReleaseGit $repoDirFixture @('config','user.email','fixture@example.invalid') | Out-Null
+    Set-Content -LiteralPath (Join-Path $repoDirFixture 'org-transition-maker.html') -Value @('Version 2.0.2',"const APP_VERSION = '2.0.2';",'const SCHEMA_VERSION = 7;',"<meta content=""default-src 'none'; connect-src 'none'"">")
+    $fixturePdf = Join-Path $repoDirFixture 'docs/manual/manual-v200.pdf'
+    Set-Content -LiteralPath $fixturePdf -Value '%PDF-fixture'
+    $plan.manualSha256=(Get-FileHash -LiteralPath $fixturePdf -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -LiteralPath (Join-Path $repoDirFixture 'docs/release-plan.json') -Value ($plan | ConvertTo-Json -Compress)
+    Set-Content -LiteralPath (Join-Path $repoDirFixture 'CHANGELOG.md') -Value @('## v2.0.2','fixture change')
+    Invoke-ReleaseGit $repoDirFixture @('add','.') | Out-Null
+    Invoke-ReleaseGit $repoDirFixture @('commit','-qm','fixture') | Out-Null
+    $fixtureCommit=(Invoke-ReleaseGit $repoDirFixture @('rev-parse','HEAD') | Out-String).Trim()
+    $fixtureBlob=(Invoke-ReleaseGit $repoDirFixture @('rev-parse','HEAD:docs/release-plan.json') | Out-String).Trim()
+    $a=New-TwoAssetCandidate $repoDirFixture $fixtureCommit $plan $fixtureBlob (Join-Path $fixture 'one')
+    $b=New-TwoAssetCandidate $repoDirFixture $fixtureCommit $plan $fixtureBlob (Join-Path $fixture 'two')
+    if ($a.bodyHash -cne $b.bodyHash -or (Split-Path -Leaf $a.pdf) -cne 'manual.pdf' -or $a.hashes['manual.pdf'] -cne $plan.manualSha256 -or @(Get-ChildItem -LiteralPath $a.directory).Count -ne 2) { throw 'Candidate fixture mismatch.' }
+    $badPlan=Read-ReleasePlan ($plan | ConvertTo-Json -Compress);$badPlan.manualSha256='e'*64
+    Must-Reject { New-TwoAssetCandidate $repoDirFixture $fixtureCommit $badPlan $fixtureBlob (Join-Path $fixture 'bad') }
+    Write-Output 'PASS real Git two-file candidate and manual byte reuse'
+} finally { if(Test-Path -LiteralPath $fixture){Remove-Item -LiteralPath $fixture -Recurse -Force} }
+
+$rec = @{type='PREPARE_APPROVED';repo='rmatsuoka-jpn/org-transition-maker';issue=999;tag='v2.0.2';commit=$commit;planBlob=$fixtureBlob;approvalText='fixture approval';approvalSource='ai-transcription';recordedBy='rmatsuoka-jpn';approvalTime='2026-01-01T00:00:00Z';scope='prepare';immutableConfirmed=$true}
+function Approval-Comment($Record,[long]$Id,[string]$Date) {
+    [pscustomobject]@{id=$Id;body=('OTM-RELEASE-APPROVAL'+[char]10+($Record | ConvertTo-Json -Compress -Depth 20));user=@{id=235097729};created_at=$Date;updated_at=$Date}
+}
+$c=Approval-Comment $rec 1 '2026-01-01T00:01:00Z'
+if ((Get-ReleaseApproval @($c) 999 'v2.0.2' $commit $fixtureBlob 'PREPARE_APPROVED').id -ne 1) { throw 'Approval mismatch.' }
+Must-Reject { Get-ReleaseApproval @() 999 'v2.0.2' $commit $fixtureBlob 'PREPARE_APPROVED' }
+$c.updated_at='2026-01-01T00:02:00Z'
+Must-Reject { Get-ReleaseApproval @($c) 999 'v2.0.2' $commit $fixtureBlob 'PREPARE_APPROVED' }
+$c.updated_at=$c.created_at
+$c2=Approval-Comment $rec 2 '2026-01-01T00:02:00Z'
+Must-Reject { Get-ReleaseApproval @($c,$c2) 999 'v2.0.2' $commit $fixtureBlob 'PREPARE_APPROVED' }
+$rev=$rec.Clone();$rev.type='REVOKED';$rev.targetCommentId=1
+$c3=Approval-Comment $rev 3 '2026-01-01T00:03:00Z'
+Must-Reject { Get-ReleaseApproval @($c,$c3) 999 'v2.0.2' $commit $fixtureBlob 'PREPARE_APPROVED' }
+if ((Get-ReleaseApproval @($c,$c2,$c3) 999 'v2.0.2' $commit $fixtureBlob 'PREPARE_APPROVED').id -ne 2) { throw 'Revocation mismatch.' }
+Write-Output 'PASS approval provenance and missing edited ambiguous revoked rejection'
+
+& (Join-Path $PSScriptRoot 'release-flow.test.ps1')
