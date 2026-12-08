@@ -70,3 +70,92 @@ function Select-LatestSuccessfulRun($Runs,[string]$Commit,[string]$Path,[switch]
     if ($latest.status -cne 'completed' -or $latest.conclusion -cne 'success') { throw 'Latest matching run not successful.' }
     return $latest
 }
+
+
+function Invoke-ReleaseGit([string]$RepoDir,[string[]]$Arguments) {
+    & git -C $RepoDir @Arguments
+    if ($LASTEXITCODE -ne 0) { throw 'Git operation failed.' }
+}
+function New-TwoAssetCandidate([string]$RepoDir,[string]$Commit,$Plan,[string]$PlanBlob,[string]$Directory) {
+    if ($Commit -cnotmatch '^[0-9a-f]{40}$' -or $PlanBlob -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid Git identity.' }
+    # The caller supplies a strict parsed plan; validate again before using paths.
+    $Plan = Read-ReleasePlan ($Plan | ConvertTo-Json -Depth 10 -Compress)
+    $actualPlanBlob = (Invoke-ReleaseGit $RepoDir @('rev-parse',($Commit+':docs/release-plan.json')) | Out-String).Trim()
+    if ($actualPlanBlob -cne $PlanBlob) { throw 'Plan blob mismatch.' }
+    $planText = Invoke-ReleaseGit $RepoDir @('show',($Commit+':docs/release-plan.json')) | Out-String
+    $actualPlan = Read-ReleasePlan $planText
+    foreach ($k in $actualPlan.Keys) {
+        if ($Plan[$k] -cne $actualPlan[$k]) { throw 'Plan differs from approved Git commit.' }
+    }
+    if (Test-Path -LiteralPath $Directory) { throw 'Candidate directory already exists.' }
+    New-Item -ItemType Directory -Path $Directory | Out-Null
+    $archive = Join-Path $Directory 'source.zip'
+    Invoke-ReleaseGit $RepoDir @('-c','core.autocrlf=false','archive','--format=zip',"--output=$archive",$Commit,'org-transition-maker.html',$Plan.manualPath,'CHANGELOG.md') | Out-Null
+    $src = Join-Path $Directory 'source'
+    Expand-Archive -LiteralPath $archive -DestinationPath $src
+    $dist = Join-Path $Directory 'dist'
+    New-Item -ItemType Directory -Path $dist | Out-Null
+    $html = Join-Path $dist 'org-transition-maker.html'
+    $pdf = Join-Path $dist 'manual.pdf'
+    Copy-Item -LiteralPath (Join-Path $src 'org-transition-maker.html') -Destination $html
+    Copy-Item -LiteralPath (Join-Path $src $Plan.manualPath) -Destination $pdf
+    $blobs = @{}
+    foreach ($pair in @(@($html,'org-transition-maker.html'),@($pdf,$Plan.manualPath))) {
+        $blob = (Invoke-ReleaseGit $RepoDir @('rev-parse',($Commit+':'+$pair[1])) | Out-String).Trim()
+        if ((Invoke-ReleaseGit $RepoDir @('hash-object','--no-filters',$pair[0]) | Out-String).Trim() -cne $blob) { throw 'Candidate differs from approved Git blob.' }
+        $blobs[$pair[1]] = $blob
+    }
+    $hashes = @{'org-transition-maker.html'=(Get-FileHash -LiteralPath $html -Algorithm SHA256).Hash.ToLowerInvariant();'manual.pdf'=(Get-FileHash -LiteralPath $pdf -Algorithm SHA256).Hash.ToLowerInvariant()}
+    if ($hashes['manual.pdf'] -cne $Plan.manualSha256) { throw 'Manual hash mismatch.' }
+    $signature = [byte[]]::new(5)
+    $stream = [IO.File]::OpenRead($pdf)
+    try {
+        if ($stream.Read($signature,0,5) -ne 5 -or [Text.Encoding]::ASCII.GetString($signature) -cne '%PDF-') { throw 'Invalid PDF signature.' }
+    } finally { $stream.Dispose() }
+    $markup = Get-Content -LiteralPath $html -Raw -Encoding UTF8
+    $v = [regex]::Escape($Plan.version)
+    if ($markup -cnotmatch "(?m)^\s*Version $v\s*$" -or $markup -cnotmatch "(?m)^const APP_VERSION = '$v';" -or
+        $markup -cnotmatch "(?m)^const SCHEMA_VERSION = $($Plan.schema);" -or
+        $markup -cnotmatch "default-src 'none'" -or $markup -cnotmatch "connect-src 'none'") { throw 'HTML version, schema or CSP mismatch.' }
+    $change = (Get-Content -LiteralPath (Join-Path $src 'CHANGELOG.md') -Raw -Encoding UTF8)
+    # Normalize CRLF/LF and emit deterministic UTF-8 notes with no final newline.
+    $change = $change.Replace([string][char]13+[char]10,[string][char]10).Replace([string][char]13,[string][char]10)
+    $m = [regex]::Match($change,"(?ms)^## v$v(?=\s|$)[^\n]*\n(.*?)(?=^## |\z)")
+    if (!$m.Success -or !$m.Groups[1].Value.Trim()) { throw 'Missing CHANGELOG section.' }
+    $nl = [string][char]10
+    $body = $m.Groups[1].Value.Trim()+$nl+$nl+"App: v$($Plan.version) / schema $($Plan.schema)"+$nl+"Manual: v$($Plan.manualVersion) (applies to v$($Plan.version))"+$nl+"Commit: $Commit"+$nl+"Plan: $PlanBlob"+$nl+$nl+'## SHA-256'+$nl
+    $body += '- org-transition-maker.html  '+$hashes['org-transition-maker.html']+$nl+'- manual.pdf  '+$hashes['manual.pdf']
+    $notes = Join-Path $Directory 'release-notes.md'
+    [IO.File]::WriteAllText($notes,$body,[Text.UTF8Encoding]::new($false))
+    return @{directory=$dist;html=$html;pdf=$pdf;notes=$notes;body=$body;bodyHash=(Get-TextSha256 $body);title="v$($Plan.version)";hashes=$hashes;blobs=$blobs;planBlob=$PlanBlob}
+}
+function Get-ReleaseApproval($Comments,[int]$Issue,[string]$Tag,[string]$Commit,[string]$PlanBlob,[string]$Type) {
+    if ($Type -cnotin @('PREPARE_APPROVED','PUBLISH_APPROVED')) { throw 'Invalid approval type.' }
+    $active = @{}
+    foreach ($c in @($Comments | Sort-Object -Property created_at,id)) {
+        $body = [string]$c.body
+        if (!$body.StartsWith('OTM-RELEASE-APPROVAL'+[char]10) -and !$body.StartsWith('OTM-RELEASE-APPROVAL'+[char]13+[char]10)) { continue }
+        $record = ConvertFrom-Json -InputObject ($body.Substring($body.IndexOf([char]10)+1)) -AsHashtable
+        if ($record.repo -cne 'rmatsuoka-jpn/org-transition-maker' -or $record.issue -ne $Issue) { throw 'Approval scope mismatch.' }
+        if ($record.tag -cne $Tag -or $record.commit -cne $Commit -or $record.planBlob -cne $PlanBlob) { continue }
+        if ($c.id -le 0 -or $c.user.id -ne 235097729 -or !$c.created_at -or !$c.updated_at -or
+            ([DateTimeOffset]$c.created_at) -ne ([DateTimeOffset]$c.updated_at) -or
+            $record.recordedBy -cne 'rmatsuoka-jpn' -or $record.approvalSource -cnotin @('administrator','ai-transcription') -or
+            [string]::IsNullOrWhiteSpace($record.approvalText) -or !$record.approvalTime -or
+            ([DateTimeOffset]$record.approvalTime) -gt ([DateTimeOffset]$c.created_at)) { throw 'Invalid approval provenance.' }
+        if ($record.type -ceq 'REVOKED') {
+            $key = [string]$record.targetCommentId
+            if (!$active.ContainsKey($key) -or ([DateTimeOffset]$active[$key].created) -ge ([DateTimeOffset]$c.created_at)) { throw 'Invalid approval revocation.' }
+            $active.Remove($key)
+        } elseif ($record.type -cin @('PREPARE_APPROVED','PUBLISH_APPROVED')) {
+            if ($record.type -ceq 'PREPARE_APPROVED' -and ($record.scope -cne 'prepare' -or $record.immutableConfirmed -isnot [bool] -or !$record.immutableConfirmed)) { throw 'Invalid preparation approval.' }
+            if ($record.type -ceq 'PUBLISH_APPROVED' -and ($record.scope -cne 'publish' -or $record.releaseId -le 0 -or $record.prepareCommentId -le 0 -or $record.runId -le 0 -or $record.runAttempt -le 0 -or $record.artifactId -le 0 -or $record.artifactDigest -cnotmatch '^sha256:[0-9a-f]{64}$' -or !$record.manifest -or !$record.auditCommentId)) { throw 'Invalid publication approval.' }
+            $key = [string]$c.id
+            if ($active.ContainsKey($key)) { throw 'Duplicate approval ID.' }
+            $active[$key] = @{id=[long]$c.id;created=$c.created_at;record=$record}
+        } else { throw 'Unknown approval record.' }
+    }
+    $matching = @($active.Values | Where-Object { $_.record.type -ceq $Type })
+    if ($matching.Count -ne 1) { throw 'Missing or ambiguous active approval.' }
+    return $matching[0]
+}

@@ -52,7 +52,7 @@ function parseTap(s){
   assert(counts.tests>0);assert.equal(counts.tests,counts.pass+counts.fail+counts.cancelled+counts.skipped+counts.todo);
   return {...counts,topLevel:+plan[1],topFailures:top.filter(l=>l.startsWith('not ok ')||/\s#\s*(?:SKIP|TODO)\b/i.test(l)).length+nestedFailures};
 }
-const releaseLines=['PASS 3 assets / missing, notes, commit, digest and ZIP mismatch rejected','PASS 4 assets / missing, notes, commit, digest and ZIP mismatch rejected','PASS legacy note formats; real Git blob, two-entry ZIP, downloaded hashes, 3/4 file sets and mismatch rejection','PASS two-file plan schema and invalid input rejection','PASS strict two assets and approved candidate identity','PASS latest matching run and failed or missing run rejection'];
+const releaseLines=['PASS 3 assets / missing, notes, commit, digest and ZIP mismatch rejected','PASS 4 assets / missing, notes, commit, digest and ZIP mismatch rejected','PASS legacy note formats; real Git blob, two-entry ZIP, downloaded hashes, 3/4 file sets and mismatch rejection','PASS two-file plan schema and invalid input rejection','PASS strict two assets and approved candidate identity','PASS latest matching run and failed or missing run rejection','PASS real Git two-file candidate and manual byte reuse','PASS approval provenance and missing edited ambiguous revoked rejection'];
 function parseRelease(s){const a=lines(s);assert.deepEqual(a.filter(l=>l.startsWith('PASS')),releaseLines);assert.equal(a.at(-1),releaseLines.at(-1));return {groups:releaseLines.length};}
 function parseBrowser(b,head){
   assert(object(b)&&sha(head)&&b.head===head&&version(b.browser));

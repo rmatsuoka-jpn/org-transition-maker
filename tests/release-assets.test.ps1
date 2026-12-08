@@ -117,3 +117,48 @@ $run2.status='completed';$run2.conclusion='success'
 if ((Select-LatestSuccessfulRun @($run1,$run2) $commit $path).id -ne 2) { throw 'Selected old run.' }
 Must-Reject { Select-LatestSuccessfulRun @($run1,$run2) ('f'*40) $path }
 Write-Output 'PASS latest matching run and failed or missing run rejection'
+
+
+# Real Git blob fixture for fixed-name PDF and deterministic notes.
+$fixture = Join-Path ([IO.Path]::GetTempPath()) ('otm-two-'+[guid]::NewGuid().ToString('N'))
+try {
+    New-Item -ItemType Directory -Path (Join-Path $fixture 'repo/docs/manual') -Force | Out-Null
+    $repoDirFixture = Join-Path $fixture 'repo'
+    Invoke-ReleaseGit $repoDirFixture @('init','-q') | Out-Null
+    Invoke-ReleaseGit $repoDirFixture @('config','user.name','fixture') | Out-Null
+    Invoke-ReleaseGit $repoDirFixture @('config','user.email','fixture@example.invalid') | Out-Null
+    Set-Content -LiteralPath (Join-Path $repoDirFixture 'org-transition-maker.html') -Value @('Version 2.0.2',"const APP_VERSION = '2.0.2';",'const SCHEMA_VERSION = 7;',"<meta content=""default-src 'none'; connect-src 'none'"">")
+    $fixturePdf = Join-Path $repoDirFixture 'docs/manual/manual-v200.pdf'
+    Set-Content -LiteralPath $fixturePdf -Value '%PDF-fixture'
+    $plan.manualSha256=(Get-FileHash -LiteralPath $fixturePdf -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -LiteralPath (Join-Path $repoDirFixture 'docs/release-plan.json') -Value ($plan | ConvertTo-Json -Compress)
+    Set-Content -LiteralPath (Join-Path $repoDirFixture 'CHANGELOG.md') -Value @('## v2.0.2','fixture change')
+    Invoke-ReleaseGit $repoDirFixture @('add','.') | Out-Null
+    Invoke-ReleaseGit $repoDirFixture @('commit','-qm','fixture') | Out-Null
+    $fixtureCommit=(Invoke-ReleaseGit $repoDirFixture @('rev-parse','HEAD') | Out-String).Trim()
+    $fixtureBlob=(Invoke-ReleaseGit $repoDirFixture @('rev-parse','HEAD:docs/release-plan.json') | Out-String).Trim()
+    $a=New-TwoAssetCandidate $repoDirFixture $fixtureCommit $plan $fixtureBlob (Join-Path $fixture 'one')
+    $b=New-TwoAssetCandidate $repoDirFixture $fixtureCommit $plan $fixtureBlob (Join-Path $fixture 'two')
+    if ($a.bodyHash -cne $b.bodyHash -or (Split-Path -Leaf $a.pdf) -cne 'manual.pdf' -or $a.hashes['manual.pdf'] -cne $plan.manualSha256 -or @(Get-ChildItem -LiteralPath $a.directory).Count -ne 2) { throw 'Candidate fixture mismatch.' }
+    $badPlan=$plan.Clone();$badPlan.manualSha256='e'*64
+    Must-Reject { New-TwoAssetCandidate $repoDirFixture $fixtureCommit $badPlan $fixtureBlob (Join-Path $fixture 'bad') }
+    Write-Output 'PASS real Git two-file candidate and manual byte reuse'
+} finally { if(Test-Path -LiteralPath $fixture){Remove-Item -LiteralPath $fixture -Recurse -Force} }
+
+$rec = @{type='PREPARE_APPROVED';repo='rmatsuoka-jpn/org-transition-maker';issue=999;tag='v2.0.2';commit=$commit;planBlob=$fixtureBlob;approvalText='fixture approval';approvalSource='ai-transcription';recordedBy='rmatsuoka-jpn';approvalTime='2026-01-01T00:00:00Z';scope='prepare';immutableConfirmed=$true}
+function Approval-Comment($Record,[long]$Id,[string]$Date) {
+    [pscustomobject]@{id=$Id;body=('OTM-RELEASE-APPROVAL'+[char]10+($Record | ConvertTo-Json -Compress -Depth 20));user=@{id=235097729};created_at=$Date;updated_at=$Date}
+}
+$c=Approval-Comment $rec 1 '2026-01-01T00:01:00Z'
+if ((Get-ReleaseApproval @($c) 999 'v2.0.2' $commit $fixtureBlob 'PREPARE_APPROVED').id -ne 1) { throw 'Approval mismatch.' }
+Must-Reject { Get-ReleaseApproval @() 999 'v2.0.2' $commit $fixtureBlob 'PREPARE_APPROVED' }
+$c.updated_at='2026-01-01T00:02:00Z'
+Must-Reject { Get-ReleaseApproval @($c) 999 'v2.0.2' $commit $fixtureBlob 'PREPARE_APPROVED' }
+$c.updated_at=$c.created_at
+$c2=Approval-Comment $rec 2 '2026-01-01T00:02:00Z'
+Must-Reject { Get-ReleaseApproval @($c,$c2) 999 'v2.0.2' $commit $fixtureBlob 'PREPARE_APPROVED' }
+$rev=$rec.Clone();$rev.type='REVOKED';$rev.targetCommentId=1
+$c3=Approval-Comment $rev 3 '2026-01-01T00:03:00Z'
+Must-Reject { Get-ReleaseApproval @($c,$c3) 999 'v2.0.2' $commit $fixtureBlob 'PREPARE_APPROVED' }
+if ((Get-ReleaseApproval @($c,$c2,$c3) 999 'v2.0.2' $commit $fixtureBlob 'PREPARE_APPROVED').id -ne 2) { throw 'Revocation mismatch.' }
+Write-Output 'PASS approval provenance and missing edited ambiguous revoked rejection'
