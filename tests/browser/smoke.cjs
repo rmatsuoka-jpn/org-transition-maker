@@ -381,7 +381,7 @@ async function main() {
     await page.evaluate(()=>optimizeOrder());await page.locator('#actionDlg[open]').waitFor();
     assert((await page.locator('#actionTitle').innerText()).includes('自動整列'));await click('#actionClose');assert.deepEqual(await snapshot(),choiceBefore);
     pass('#76 削除・改正後コピー・左右取り込み上書きの確定／取消・自動整列通知・背後操作と連続実行の抑止');
-    await menu('mFile','#btnNew');assert.equal(await page.locator('#projectVersion').innerText(),'Version '+appVersion);await click('#projectBlank');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
+    await menu('mFile','#btnNew');assert.equal(await page.locator('#projectVersion').innerText(),'Version '+appVersion);await click('#projectBlank');assert.equal(await page.locator('#projectPreset').inputValue(),'standard');await page.locator('#projectPreset').selectOption('budget');assert((await page.locator('#projectPresetPreview').innerText()).includes('款'));await click('#projectPresetBack');await click('#projectBlank');assert.equal(await page.locator('#projectPreset').inputValue(),'standard');await page.locator('#projectPreset').selectOption('division');await click('#projectPresetCreate');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');assert.equal(await page.locator('#projectPreset').inputValue(),'division');assert(await page.locator('#projectPresetCreate').evaluate(el=>el===document.activeElement));
     assert(await page.locator('#newProjectDlg').isVisible());await click('#projectCancel');assert.deepEqual(await snapshot(),choiceBefore);
     await menu('mFile','#btnTutorial');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
     await menu('mFile','#btnClearStore');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
@@ -434,11 +434,138 @@ async function main() {
     assert.deepEqual(await snapshot(),choiceBefore);
     await page.evaluate(()=>{ui.autosave=true;localStorage.setItem(AUTOSAVE_KEY,'1');persist();renderToolbar();});
     await menu('mFile','#btnTutorial');await apply();assert(await page.locator('#tutorial').isVisible());
-    await click('#tutorialEnd');await menu('mFile','#btnNew');await click('#projectBlank');await apply();
+    await click('#tutorialEnd');await menu('mFile','#btnNew');await click('#projectBlank');await click('#projectPresetCreate');await apply();
     assert(!(await snapshot()).current.length&&!(await snapshot()).revised.length);
     await page.evaluate(s=>{setState(s);renderAll();persist();},choiceBefore);
     await page.evaluate(()=>setUiSize('medium',false));await assertDiagram();
     pass('#76 保存データ消去・チュートリアル再実行・白紙新規作成の確定、狭幅×文字大、#77 狭幅の版番号');
+
+    // #133 代表プリセット。実際の画面操作と固定列・表示・出力の回帰。
+    await page.setViewportSize({width:1024,height:768});await page.evaluate(()=>setUiSize('large',false));
+    const old133=await snapshot();
+    await menu('mFile','#btnNew');await click('#projectBlank');
+    assert(await page.locator('#projectPreset').evaluate(el=>el===document.activeElement));
+    await page.locator('#projectPreset').selectOption('three');
+    assert((await page.locator('#projectPresetPreview').innerText()).includes('初期非表示'));
+    const presetFits=await page.locator('#newProjectDlg').evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;});
+    assert(presetFits);await snap('133-preset-narrow');await click('#projectPresetCreate');await apply();
+    let p133=await snapshot();assert.deepEqual(p133.meta.settings.visibleLayers,[false,true,true,true,true,true]);assert.equal(p133.current.length,0);
+    await page.evaluate(()=>openImport(true,'current'));
+    assert((await page.locator('#impLayerMapping').innerText()).includes('L1＝局（非表示）'));
+    assert((await page.locator('#impLayerMappingInput').innerText()).includes('L1を使わない例'));
+    await snap('133-import-mapping');await click('#impCancel');
+    await page.evaluate(()=>addRoot('current',1));assert((await snapshot()).meta.settings.visibleLayers[0]);
+    await menu('mFile','#btnNew');await click('#projectBlank');await page.locator('#projectPreset').selectOption('budget');
+    await click('#projectPresetCreate');await apply();p133=await snapshot();
+    assert.deepEqual(p133.meta.headers,['会計','款','項','目','業務','詳細']);assert.equal(p133.meta.title,'令和○年度 予算体系の遷移図');
+    assert(await page.evaluate(()=>JSON.parse(localStorage.getItem(STORE_KEY)).meta.title===state.meta.title&&!undoStack.length&&!redoStack.length));
+    const checked133=await page.evaluate(()=>{
+      const s=state;
+      const text='L1,L2,L3,L4,L5,L6,状態\n一般会計,総務費,総務管理費,庁舎費,管理業務,,\n一般会計,民生費,社会福祉費,福祉費,,,';
+      const a=schema7PlanImport(parseImport(text),'current','append',s).next;
+      const standard=JSON.parse(JSON.stringify(a));standard.meta.headers=['局','部','課','係','業務','詳細'];
+      const rows1=schema7SummaryRows(a),rows2=schema7SummaryRows(standard);
+      setState(a);renderAll();persist();
+      const svg=buildSvg('export').svg;
+      return {rows:JSON.stringify(rows1.slice(1))===JSON.stringify(rows2.slice(1)),header:rows1[0].includes('現行_款'),note:svg.includes('L2（款）')&&svg.includes('L4（目）'),stored:JSON.parse(localStorage.getItem(STORE_KEY)).meta.headers[1]==='款'};
+    });
+    assert.deepEqual(checked133,{rows:true,header:true,note:true,stored:true});await snap('133-budget');
+    await menu('mFile','#btnNew');await click('#projectBlank');await page.locator('#projectPreset').selectOption('custom');await click('#projectPresetCreate');await apply();
+    assert(await page.locator('#panel input[data-field="title"]').evaluate(el=>el===document.activeElement));
+    assert.deepEqual((await snapshot()).meta.headers,['局','部','課','係','業務','詳細']);
+    await page.evaluate(s=>{setState(s);renderAll();persist();setUiSize('medium',false);},old133);
+    pass('#133 階層名プリセット・狭幅文字大・3階層L1追加・取込案内・予算の保存/CSV区分/出力・自由設定');
+
+    // #133 承認済み重点回帰：新規作成時の保護、実取り込み、非標準表示・移管・出力を代表図で連続検証。
+    const prior133=await snapshot();
+    await page.setViewportSize({width:1440,height:900});
+    await page.evaluate(()=>openProjectDialog(true));await click('#projectBlank');
+    await page.locator('#projectPreset').selectOption('three');await click('#projectPresetCreate');
+    assert(!(await page.locator('#actionDlg[open]').count()));
+    assert.deepEqual((await snapshot()).meta.settings.visibleLayers,[false,true,true,true,true,true]);
+    await page.evaluate(()=>openImport(false,'current'));
+    await page.locator('#impText').fill('L1,L2,L3,L4,L5,L6,状態\n,架空部,架空課,架空係,業務,,\n架空局,別部,別課,別係,別業務,,');
+    assert(!(await page.locator('#impRun').isDisabled()));await click('#impRun');
+    if(await page.locator('#actionChoices [data-choice="none"]').isVisible())await click('#actionChoices [data-choice="none"]');
+    assert(await page.evaluate(()=>!state.meta.settings.visibleLayers[0]&&state.current.some(n=>n.layer===1)&&state.current.some(n=>n.layer===2)));
+    await click('[data-menu="mView"]');await click('#chkLayer1 + span');await page.keyboard.press('Escape');
+    assert(await page.evaluate(()=>state.meta.settings.visibleLayers[0]&&JSON.parse(localStorage.getItem(STORE_KEY)).meta.settings.visibleLayers[0]));
+    const savedThree=await download('mFile','#btnSave','133-three.json');
+    assert.deepEqual(JSON.parse(savedThree),await snapshot());
+    // 既存の自動保存OFF・失敗警告・候補生成失敗時の保護を新規作成経路でも確認。
+    const protection133=await page.evaluate(()=>{
+      const oldSet=Storage.prototype.setItem,oldBlank=schema7PresetBlank;
+      const before=JSON.stringify([state,undoStack,redoStack,lastSnap,dirty,localStorage.getItem(STORE_KEY)]);
+      let kept=false,off=false,failed=false;
+      try{
+        schema7PresetBlank=()=>{throw Error('架空候補生成失敗');};
+        createNewProject('blank',true,false,'budget');
+        kept=before===JSON.stringify([state,undoStack,redoStack,lastSnap,dirty,localStorage.getItem(STORE_KEY)]);
+        if(pendingAction)finishAction(pendingAction.spec.safe);schema7PresetBlank=oldBlank;
+        ui.autosave=false;const stored=localStorage.getItem(STORE_KEY);
+        createNewProject('blank',true,false,'budget');off=localStorage.getItem(STORE_KEY)===stored&&!ui.autosave;
+        ui.autosave=true;Storage.prototype.setItem=function(k,v){if(k===STORE_KEY)throw Error('試験');return oldSet.call(this,k,v);};
+        createNewProject('blank',true,false,'division');failed=storageWarning.includes('自動保存できません')&&state.meta.headers[3]==='班';
+        return {kept,off,failed};
+      }finally{Storage.prototype.setItem=oldSet;schema7PresetBlank=oldBlank;ui.autosave=true;persist();renderAll();}
+    });
+    assert.deepEqual(protection133,{kept:true,off:true,failed:true});
+    for(const preset of ['division','budget']){
+      await menu('mFile','#btnNew');await click('#projectBlank');await page.locator('#projectPreset').selectOption(preset);await click('#projectPresetCreate');await apply();
+      const fixture133=await page.evaluate(()=>{
+        const raw='L1,L2,L3,L4,L5,L6,状態\n架空A,基準A,中間,末端A,業務A,,\n架空A,基準A,中間,末端B,業務B,,\n架空A,基準A,中間,空分類,,,\n架空A,基準B,中間,末端C,業務C,,';
+        const plan=schema7PlanImport(parseImport(raw),'current','append',state);
+        const s=schema7PlanCopy(plan.next),I=schema7Index(s),get=(side,name)=>[...I.values()].find(e=>e.side===side&&e.node.name===name).node.id;
+        setState(s);renderAll();persist();
+        return {a:get('current','末端A'),b:get('current','末端B'),inner:get('revised','末端B'),outer:get('revised','末端C'),scope:get('current','基準A')};
+      });
+      const oldFixture=await snapshot();
+      // 同一L2内・別L2間のL4移管を既存選択画面から確定。
+      for(const [from,to] of [[fixture133.a,fixture133.inner],[fixture133.b,fixture133.outer]]){
+        await page.evaluate(([from,to])=>{const I=buildIndex();chooseTeamTransfer(I.get(from).node,I.get(to));},[from,to]);
+        assert(await page.locator('#actionDlg[open]').isVisible());assert((await page.locator('#actionSummary').innerText()).includes(preset==='budget'?'L4（目）':'L4（班）'));
+        await click('#actionChoices [data-choice="team"]');
+        if(await page.locator('#actionChoices [data-choice="delete"]').isVisible())await click('#actionChoices [data-choice="delete"]');
+        assert(await page.evaluate(([from,to])=>state.links.some(l=>l.fromId===from&&l.toId===to&&l.relation==='coverage'),[from,to]));
+      }
+      const transferred=await snapshot();
+      await click('#btnUndo');await click('#btnUndo');assert.deepEqual(await snapshot(),oldFixture);
+      await click('#btnRedo');await click('#btnRedo');assert.deepEqual(await snapshot(),transferred);
+      const checks133=await page.evaluate(({scope})=>{
+        const a=schema7Analyze(state),standard=JSON.parse(JSON.stringify(state));standard.meta.headers=['局','部','課','係','業務','詳細'];
+        const s2=schema7Analyze(standard),rows=schema7SummaryRows(state,a),std=schema7SummaryRows(standard,s2);
+        const raw=managedCsvText(state,'current'),round=managedPlanInput(state,managedImportSession(state,raw));
+        const saved=JSON.stringify(state),fold=toggleDeptFold(scope),foldSame=saved===JSON.stringify(state);toggleDeptFold(scope);
+        const svg=buildSvg('export'),pages=makePrintPages(),dept=departmentExportPlan('current','all');
+        const note='L2（'+state.meta.headers[1]+'）';
+        return {scopes:state.links.map(l=>schema7LinkScope(l,a.index)),
+          rows:JSON.stringify(rows.slice(1))===JSON.stringify(std.slice(1)),
+          counts:['work','organization'].every(unit=>JSON.stringify(schema7SummaryCounts(a,null,unit))===JSON.stringify(schema7SummaryCounts(s2,null,unit))),
+          org:a.rows.some(v=>v.unit==='organization'),managed:!round.changed&&!round.issues.length,fold,foldSame,
+          dept:dept.length===2,brackets:svg.svg.includes('括弧：部内の係移管')&&svg.svg.includes('括弧：他部の係移管'),
+          note:svg.svg.includes(note),print:!!pages?.length&&pages.at(-1).svg.includes(note),
+          saved:JSON.stringify(schema7Parse(localStorage.getItem(STORE_KEY)))===saved};
+      },fixture133);
+      assert.deepEqual(checks133,{scopes:['inner','outer'],rows:true,counts:true,org:true,managed:true,fold:true,foldSame:true,dept:true,brackets:true,note:true,print:true,saved:true});
+      await click('[data-menu="mView"]');assert((await page.locator('#scopeRoleMenu').innerText()).includes(preset==='budget'?'L2（款）':'L2（課）'));
+      await openGroup('menuDepts');const scopeCheck=page.locator('#deptList input[data-scope-id="'+fixture133.scope+'"]');
+      await scopeCheck.uncheck();assert((await snapshot()).meta.settings.hidden.includes(fixture133.scope));await scopeCheck.check();
+      await page.keyboard.press('Escape');await page.evaluate(()=>{ui.selected=null;renderAll();});
+      const saved133=await download('mFile','#btnSave','133-'+preset+'.json');assert.deepEqual(JSON.parse(saved133),await snapshot());
+      await download('mExport','#btnSvg','133-'+preset+'.svg');await download('mExport','#btnPng','133-'+preset+'.png');
+      await download('mExport','#btnCsv','133-'+preset+'.csv');
+      await page.evaluate(()=>openDeptZip());await page.locator('#scopeRoleZip').waitFor({state:'visible'});
+      const [zip133]=await Promise.all([page.waitForEvent('download',{timeout:90000}),click('#deptZipRun')]);await zip133.saveAs(path.join(out,'133-'+preset+'-dept.zip'));assert.equal(await zip133.failure(),null);
+      await page.waitForFunction(()=>!ui.zipBusy);
+      await page.evaluate(()=>{state.meta.headers[1]='長い階層名<&'+'あ'.repeat(60);state.meta.headers[3]='任意の末端<&';commit();});
+      assert(await page.evaluate(()=>{const svg=buildSvg('export').svg,p=makePrintPages();return svg.includes('&lt;&amp;')&&!!p?.length&&p.at(-1).svg.includes('&lt;&amp;')&&$('#scopeRoleMenu').textContent.includes('<&');}));
+      await page.setViewportSize({width:1024,height:768});await page.evaluate(()=>setUiSize('large',false));await click('[data-menu="mView"]');
+      assert(await page.locator('#alignLevel').evaluate(el=>el.scrollWidth<=el.clientWidth+1));await snap('133-'+preset+'-long-name');await page.keyboard.press('Escape');
+      await page.setViewportSize({width:1440,height:900});await page.evaluate(()=>setUiSize('medium',false));
+      assert(await page.evaluate(()=>{const n=schema7PlanNextCurrent(state).next;return JSON.stringify(n.meta.headers)===JSON.stringify(state.meta.headers)&&n.meta.settings.visibleLayers.every(Boolean)&&n.meta.title===blankState().meta.title;}));
+    }
+    await page.evaluate(s=>{setState(s);renderAll();persist();},prior133);
+    pass('#133 初回・実取込・候補失敗/OFF/保存失敗保護、代表2用途の内外移管・管理CSV・絞り込み/折りたたみ・出力・長い任意見出し・次回現行');
 
     // #81 実際の取り込みダイアログから同名組織を取り込み、予測・確定・履歴・保存を確認。
     await page.setViewportSize({width:1440,height:900});
@@ -635,7 +762,7 @@ async function main() {
     pass('狭幅・ページ全体の横溢れなし');
     // #64 正式リリース前：既存の重点検証で不足する連続フローと実ファイル。
     await page.setViewportSize({width:1440,height:900});
-    await menu('mFile','#btnNew');await click('#projectBlank');await apply();
+    await menu('mFile','#btnNew');await click('#projectBlank');await click('#projectPresetCreate');await apply();
     assert(!(await snapshot()).current.length&&!(await snapshot()).revised.length);
     const currentCsv=await fs.readFile(path.join(root,'samples/sample-city-current.csv'),'utf8');
     const revisedCsv=await fs.readFile(path.join(root,'samples/sample-city-revised.csv'),'utf8');
@@ -1004,7 +1131,7 @@ async function main() {
         oldPage=await context.newPage();oldPage.on('pageerror',e=>report.errors.push('baseline: '+e.message));
         oldPage.on('console',m=>{if(m.type()==='error')report.errors.push('baseline: '+m.text());});
         await oldPage.goto(pathToFileURL(oldFile).href);
-        if(await oldPage.locator('#newProjectDlg[open]').count())await oldPage.locator('#projectBlank').click();
+        if(await oldPage.locator('#newProjectDlg[open]').count()){await oldPage.locator('#projectBlank').click();if(await oldPage.locator('#projectPresetCreate').isVisible())await oldPage.locator('#projectPresetCreate').click();}
       }
       const capture=async(p,name)=>{
         const dimensions=await p.locator('#diagram').boundingBox();
@@ -1565,7 +1692,7 @@ async function main() {
         const oldPath=path.join(converterDir,tag+'.html');
         await fs.writeFile(oldPath,git('show',sha+':org-transition-maker.html'));
         await collectCsp();await page.goto(pathToFileURL(oldPath).href);
-        if(await page.locator('#newProjectDlg[open]').isVisible())await click('#projectBlank');
+        if(await page.locator('#newProjectDlg[open]').isVisible()){await click('#projectBlank');if(await page.locator('#projectPresetCreate').isVisible())await click('#projectPresetCreate');}
         const ids=await page.evaluate(()=>{
           const s=defaultState();
           const add=(side,name)=>{
@@ -1661,7 +1788,7 @@ async function main() {
         assert(flatten(warned,false).some(e=>e.attrs.text==='直轄業務'&&e.parents.length===1));
         assert(flatten(warned,false).some(e=>e.attrs.name==='実在確認が必要な係'));
         await collectCsp();await page.goto(pathToFileURL(path.join(root,'org-transition-maker.html')).href);
-        if(await page.locator('#newProjectDlg[open]').isVisible())await click('#projectBlank');
+        if(await page.locator('#newProjectDlg[open]').isVisible()){await click('#projectBlank');await click('#projectPresetCreate');}
         await loadJson(path.join(out,newName));await page.waitForFunction(id=>state.diagramId===id,n.diagramId);
         assert.deepEqual(await snapshot(),n);
         const analysis=await page.evaluate(()=>{const a=schema7Analyze(state);return {leaks:a.leaks,orphans:a.orphans,rows:a.rows.map(r=>({fromId:r.fromId,toId:r.toId,kind:r.kind,unit:r.unit}))};});
@@ -1746,7 +1873,7 @@ async function main() {
         p.on('console',m=>{if(m.type()==='error')report.errors.push('111: '+m.text());});
         p.on('websocket',ws=>report.network.push(ws.url()));
         await p.goto(pathToFileURL(file).href);
-        if(await p.locator('#newProjectDlg[open]').count())await p.locator('#projectBlank').click();
+        if(await p.locator('#newProjectDlg[open]').count()){await p.locator('#projectBlank').click();if(await p.locator('#projectPresetCreate').isVisible())await p.locator('#projectPresetCreate').click();}
         return p;
       };
       const strip=({svg,data,...rest})=>rest;
