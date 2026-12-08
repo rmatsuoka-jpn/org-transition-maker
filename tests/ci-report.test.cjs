@@ -8,7 +8,7 @@ const out=Object.fromEntries(stages.map(k=>[k,'success']));
 const proof={unit:{state:'valid',value:parseTap(tap)},release:{state:'valid',value:{groups:3}},browser:{state:'valid',value:parseBrowser(browser,head)}};
 test('実Node TAPの階層planとtestsを区別',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ci-tap-'));
-  try{const file=path.join(dir,'nested.test.cjs');fs.writeFileSync(file,"const {test}=require('node:test'); test('parent',async t=>{await t.test('child',()=>{});});\n");const p=parseTap(execFileSync(process.execPath,['--test','--test-reporter=tap',file],{encoding:'utf8'}));assert.equal(p.topLevel,1);assert.equal(p.tests,2);}finally{fs.rmSync(dir,{recursive:true,force:true});}
+  try{const file=path.join(dir,'nested.test.cjs');fs.writeFileSync(file,"const {test}=require('node:test'); test('parent',async t=>{await t.test('child',()=>{});});\n");const env={...process.env};delete env.NODE_TEST_CONTEXT;const p=parseTap(execFileSync(process.execPath,['--test','--test-reporter=tap',file],{encoding:'utf8',env}));assert.equal(p.topLevel,1);assert.equal(p.tests,2);}finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('TAP 末尾・件数・重複・途中・偽集計拒否',()=>{assert.equal(parseTap(tap).pass,1);for(const s of [tap.replace('# pass 1','# pass 2'),tap.replace('# fail 0\n',''),tap.replace('ok 1','ok 2'),tap.replace('1..1','1..2'),tap.replace('# tests 1','# tests 1\n# tests 1'),tap+'# tests 1\n',tap.replace('# pass 1','    # pass 1')])assert.throws(()=>parseTap(s));});
 test('PowerShell実PASS契約',()=>{assert.equal(parseRelease(releaseLines.join('\n')).groups,3);assert.throws(()=>parseRelease(releaseLines.slice(0,2).join('\n')));assert.throws(()=>parseRelease([...releaseLines,releaseLines[0]].join('\n')));});
