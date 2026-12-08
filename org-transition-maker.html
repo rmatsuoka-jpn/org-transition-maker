@@ -2794,18 +2794,22 @@ function structurePaths(groups,pi,co,noteGap,extra){
   const end=noteGap/2+Math.max(extra,required),start=end-8*Math.max(0,count-1),dir=Math.sign(co-pi);
   const lanes=allocateElbowLanes(intervals,start,end).xs.map(v=>v===null?null:pi+dir*v);
   const trunks=intervals.map(([lo,hi],i)=>({i,lo,hi,x:lanes[i],cuts:[]})).filter(t=>t.x!==null);
-  const paths=[],horizontal=(i,a,b,y)=>{
+  const paths=[],geometry=[],junctions=groups.flatMap((g,i)=>lanes[i]===null?[[pi,g.anchor],[co,g.anchor]]:[[pi,g.anchor],[lanes[i],g.anchor],...g.children.flatMap(y=>[[lanes[i],y],[co,y]])]);
+  const horizontal=(i,a,b,y)=>{
     const lo=Math.min(a,b),hi=Math.max(a,b);
     if(lo===hi)return;
     const crosses=trunks.filter(t=>t.i!==i&&t.x>lo&&t.x<hi&&y>=t.lo&&y<=t.hi).sort((a,b)=>a.x-b.x);
-    let d='M'+lo+','+y;
+    let d='M'+lo+','+y,at=lo;const pieces=[];
     for(const t of crosses){
       const rad=Math.min(3,t.x-lo,hi-t.x);
       // 背景色で塗りつぶさず、交差する縦幹自体を切る。印刷・帯の色に依存しない。
       d+=' L'+(t.x-rad)+','+y+' Q'+t.x+','+(y-2*rad)+' '+(t.x+rad)+','+y;
+      if(t.x-rad>at)pieces.push({a:[at,y],b:[t.x-rad,y]});
+      pieces.push({a:[t.x-rad,y],b:[t.x+rad,y],q:[t.x,y-2*rad]});at=t.x+rad;
       t.cuts.push([y-rad-2,y+2]);
     }
-    paths.push(d+' L'+hi+','+y);
+    if(hi>at)pieces.push({a:[at,y],b:[hi,y]});
+    geometry.push({index:paths.length,pieces,junctions});paths.push(d+' L'+hi+','+y);
   };
   groups.forEach((g,i)=>{
     const x=lanes[i];
@@ -2816,17 +2820,17 @@ function structurePaths(groups,pi,co,noteGap,extra){
     }
   });
   for(const t of trunks){
-    let y=t.lo,d='';
+    let y=t.lo,d='';const pieces=[];
     for(const [lo,hi] of t.cuts.sort((a,b)=>a[0]-b[0])){
-      if(lo>y)d+='M'+t.x+','+y+' V'+Math.min(lo,t.hi)+' ';
+      if(lo>y){const end=Math.min(lo,t.hi);d+='M'+t.x+','+y+' V'+end+' ';if(end>y)pieces.push({a:[t.x,y],b:[t.x,end]});}
       y=Math.max(y,hi);
     }
-    if(y<t.hi)d+='M'+t.x+','+y+' V'+t.hi;
-    if(d.trim())paths.push(d.trim());
+    if(y<t.hi){d+='M'+t.x+','+y+' V'+t.hi;pieces.push({a:[t.x,y],b:[t.x,t.hi]});}
+    if(d.trim()){geometry.push({index:paths.length,pieces,junctions});paths.push(d.trim());}
   }
-  return {paths,required};
+  return {paths,required,geometry};
 }
-function buildSvg(mode, options = {}){
+function buildSvgBase(mode, options = {}){
   options={...options,dimensions:options.dimensions||diagramMetrics(state,!!options.print)};
   // まず実際に表示される対象を調べ、必要な帯・列間の余白だけを確保して再描画する。
   // 出力オフや表示対象の付箋がない場合は従来の描画をそのまま返す。
@@ -2850,6 +2854,149 @@ function buildSvg(mode, options = {}){
   }
   return result;
 }
+// #136: 既存描画を基準とする局所経路計画。正本・既存中央ルータは変更しない。
+const ACCESS_WARNING='線の重なりを十分に解消できませんでした。従来の経路で表示・出力します。表示範囲を絞ってください。';
+const ACCESS_LIMITS=Object.freeze({column:24,total:48,band:24,bands:96,candidates:32,retries:4,printScale:.95});
+function accessPointDistance(p,a,b){
+  const dx=b[0]-a[0],dy=b[1]-a[1],n=dx*dx+dy*dy,t=n?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/n)):0;
+  return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
+}
+function accessDistance(a,b,c,d){
+  const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+  if(Math.max(Math.min(a[0],b[0]),Math.min(c[0],d[0]))<=Math.min(Math.max(a[0],b[0]),Math.max(c[0],d[0]))&&
+     Math.max(Math.min(a[1],b[1]),Math.min(c[1],d[1]))<=Math.min(Math.max(a[1],b[1]),Math.max(c[1],d[1]))&&
+     cross(a,b,c)*cross(a,b,d)<=0&&cross(c,d,a)*cross(c,d,b)<=0)return 0;
+  return Math.min(accessPointDistance(a,c,d),accessPointDistance(b,c,d),accessPointDistance(c,a,b),accessPointDistance(d,a,b));
+}
+function accessRectHit(a,b,rect,pad=0){
+  const [x0,y0,x1,y1]=rect,lo=x0-pad,hi=x1+pad,top=y0-pad,bottom=y1+pad;
+  const inside=p=>p[0]>=lo&&p[0]<=hi&&p[1]>=top&&p[1]<=bottom;
+  if(inside(a)||inside(b))return true;
+  const corners=[[lo,top],[hi,top],[hi,bottom],[lo,bottom]];
+  return corners.some((p,i)=>accessDistance(a,b,p,corners[(i+1)%4])===0);
+}
+function accessSegments(points){return points.slice(1).map((p,i)=>[points[i],p]).filter(([a,b])=>a[0]!==b[0]||a[1]!==b[1]);}
+function accessMergeCuts(cuts){const out=[];for(const cut of cuts.slice().sort((a,b)=>a[0]-b[0])){const last=out.at(-1);if(last&&cut[0]<=last[1])last[1]=Math.max(last[1],cut[1]);else out.push(cut.slice());}return out;}
+function accessCutPath(plan,cuts){
+  if(!plan.pieces.some(p=>cuts.has(p)))return null;
+  const result=[];
+  for(const p of plan.pieces){
+    const {a,b,q}=p;if(q){result.push('M'+a.join(',')+' Q'+q.join(',')+' '+b.join(','));continue;}
+    const axis=a[0]===b[0]?1:0,at=v=>axis?[a[0],v]:[v,a[1]];
+    let v=a[axis];for(const [lo,hi] of accessMergeCuts(cuts.get(p)||[])){if(lo>v)result.push('M'+at(v).join(',')+' L'+at(lo).join(','));v=hi;}
+    if(v<b[axis])result.push('M'+at(v).join(',')+' L'+b.join(','));
+  }
+  return result.join(' ');
+}
+function planOrganizationAccess(ctx,items,notes,columns,widths,structureWidths,straight){
+  const occupied=[],cuts=new Map(),fixed=[],boxes=[];
+  for(const [side,dir,X] of [['current',1,columns.XL],['revised',-1,columns.XR]]){
+    for(const [id,a] of Object.entries(ctx.anchors.org)){
+      if(a.dir!==dir)continue;
+      boxes.push({id,rect:[X[a.col],a.top,X[a.col]+columns.W[a.col],a.bottom]});
+    }
+    for(const [id,a] of Object.entries(ctx.anchors.box)){
+      if(a.dir!==dir)continue;
+      boxes.push({id,rect:[X[ctx.workCol],a.top,X[ctx.workCol]+columns.W[ctx.workCol],a.bottom]});
+    }
+  }
+  const noteSegments=Object.values(notes.positions).flatMap(n=>accessSegments(n.route));
+  for(const o of items)for(const end of ['a','b']){
+    const a=o[end+'Access'];if(!a)fixed.push({point:[o[end].x+(end==='a'?3:-3),o[end].y],end});
+  }
+  let eligible=false,changed=false,attempts=0;
+  const retry=()=>({eligible,failed:true,attempts});
+  for(const o of items)for(const end of ['a','b']){
+    const access=o[end+'Access'];if(!access)continue;eligible=true;
+    const original=access.original||access.actual,dir=end==='a'?1:-1,side=end==='a'?'current':'revised',id=end==='a'?o.l.fromId:o.l.toId;
+    const bound=o[end],gap=widths[side][original.col+1]+structureWidths[side][original.col+1];
+    const ys=[access.actual.y,...[-8,8,-12,12,-16,16].map(d=>original.y+d)];
+    const distances=[Math.abs(access.jog-original.x),16,20,24,28,32,36,40];
+    const startX=original.x+dir*3;
+    // 直線の中央終端は角度によって最大9pxずれる。実際の補正を候補評価にも使う。
+    const ang=straight?Math.atan2(o.b.y-o.a.y,o.b.x-3-(o.a.x+3)):0;
+    const endX=end==='a'?bound.x+3:bound.x-3-9*Math.cos(ang);
+    const trackY=end==='a'?bound.y:bound.y-9*Math.sin(ang);
+    let selected=null,count=0;
+    candidate:for(const y of new Set(ys))for(const dist of new Set(distances)){
+      if(++count>ACCESS_LIMITS.candidates)break candidate;
+      attempts++;
+      if(!Number.isFinite(y)||y<original.top+6||y>original.bottom-6||original.printRefY!==undefined&&y>=original.printRefY-8||dist<16||dist+4>gap)continue;
+      const jog=original.x+dir*dist,point=[startX,y];
+      // 端子の実形状を含む中心線。終点側は矢じり先端まで保護。
+      const segs=accessSegments([point,[jog,y],[jog,trackY],[endX,trackY]]);
+      if(occupied.some(v=>Math.hypot(v.point[0]-point[0],v.point[1]-point[1])<(v.end==='b'&&end==='b'?10:8)||
+        v.segs.some(([c,d])=>segs.some(([a,b])=>accessDistance(a,b,c,d)<8))))continue;
+      if(fixed.some(v=>v.end===end&&segs.some(([a,b])=>accessPointDistance(v.point,a,b)<8)))continue;
+      if(boxes.some(v=>v.id!==id&&segs.some(([a,b])=>accessRectHit(a,b,v.rect,3))))continue;
+      if(noteSegments.some(([c,d])=>segs.some(([a,b])=>accessDistance(a,b,c,d)<4)))continue;
+      const local=new Map();let invalid=false;
+      for(const plan of ctx.structureGeometry){
+        for(const p of plan.pieces){
+          if(p.q){
+            const xx=[p.a[0],p.b[0],p.q[0]],yy=[p.a[1],p.b[1],p.q[1]];
+            if(segs.some(([a,b])=>accessRectHit(a,b,[Math.min(...xx),Math.min(...yy),Math.max(...xx),Math.max(...yy)],3))){invalid=true;break;}
+            continue;
+          }
+          for(const [a,b] of segs){
+            const distance=accessDistance(a,b,p.a,p.b);if(distance>=4)continue;
+            const vertical=p.a[0]===p.b[0],av=a[0]===b[0];
+            if(vertical===av||distance!==0){invalid=true;break;}
+            const cross=vertical?[p.a[0],a[1]]:[a[0],p.a[1]],axis=vertical?1:0,v=cross[axis],lo=v-3,hi=v+3;
+            // 分岐・既存の切れ目/橋端・アクセス端子を傷つけない。
+            if(lo-p.a[axis]<6||p.b[axis]-hi<6||
+               plan.junctions.some(j=>Math.hypot(j[0]-cross[0],j[1]-cross[1])<9)||
+               Math.hypot(point[0]-cross[0],point[1]-cross[1])<9||
+               Math.min(Math.hypot(a[0]-cross[0],a[1]-cross[1]),Math.hypot(b[0]-cross[0],b[1]-cross[1]))<4){invalid=true;break;}
+            const merged=accessMergeCuts([...(cuts.get(p)||[]),...(local.get(p)||[]),[lo,hi]]);
+            if(merged.some((c,i)=>i>0&&c[0]-merged[i-1][1]<6)){invalid=true;break;}
+            local.set(p,[...(local.get(p)||[]),[lo,hi]]);
+          }
+          if(invalid)break;
+        }
+        if(invalid)break;
+      }
+      if(invalid)continue;
+      selected={y,jog,point,segs,local};break candidate;
+    }
+    if(!selected)return retry();
+    for(const [p,cs] of selected.local)cuts.set(p,[...(cuts.get(p)||[]),...cs]);
+    occupied.push({point:selected.point,segs:selected.segs,end});
+    if(selected.y!==access.actual.y||selected.jog!==access.jog||selected.local.size)changed=true;
+    access.actual={...original,y:selected.y};access.jog=selected.jog;access.hitWidth=7;
+  }
+  for(const plan of ctx.structureGeometry){const d=accessCutPath(plan,cuts);if(d!==null)ctx.lines[plan.lineIndex]='<path d="'+d+'" fill="none" stroke="'+COL.structure+'" stroke-width="1.2"/>';}
+  return {eligible,changed,attempts,failed:false};
+}
+function buildSvg(mode,options={}){
+  const base=buildSvgBase(mode,options);
+  if(options.accessBaseline||!base.accessEligible)return base;
+  const baseline={...base,accessFallback:true};
+  let widths=base.structureWidths;
+  for(let retry=0;retry<=ACCESS_LIMITS.retries;retry++){
+    const result=buildSvgLayout(mode,{...options,dimensions:options.dimensions||diagramMetrics(state,!!options.print),
+      bands:base.bands,notePlan:base.notePlan,noteWidths:base.noteWidths,structureWidths:widths,
+      projectionPadding:base.projectionPadding,centerGap:base.centerGap,routeImprovement:true});
+    const extra=Object.keys(widths).flatMap(side=>widths[side].map((v,i)=>v-base.structureWidths[side][i]));
+    const bandExtra=result.projectionPadding.map((v,i)=>Math.max(0,v-(base.projectionPadding[i]||0)));
+    if(extra.some(v=>v>ACCESS_LIMITS.column)||extra.reduce((a,b)=>a+b,0)>ACCESS_LIMITS.total||
+      bandExtra.some(v=>v>ACCESS_LIMITS.band)||bandExtra.reduce((a,b)=>a+b,0)>ACCESS_LIMITS.bands||
+      ![result.W,result.H].every(v=>Number.isFinite(v)&&v>0))return baseline;
+    if(!result.accessPlan?.failed&&JSON.stringify(result.structureRequired)===JSON.stringify(widths)&&
+      JSON.stringify(result.projectionPadding)===JSON.stringify(base.projectionPadding)&&result.elbowRequiredGap<=base.centerGap){
+      if(options.print&&base.W/result.W<ACCESS_LIMITS.printScale)return baseline;
+      if(!result.accessPlan?.changed)return base;
+      return {...result,accessRetries:retry};
+    }
+    if(retry===ACCESS_LIMITS.retries||options.print)return baseline;
+    // 不足時の再試行も、既存余白の削減ではなく対象列だけを増やす。
+    const next=Object.fromEntries(Object.entries(widths).map(([side,values])=>[side,values.map((v,i)=>result.accessColumns?.[side]?.includes(i)?Math.max(v+4,result.structureRequired[side][i]):v)]));
+    if(JSON.stringify(next)===JSON.stringify(widths))return baseline;
+    widths=next;
+  }
+  return baseline;
+}
+
 // #42: 実際の対応行から各側の所属部の連続区間だけを作る。
 // 空欄行には部を割り当てず、分断された部を他部・空欄を越えて塗らない。
 function deptBackgroundRuns(rows,side){
@@ -2958,7 +3105,7 @@ function buildSvgLayout(mode, options = {}){
   };
   const visibilityReport={unprojectable:[]};
   const links=displayLinks(I,showDetail,includes,visible,visibilityReport);
-  const ctx = { legendUsed: new Set(), vis, includes, lines: [], shapes: [], emptyBandBackgrounds: [], overlay: [], anchors: { task: Object.create(null), box: Object.create(null), org: Object.create(null) }, noteAnchors:Object.create(null), decor:deriveDecor(I,links), editing, interactive,
+  const ctx = { legendUsed: new Set(), vis, includes, lines: [], structureGeometry:[], shapes: [], emptyBandBackgrounds: [], overlay: [], anchors: { task: Object.create(null), box: Object.create(null), org: Object.create(null) }, noteAnchors:Object.create(null), decor:deriveDecor(I,links), editing, interactive,
     leak: new Set(chk.leaks), orphan: new Set(chk.orphans), unchanged: unchangedTaskIds(I,chk), partial:partialTaskIds(I,includes) };
   // 印刷時は列幅・列間を詰め、業務名12.5pxの物理的な文字サイズを確保する。
   // A4横約7.5pt、A3横約10.8pt（8mm余白）。
@@ -3041,6 +3188,7 @@ function buildSvgLayout(mode, options = {}){
   const anchorOf=(type,id)=>type==='organization'?ctx.anchors.org[id]:type==='team'?ctx.anchors.box[id]||(!options.printTeamBoxIds?.has(id)?ctx.anchors.org[id]:undefined):ctx.anchors.task[id];
   const items = links.map(l => ({ l, a: anchorOf(l.fromKind, l.fromId), b: anchorOf(l.toKind, l.toId), col: linkColor(l, I) })).filter(o => o.a && o.b);
   // 異なる元区分・色を同じ表示端点へ投影した場合、独立した端子と経路にする。
+  for(const o of items){o.originalA=o.a;o.originalB=o.b;}
   const pairGroups=new Map();
   for(const o of items){const key=JSON.stringify([o.l.fromKind,o.l.fromId,o.l.toKind,o.l.toId]);if(!pairGroups.has(key))pairGroups.set(key,[]);pairGroups.get(key).push(o);}
   for(const group of pairGroups.values())if(group.length>1&&group.some(o=>o.l.projected||o.l.placement))group.forEach((o,i)=>{
@@ -3054,16 +3202,22 @@ function buildSvgLayout(mode, options = {}){
   for(const o of items)for(const [end,side,type] of [['a','current',o.l.fromKind],['b','revised',o.l.toKind]]){
     const a=o[end],dir=side==='current'?1:-1,center=dir>0?leftEnd:XR[workCol];
     if((!compact&&!o.l.placement)||type!=='organization'||a.col===undefined||a.col>=workCol)continue;
-    const bandIndex=bandBounds.findIndex(b=>a.y>=b.bodyTop&&a.y<b.bottom);if(bandIndex<0)continue;
+    const original= end==='a'?o.originalA:o.originalB;
+    const bandY=options.routeImprovement?original.y:a.y;
+    const bandIndex=bandBounds.findIndex(b=>bandY>=b.bodyTop&&bandY<b.bottom);if(bandIndex<0)continue;
     const key=side+'|'+bandIndex,slot=routeSlots.get(key)||0;routeSlots.set(key,slot+1);
     projectionPadding[bandIndex]=Math.max(projectionPadding[bandIndex]||0,(slot+1)*24);
     const colKey=key+'|'+a.col,jogSlot=columnSlots.get(colKey)||0;columnSlots.set(colKey,jogSlot+1);
     const distance=16+jogSlot*4,nextCol=a.col+1;
     ctx.structureNeeded[side][nextCol]=Math.max(ctx.structureNeeded[side][nextCol],distance+4-widths[side][nextCol]);
     const y=bandBounds[bandIndex].bodyTop-5-slot*24;
-    o[end+'Access']={actual:a,jog:a.x+dir*distance};o[end]={...a,x:center,y};
+    o[end+'Access']={actual:a,original,jog:a.x+dir*distance};o[end]={...a,x:center,y};
   }
   const requiredProjectionPadding=Array.from({length:projectionPadding.length},(_,i)=>projectionPadding[i]||0);
+  const notes=layoutNotes(ctx,I,editing||state.meta.settings.includeNotes,options,totalW,margin,bandBounds,g,widths);
+  const accessEligible=items.some(o=>o.aAccess||o.bAccess),accessColumns={current:[],revised:[]};
+  for(const o of items)for(const [end,side] of [['a','current'],['b','revised']])if(o[end+'Access'])accessColumns[side].push(o[end+'Access'].actual.col+1);
+  const accessPlan=options.routeImprovement&&accessEligible?planOrganizationAccess(ctx,items,notes,{XL,XR,W},widths,structureWidths,!curve&&!elbow):null;
   const groupBy = keyFn => { const m = new Map(); items.forEach(o => { const k = keyFn(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }); return m; };
   const styleKey=o=>o.col+'|'+schema7LinkLegendKey(o.l,I)+(o.l.projected?'|'+o.l.relation:'');
   // 投影で生じた共通端点を、実データの分割・統合と誤認させない。
@@ -3198,7 +3352,13 @@ function buildSvgLayout(mode, options = {}){
     if(hasProjectionLabels)labelPaths.push({id:l.id,d:visual});
     // 密集した折れ線では隣の縦レーンを当たり判定で覆わない（交点では従来どおり描画順を優先）。
     const hitWidth=elbow?Math.min(16,lanes.spacing,lanes.trackSpacing):16;
-    if (interactive&&!l.placement) arrowPart([o],false,`<path class="linkhit" d="${d}" fill="none" stroke="transparent" stroke-width="${hitWidth}" data-kind="link" data-id="${esc(l.id)}"/>`);
+    if (interactive&&!l.placement){
+      const hit=(path,width)=>path?'<path class="linkhit" d="'+path+'" fill="none" stroke="transparent" stroke-width="'+width+'" data-kind="link" data-id="'+esc(l.id)+'"/>':'';
+      if(options.routeImprovement&&accessPlan&&!accessPlan.failed&&(start||end)){
+        const central=d.slice(accessStart.length,d.length-accessEnd.length);
+        arrowPart([o],false,hit(accessStart,start?.hitWidth||7),hit(central,hitWidth),hit(accessEnd,end?.hitWidth||7));
+      }else arrowPart([o],false,hit(d,hitWidth));
+    }
   });
 
   // ラベルを透明な線の当たり判定より後に描画し、クリック・強調を元リンクへ直接結び付ける。
@@ -3273,7 +3433,6 @@ function buildSvgLayout(mode, options = {}){
     }
   }
 
-  const notes=layoutNotes(ctx,I,editing||state.meta.settings.includeNotes,options,totalW,margin,bandBounds,g,widths);
   bottom=Math.max(bottom,notes.bottom+8);
   // 実際に描いた表現のみを凡例に出す。印刷の最終ページは全体の集合を使う。
   if(notes.ids.length)ctx.legendUsed.add('note');
@@ -3357,7 +3516,7 @@ const contentH=Math.ceil(bottom+(options.print?20:LY.margin));
   out.push(`<rect x="${-notes.left}" y="0" width="${svgW}" height="${totalH}" fill="#FFFFFF"/>`);
   out.push(...head, ...backgrounds, ...ctx.emptyBandBackgrounds, ...notes.leaders, ...ctx.lines, ...ctx.shapes, ...arrows, ...ctx.overlay, ...notes.boxes, ...legend);
   out.push('</svg>');
-  return { svg: out.join(''), W: svgW, H: totalH, contentH, visibilityReport, projectionPadding:requiredProjectionPadding, bands, bandBounds, deptRuns, anchors:ctx.anchors, legendUsed:ctx.legendUsed,noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,structureWidths,structureRequired:mergeStructureWidths(structureWidths,ctx.structureNeeded),elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:Math.max(G+lanes.extraWidth,labelGap),projectionLabels, ...(interactive?{interactionLinks:items.map(o=>o.l)}:{}), ...(options.print?{printLinks:links}:{}) };
+  return { svg: out.join(''), W: svgW, H: totalH, contentH, accessEligible,accessPlan,accessColumns,visibilityReport, projectionPadding:requiredProjectionPadding, bands, bandBounds, deptRuns, anchors:ctx.anchors, legendUsed:ctx.legendUsed,noteIds:notes.ids,noteSides:notes.sides,notePositions:notes.positions,notePlan:notes.plan,noteWidths:widths,structureWidths,structureRequired:mergeStructureWidths(structureWidths,ctx.structureNeeded),elbowSpacing:lanes.spacing,centerGap:G,elbowRequiredGap:Math.max(G+lanes.extraWidth,labelGap),projectionLabels, ...(interactive?{interactionLinks:items.map(o=>o.l)}:{}), ...(options.print?{printLinks:links}:{}) };
 }
 function rot(cx, cy, dx, dy, a){ const c = Math.cos(a), s = Math.sin(a); return [+(cx + dx * c - dy * s).toFixed(2), +(cy + dx * s + dy * c).toFixed(2)]; }
 function wrapRelation(parts,start,interactive,kind,id){
@@ -3665,6 +3824,8 @@ function layoutSide(side, X, dir, ctx){
     for(const {fromCol,toCol,items} of groups.values()){
       const plan=structurePaths([...items.values()],inner(fromCol),outer(toCol),ctx.noteWidths[side][toCol],ctx.structureWidths[side][toCol]);
       ctx.structureNeeded[side][toCol]=Math.max(plan.required,ctx.structureNeeded[side][toCol]);
+      const offset=ctx.lines.length;
+      if(ctx.structureGeometry)for(const p of plan.geometry)ctx.structureGeometry.push({...p,lineIndex:offset+p.index});
       for(const d of plan.paths)ctx.lines.push('<path d="'+d+'" fill="none" stroke="'+COL.structure+'" stroke-width="1.2"/>');
     }
     let y=top+12;
