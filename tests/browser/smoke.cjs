@@ -2622,6 +2622,7 @@ async function main() {
     await page.evaluate(()=>toast('改正後側に複製しました。廃止指定の組織・業務は複製していません。'));
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert(await page.evaluate(()=>$('#toast').classList.contains('show')&&!tutorialIntersection($('#toast').getBoundingClientRect(),$('#panel').getBoundingClientRect())&&!tutorialIntersection($('#toast').getBoundingClientRect(),$('#tutorial').getBoundingClientRect())));
+    assert(await page.evaluate(()=>!tutorialIntersection($('#toast').getBoundingClientRect(),$('#zoomCtl').getBoundingClientRect())),'#125 狭幅チュートリアル・パネル展開中のズーム非重複');
     await snap('118-narrow-panel');
     await page.waitForFunction(()=>!$('#toast').classList.contains('show'));await snap('118-narrow-panel-clear');
     const panelBefore118=await snapshot();await add118.click();
@@ -2645,6 +2646,66 @@ async function main() {
     await click('#tutorialNext');await snap('118-narrow-output');await click('#tutorialNext');await snap('118-narrow-complete');
     assert.equal(await page.evaluate(()=>tutorialStepId()),'complete');await click('#tutorialEnd');
     report.tutorial118={narrowCopyUndo:true,narrowPanelAddUndo:true,narrowTransferUndoRedo:true,narrowComplete:true,wrongSelection:true,panelTargetRecovery:true,uiSizes:true,markerControls:true,markerPopup:true,transferTargetsClear:true,toastPanelClear:true,navigationUnchanged:true,dropHelp121:true,toastDirectClear121:true};pass('#118 狭幅文字大 コピー・詳細追加・実ドラッグ・Undo/Redo・完走');
+    // #124: 実ラベルのクリックと狭幅折返し。16:9は一時状態、付箋は既存の保存設定。
+    const outputBefore124=await snapshot();
+    const slideBefore124=await page.evaluate(()=>!!ui.slideExport);
+    for(const width of [1440,720,360]){
+      await page.setViewportSize({width,height:width===1440?900:680});
+      await page.evaluate(w=>{setPanelOpen(false);setUiSize(w===1440?'medium':'large',false);closeMenus();},width);
+      await click('[data-menu="mExport"]');
+      for(const [group,id] of [['menuImageOptions','chkSlideExport'],['menuSharedOptions','chkIncludeNotes']]){
+        await openGroup(group);
+        const input=page.locator('#'+id),label=page.locator('label:has(>#'+id+')'),copy=label.locator('span');
+        await label.scrollIntoViewIfNeeded();
+        assert(await label.evaluate(el=>{
+          const r=el.getBoundingClientRect(),a=el.firstElementChild.getBoundingClientRect(),b=el.lastElementChild.getBoundingClientRect();
+          return Math.abs(a.left-r.left-10)<=1&&Math.abs(b.left-a.right-8)<=1&&b.right<=r.right-9&&b.top>=r.top&&b.bottom<=r.bottom&&el.scrollWidth<=el.clientWidth+1;
+        }),'#124 左寄せ・入力との間隔・行内折返し '+width+' '+id);
+        const before=await input.isChecked();await copy.click();assert.equal(await input.isChecked(),!before);
+        if(id==='chkSlideExport'){
+          assert.equal(await page.evaluate(()=>!!ui.slideExport),!before);assert.deepEqual(await snapshot(),outputBefore124);
+          await copy.click();assert.equal(await input.isChecked(),before);
+        }else{
+          assert.equal((await snapshot()).meta.settings.includeNotes,!before);
+          await page.keyboard.press('Escape');await click('#btnUndo');assert.deepEqual(await snapshot(),outputBefore124);
+          await click('[data-menu="mExport"]');
+        }
+        await label.scrollIntoViewIfNeeded();await snap('124-'+width+'-'+id);
+      }
+      await openGroup('menuPrintOptions');assert.equal(await page.locator('#printPaper input[type=radio]').count(),2);
+      assert(await page.locator('#mExport').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>!!ui.slideExport),slideBefore124);
+    }
+    // #125: 通知を実際に表示し、ズーム操作の帯から離れることと保存警告の永続表示を確認。
+    await page.setViewportSize({width:720,height:680});
+    await page.evaluate(()=>{setPanelOpen(true);setUiSize('large',false);closeMenus();});
+    const fp125=()=>page.evaluate(()=>JSON.stringify([state,undoStack,redoStack,lastSnap,dirty,localStorage.getItem(STORE_KEY),ui.autosave]));
+    const before125=await fp125(),warningBefore125=await page.evaluate(()=>storageWarning);
+    const toastClear125=()=>page.evaluate(()=>{
+      const t=$('#toast'),r=t.getBoundingClientRect(),z=$('#zoomCtl').getBoundingClientRect();
+      return t.classList.contains('show')&&r.bottom<=z.top&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&getComputedStyle(t).pointerEvents==='none';
+    });
+    await page.evaluate(()=>toast('改正後側に複製しました。廃止指定の組織・業務は複製していません。',5000));
+    assert(await toastClear125());await snap('125-narrow-toast');
+    const zoomBefore125=await page.evaluate(()=>ui.zoom);
+    await click('#btnZoomOut');assert(await page.evaluate(z=>ui.zoom<z,zoomBefore125)||zoomBefore125===await page.evaluate(()=>clampZoom(0)));
+    // 表示経路の試験用警告。実保存の異常系は既存#97等の試験を維持。
+    await page.evaluate(()=>showStorageWarning('自動保存できませんでした。［保存］でJSONを保存してください。'));
+    assert(await toastClear125());assert.match(await page.locator('#toast').textContent(),/自動保存できません/);
+    await snap('125-narrow-storage-warning');
+    await click('[data-menu="mFile"]');await page.locator('#storageWarning').scrollIntoViewIfNeeded();
+    assert(await page.locator('#storageWarning').isVisible());assert.match(await page.locator('#storageWarning').innerText(),/自動保存できません/);
+    await snap('125-persistent-warning');await page.keyboard.press('Escape');
+    await page.evaluate(()=>toast('通知終了後の確認',300));
+    await page.waitForFunction(()=>!$('#toast').classList.contains('show')&&Number(getComputedStyle($('#toast')).opacity)===0);
+    await click('[data-menu="mFile"]');assert(await page.locator('#storageWarning').isVisible());await page.keyboard.press('Escape');
+    await page.evaluate(msg=>{showStorageWarning(msg);$('#toast').classList.remove('show');},warningBefore125);
+    assert.equal(await fp125(),before125);
+    await page.setViewportSize({width:360,height:680});await page.evaluate(()=>{setPanelOpen(false);toast('狭幅の通知表示確認',5000);});
+    assert(await toastClear125());await snap('125-extreme-narrow');await page.evaluate(()=>$('#toast').classList.remove('show'));
+    assert.equal(await fp125(),before125);
+    report.ui124125={labelClick:true,narrowWrap:true,slideTransient:true,notesUndo:true,otherSettings:true,tutorialZoomClear:true,normalZoomClear:true,persistentWarning:true,extremeNarrow:true,stateUnchanged:true};
+    pass('#124・#125 出力ラベル操作・狭幅文字大・通知とズームの分離・保存警告の維持');
     // UI専用開閉設定が実リロードで復元される（図のデータと別）。
     await page.waitForFunction(()=>localStorage.getItem('otm:menu-open:menuHandover')==='1');
     await page.reload();
