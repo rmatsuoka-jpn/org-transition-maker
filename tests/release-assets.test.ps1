@@ -162,3 +162,5 @@ $c3=Approval-Comment $rev 3 '2026-01-01T00:03:00Z'
 Must-Reject { Get-ReleaseApproval @($c,$c3) 999 'v2.0.2' $commit $fixtureBlob 'PREPARE_APPROVED' }
 if ((Get-ReleaseApproval @($c,$c2,$c3) 999 'v2.0.2' $commit $fixtureBlob 'PREPARE_APPROVED').id -ne 2) { throw 'Revocation mismatch.' }
 Write-Output 'PASS approval provenance and missing edited ambiguous revoked rejection'
+
+& (Join-Path $PSScriptRoot 'release-flow.test.ps1')
