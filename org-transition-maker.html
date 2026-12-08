@@ -3356,7 +3356,10 @@ function buildSvgLayout(mode, options = {}){
       const hit=(path,width)=>path?'<path class="linkhit" d="'+path+'" fill="none" stroke="transparent" stroke-width="'+width+'" data-kind="link" data-id="'+esc(l.id)+'"/>':'';
       if(options.routeImprovement&&accessPlan&&!accessPlan.failed&&(start||end)){
         const central=d.slice(accessStart.length,d.length-accessEnd.length);
-        arrowPart([o],false,hit(accessStart,start?.hitWidth||7),hit(central,hitWidth),hit(accessEnd,end?.hitWidth||7));
+        // 中央境界だけを細くし、通常中央の16px当たり幅は維持する。
+        const clipId='accessHit'+i,lo=start?sx+8:0,hi=end?x2-8:totalW;
+        const wide=hi>lo?'<defs><clipPath id="'+clipId+'"><rect x="'+lo+'" y="0" width="'+(hi-lo)+'" height="'+(bottom+100)+'"/></clipPath></defs><g clip-path="url(#'+clipId+')">'+hit(central,hitWidth)+'</g>':'';
+        arrowPart([o],false,hit(accessStart,start?.hitWidth||7),hit(central,Math.min(hitWidth,7)),wide,hit(accessEnd,end?.hitWidth||7));
       }else arrowPart([o],false,hit(d,hitWidth));
     }
   });
@@ -4010,6 +4013,8 @@ function renderDiagram(){
   const layout=buildSvg(ui.mode === 'edit' ? 'edit' : 'preview',ui.search?{search:searchLayoutOptions()}:{});
   const { svg, W, H, noteIds, centerGap } = ui.slideFrame?padSlide(layout,true):layout;
   $('#elbowDensity').hidden=centerGap<=state.meta.settings.centerGap;
+  if(layout.accessFallback&&!ui.accessWarningShown)toast(ACCESS_WARNING,6000);
+  ui.accessWarningShown=!!layout.accessFallback;
   lastNoteIds=noteIds;
   lastSize = { W, H };
   const host = $('#diagramHost');
@@ -6331,8 +6336,13 @@ function padSlide(layout,frame=false){
   return {...layout,W:width,H:height,slide:true,svg:header+white+layout.svg.slice(root.length,-6)+border+'</svg>'};
 }
 function imageLayout(options={},slide=!!ui.slideExport){
-  const layout=buildSvg('export',options);
-  return slide?padSlide(layout):layout;
+  const make=opts=>{const layout=buildSvg('export',opts);return slide?padSlide(layout):layout;};
+  const result=make(options);
+  if(!result.accessPlan?.changed||options.accessBaseline)return result;
+  // 16:9の余白追加後の実画像寸法を確認する。基準自体の失敗条件は変えない。
+  try{pngDimensions(result);return result;}catch(error){
+    const baseline=make({...options,accessBaseline:true});try{pngDimensions(baseline);return {...baseline,accessFallback:true};}catch{return result;}
+  }
 }
 // Canvasの上限を超えないよう、通常の倍率を基準に縦横同じ倍率で縮小する。
 const MAX_PNG_PIXELS=32000000,MAX_ZIP_BYTES=256*1024*1024,MAX_ZIP_FILES=200,MAX_ZIP_SVG=16*1024*1024;
@@ -6358,17 +6368,22 @@ async function toPngBlob(layout=imageLayout()){
     return await new Promise((res,rej)=>cv.toBlob(blob=>blob?res(blob):rej(new Error('PNG変換に失敗しました')),'image/png'));
   }finally{cv.width=0;cv.height=0;}
 }
-async function exportPng(){ try { download(safeFile(state.meta.title) + '.png', await toPngBlob()); } catch (e) { toast(e.message); } }
+async function exportPng(){ try {
+  const layout=imageLayout();download(safeFile(state.meta.title) + '.png', await toPngBlob(layout));
+  if(layout.accessFallback)toast(ACCESS_WARNING,6000);
+} catch (e) { toast(e.message); } }
 async function copyPng(){
   if (!navigator.clipboard || !window.ClipboardItem){ toast('このブラウザ環境では画像コピーが使えません。「PNG保存」をご利用ください', 4000); return; }
   try {
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': toPngBlob() })]);
-    toast('画像をコピーしました。PowerPoint等で Ctrl+V で貼り付けできます');
+    const layout=imageLayout();
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': toPngBlob(layout) })]);
+    toast(layout.accessFallback?'画像をコピーしました。'+ACCESS_WARNING:'画像をコピーしました。PowerPoint等で Ctrl+V で貼り付けできます',layout.accessFallback?6000:2600);
   } catch (e) { toast('コピーできませんでした（' + (e.message || e.name) + '）。「PNG保存」をご利用ください', 4500); }
 }
 function exportSvg(){
-  const { svg } = imageLayout();
-  download(safeFile(state.meta.title) + '.svg', new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + svg], { type: 'image/svg+xml' }));
+  const layout=imageLayout();
+  download(safeFile(state.meta.title) + '.svg', new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + layout.svg], { type: 'image/svg+xml' }));
+  if(layout.accessFallback)toast(ACCESS_WARNING,6000);
 }
 // 部の対応は明示リンク、組織・業務・詳細のコピー元、曖昧でない部名の対応から求める。
 // 基準部から1辺だけをたどり、相手部から先には広げない。
@@ -6520,23 +6535,39 @@ async function exportDeptZip(){
     if(plan.length>MAX_ZIP_FILES)throw Error('出力は最大200枚です。対象部を絞ってください。');
     const filename=zipNamePart(state.meta.title||'業務遷移図')+'_部別_'+date+'.zip';
     // 最初のawaitより前に図・名称・設定を確定し、編集や保存状態を触らない。
-    let chars=0;
-    const layouts=plan.map(deptScope=>{
-      const layout=imageLayout({deptScope},slide);pngDimensions(layout);
-      chars+=layout.svg.length;if(chars>MAX_ZIP_SVG)throw Error('図の合計が大きすぎます。対象部を絞ってください。');
-      return {svg:layout.svg,W:layout.W,H:layout.H,slide:layout.slide};
-    });
-    let bytesTotal=0;const entries=[];
-    for(let i=0;i<layouts.length;i++){
-      toast('部別PNGを生成中 '+(i+1)+' / '+layouts.length,10000);
-      const bytes=new Uint8Array(await (await toPngBlob(layouts[i])).arrayBuffer());
-      layouts[i]=null;
-      bytesTotal+=bytes.length+76+2*new TextEncoder().encode(names[i]).length;
-      if(bytesTotal+22>MAX_ZIP_BYTES)throw Error('ZIPが256MBの上限を超えます。対象部を絞ってください。');
-      entries.push({name:names[i],bytes});
+    const collect=accessBaseline=>{
+      let chars=0;
+      return plan.map(deptScope=>{
+        const layout=imageLayout({deptScope,accessBaseline},slide);pngDimensions(layout);
+        chars+=layout.svg.length;if(chars>MAX_ZIP_SVG)throw Error('図の合計が大きすぎます。対象部を絞ってください。');
+        return layout;
+      });
+    };
+    // 同一操作の全対象を基準に戻せるよう、最初のawait前に確定する。
+    let fallback=false,layouts,baseline;
+    try{layouts=collect(false);}catch(e){baseline=collect(true);layouts=baseline;fallback=true;}
+    if(layouts.some(p=>p.accessFallback)){baseline=baseline||collect(true);layouts=baseline;fallback=true;}
+    if(!fallback&&layouts.some(p=>p.accessPlan?.changed)){
+      try{baseline=collect(true);}catch{/* 基準の出力自体が失敗する場合は従来の制限を維持。 */}
+    }
+    const encode=async list=>{
+      let bytesTotal=0;const entries=[];
+      for(let i=0;i<list.length;i++){
+        toast('部別PNGを生成中 '+(i+1)+' / '+list.length,10000);
+        const bytes=new Uint8Array(await (await toPngBlob(list[i])).arrayBuffer());
+        bytesTotal+=bytes.length+76+2*new TextEncoder().encode(names[i]).length;
+        if(bytesTotal+22>MAX_ZIP_BYTES)throw Error('ZIPが256MBの上限を超えます。対象部を絞ってください。');
+        entries.push({name:names[i],bytes});
+      }
+      return entries;
+    };
+    let entries;
+    try{entries=await encode(layouts);}catch(error){
+      if(fallback||!baseline)throw error;
+      fallback=true;layouts=baseline;entries=await encode(layouts);
     }
     download(filename,new Blob(makeStoredZip(entries),{type:'application/zip'}));
-    toast(entries.length+'枚の部別PNGをZIPにまとめました',4000);
+    toast(entries.length+'枚の部別PNGをZIPにまとめました'+(fallback?'。'+ACCESS_WARNING:''),fallback?6000:4000);
   }catch(e){toast('部別出力を中止しました：'+(e.message||e.name),6000);}
   finally{ui.zipBusy=false;$('#btnDeptZip').disabled=false;}
 }
@@ -7215,12 +7246,12 @@ function paginatePrintBands(full, pageH, render, footerReserve){
   return pages;
 }
 
-function makePrintPages(onFailure=()=>{}){
+function makePrintPagesBase(onFailure=()=>{},accessBaseline=true,routeState=null){
   // まず通常幅で改ページし、実際に同じページにある枝だけの必要幅を調べる。
   // 幅を増やすと改ページも変わり得るので、全ページを同じ幅で再計算する。
   let centerGap=PRINT_CENTER_GAP;
   while(true){
-    const pages=makePrintPagesAtGap(centerGap);
+    const pages=makePrintPagesAtGap(centerGap,undefined,accessBaseline,routeState);
     if(!pages)return null;
     const required=pages.reduce((max,p)=>Math.max(max,p.elbowRequiredGap),centerGap);
     if(required<=centerGap)return pages;
@@ -7228,8 +7259,13 @@ function makePrintPages(onFailure=()=>{}){
     centerGap=Math.min(PRINT_ELBOW_MAX_GAP,required);
   }
 }
-function makePrintPagesAtGap(centerGap,structureWidths){
-  const full = buildSvg('export', { print: true,centerGap,structureWidths }), paper = state.meta.settings.printPaper;
+function makePrintPagesAtGap(centerGap,structureWidths,accessBaseline=true,routeState=null){
+  const build=opts=>{
+    const layout=buildSvg('export',{...opts,accessBaseline});
+    if(routeState&&layout.accessFallback){routeState.failed=true;throw routeState;}
+    return layout;
+  };
+  const full = build({ print: true,centerGap,structureWidths }), paper = state.meta.settings.printPaper;
   const pageH = Math.floor(full.W * (paper === 'A3' ? 279 / 404 : 192 / 281));
   const printRefRows = new Map();
   const estimatedLegend = new Set(full.legendUsed);
@@ -7237,12 +7273,12 @@ function makePrintPagesAtGap(centerGap,structureWidths){
   let needed=full.structureWidths;
   const observe=p=>{needed=mergeStructureWidths(needed,p.structureWidths);return p;};
   const wider=()=>JSON.stringify(needed)!==JSON.stringify(full.structureWidths);
-  const render = (bands, lastPage) => observe(buildSvg('export', { print: true, bands, lastPage, printRefRows,
+  const render = (bands, lastPage) => observe(build({ print: true, bands, lastPage, printRefRows,
     ...noteOptions, noteIds: full.noteIds, legendUsed: estimatedLegend }));
   let footerReserve = 0;
   while (true){
     const pages = paginatePrintBands(full, pageH, render, footerReserve);
-    if(wider())return makePrintPagesAtGap(centerGap,needed);
+    if(wider())return makePrintPagesAtGap(centerGap,needed,accessBaseline,routeState);
     if (!pages) return null;
 
     const linkPages = new Map(),printIndex=buildIndex();
@@ -7275,13 +7311,13 @@ function makePrintPagesAtGap(centerGap,structureWidths){
     const pageOptions = pages.map((bands, i) => {
       const options = { print: true, bands, lastPage: i === pages.length - 1, pageNo: i + 1,
         pageCount: pages.length, pageH, printRefRows, printRefs:new Map([...printRefs].filter(([,ref])=>ref.ownPage===i+1)), ...noteOptions, noteIds: [...remaining] };
-      const probe = buildSvg('export', { ...options, lastPage: false });
+      const probe = build({ ...options, lastPage: false });
       probe.legendUsed.forEach(key => used.add(key));
       probe.noteIds.forEach(id => remaining.delete(id));
       return options;
     });
-    const output = pageOptions.map(options => observe(buildSvg('export', { ...options, legendUsed: used })));
-    if(wider())return makePrintPagesAtGap(centerGap,needed);
+    const output = pageOptions.map(options => observe(build({ ...options, legendUsed: used })));
+    if(wider())return makePrintPagesAtGap(centerGap,needed,accessBaseline,routeState);
     const last = output.at(-1);
     if (output.some((page, i) => i < output.length - 1 && page.contentH + 24 > pageH)) return null;
     const overflow = last.contentH + 24 - pageH;
@@ -7289,6 +7325,18 @@ function makePrintPagesAtGap(centerGap,structureWidths){
     // 最終出力の凡例で余白を使い切った場合は、帯の境目でページを割り直す。
     footerReserve += overflow;
   }
+}
+function makePrintPages(onFailure=()=>{}){
+  const baseline=makePrintPagesBase(onFailure,true);
+  if(!baseline||!baseline.some(p=>p.accessEligible))return baseline;
+  const routeState={failed:false};
+  let pages;
+  try{pages=makePrintPagesBase(()=>{},false,routeState);}catch(e){if(e!==routeState)throw e;}
+  // 現行のページ分割・倍率を優先する。改善は全頁で成立する時だけ採用。
+  if(!pages||routeState.failed||pages.some(p=>p.accessFallback||!Number.isFinite(p.W)||baseline[0].W/p.W<ACCESS_LIMITS.printScale||p.centerGap>PRINT_ELBOW_MAX_GAP)){
+    return baseline.map(p=>({...p,accessFallback:true}));
+  }
+  return pages;
 }
 function doPrint(){
   let failure='';
@@ -7299,8 +7347,10 @@ function doPrint(){
   }
   const pa=$('#printArea');
   pa.classList.toggle('a3',state.meta.settings.printPaper==='A3');
-  pa.innerHTML=pages.map(p=>`<div class="printPage">${p.svg}</div>`).join('');
-  window.print();
+  const print=()=>{pa.innerHTML=pages.map(p=>'<div class="printPage">'+p.svg+'</div>').join('');window.print();};
+  if(pages.some(p=>p.accessFallback)){
+    requestChoice({title:'線の重なりについて',summary:ACCESS_WARNING,tone:'warning',safe:'cancel',choices:[{id:'print',label:'従来の経路で印刷',style:'primary'},{id:'cancel',label:'印刷を中止する'}]},id=>{if(id==='print')print();});
+  }else print();
 }
 window.addEventListener('afterprint', () => { $('#printArea').innerHTML = ''; });
 
