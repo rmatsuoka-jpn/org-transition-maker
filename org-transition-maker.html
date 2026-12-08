@@ -2897,7 +2897,7 @@ function accessCutPath(plan,cuts){
   return result.join(' ');
 }
 function planOrganizationAccess(ctx,items,notes,columns,widths,structureWidths,straight){
-  const occupied=[],cuts=new Map(),fixed=[],boxes=[],portGroups=new Map();
+  const occupied=[],cuts=new Map(),fixed=[],boxes=ctx.accessObstacles.slice(),portGroups=new Map();
   for(const o of items)for(const end of ['a','b']){
     const a=o[end+'Access'];if(!a)continue;
     const key=end+'|'+(end==='a'?o.l.fromId:o.l.toId);if(!portGroups.has(key))portGroups.set(key,[]);
@@ -2926,7 +2926,15 @@ function planOrganizationAccess(ctx,items,notes,columns,widths,structureWidths,s
   }
   const noteSegments=Object.values(notes.positions).flatMap(n=>accessSegments(n.route));
   for(const o of items)for(const end of ['a','b']){
-    const a=o[end+'Access'];if(!a)fixed.push({point:[o[end].x+(end==='a'?3:-3),o[end].y],end});
+    const a=o[end+'Access'];if(!a){
+      const anchor=o[end],kind=end==='a'?o.l.fromKind:o.l.toKind;
+      fixed.push({point:[anchor.x+(end==='a'?3:-3),anchor.y],end});
+      // 係括弧の実外周を保護する。編集専用hitpadは含めない。
+      if(kind==='team'&&Number.isFinite(anchor.edge)){
+        const x0=anchor.edge+anchor.dir*2,x1=anchor.edge+anchor.dir*9;
+        boxes.push({rect:[Math.min(x0,x1),anchor.top+5,Math.max(x0,x1),anchor.bottom-5]});
+      }
+    }
   }
   let eligible=false,changed=false,attempts=0;
   const retry=(side,col)=>({eligible,failed:true,attempts,retryColumn:{side,col}});
@@ -3137,7 +3145,7 @@ function buildSvgLayout(mode, options = {}){
   };
   const visibilityReport={unprojectable:[]};
   const links=displayLinks(I,showDetail,includes,visible,visibilityReport);
-  const ctx = { legendUsed: new Set(), vis, includes, lines: [], structureGeometry:options.routeImprovement?[]:null, shapes: [], emptyBandBackgrounds: [], overlay: [], anchors: { task: Object.create(null), box: Object.create(null), org: Object.create(null) }, noteAnchors:Object.create(null), decor:deriveDecor(I,links), editing, interactive,
+  const ctx = { legendUsed: new Set(), vis, includes, lines: [], structureGeometry:options.routeImprovement?[]:null, accessObstacles:options.routeImprovement?[]:null, shapes: [], emptyBandBackgrounds: [], overlay: [], anchors: { task: Object.create(null), box: Object.create(null), org: Object.create(null) }, noteAnchors:Object.create(null), decor:deriveDecor(I,links), editing, interactive,
     leak: new Set(chk.leaks), orphan: new Set(chk.orphans), unchanged: unchangedTaskIds(I,chk), partial:partialTaskIds(I,includes) };
   // 印刷時は列幅・列間を詰め、業務名12.5pxの物理的な文字サイズを確保する。
   // A4横約7.5pt、A3横約10.8pt（8mm余白）。
@@ -3684,6 +3692,14 @@ function layoutSide(side, X, dir, ctx){
     me.name.forEach(ln => { ctx.shapes.push(txt(x + w / 2, ty, LY.lh, ln, { fs: LY.fs, bold: true, fill: tc, anchor: 'middle' })); ty += LY.lh; });
     me.prev.forEach(ln => { ctx.shapes.push(txt(x + w / 2, ty, LY.nlh, ln, { fs: LY.nfs, fill: COL.muted, anchor: 'middle' })); ty += LY.nlh; });
     me.context.forEach(ln=>{ctx.shapes.push(txt(x+w/2,ty,LY.nlh,ln,{fs:LY.nfs,fill:COL.muted,anchor:'middle'}));ty+=LY.nlh;});
+    // 箱外の共通バッジ・注記を実寸で保護する。
+    if(ctx.accessObstacles){
+      const mark=(bx,label)=>ctx.accessObstacles.push({rect:[bx,bt-7,bx+Math.ceil(textW(label,9.5,true))+8,bt+7]});
+      if(n.status==='new')mark(x+w-32,'NEW');
+      if(n.status==='renamed')mark(x+w-52,'名称変更');
+      if(n.status==='abolished')mark(x+w-32,'廃止');
+      if(me.note.length)ctx.accessObstacles.push({rect:[x,bt+me.boxH+4,x+w,bt+me.boxH+4+me.note.length*LY.nlh]});
+    }
     if (n.status === 'new') ctx.shapes.push(badge(x + w - 32, bt - 7, 'NEW', COL.newBadge));
     if (n.status === 'renamed') ctx.shapes.push(badge(x + w - 52, bt - 7, '名称変更', COL.renamed));
     if (n.status === 'abolished') ctx.shapes.push(badge(x + w - 32, bt - 7, '廃止', '#757575'));
@@ -3802,6 +3818,7 @@ function layoutSide(side, X, dir, ctx){
     const hidden=`遷移リンク ${c.links}本（省略）${c.notes?'／付箋 '+c.notes+'件（省略）':''}`;
     // 見出しを長く変更しても要約の箱から文字をはみ出させない。
     const fit=(str,fs,bold)=>{if(textW(str,fs,bold)<=w-24)return str;while(str&&textW(str+'…',fs,bold)>w-24)str=str.slice(0,-1);return str+'…';};
+    if(ctx.accessObstacles)ctx.accessObstacles.push({rect:[x,y,x+w,y+48]});
     ctx.shapes.push(rectS(x,y,w,48,{fill:'#FFFFFF',stroke:COL.gray,dash:'3 3',tip:'折りたたみ中：'+label+'／'+hidden+'。クリックで展開',data:{kind:'deptFold',id:d.id}}));
     ctx.shapes.push(txt(x+12,y+4,20,fit('＋ 展開　'+label,LY.fs,true),{fs:LY.fs,bold:true,fill:COL.ink}));
     ctx.shapes.push(txt(x+12,y+24,20,fit(hidden,LY.nfs,false),{fs:LY.nfs,fill:COL.muted}));
@@ -3813,6 +3830,10 @@ function layoutSide(side, X, dir, ctx){
       const msg=filtered?'（表示対象外）':continuation?'（別の帯・ページに対応組織）':side==='current'?(unresolved?'（現行の対応組織なし）':'（新設のため現行なし）'):'（廃止）';
       // 対応なしの帯をまたぐ既存の縦幹を、空欄の白い背景で隠さない。
       ctx.emptyBandBackgrounds.push(rectS(xs,top,wAll,36,{fill:'#FFFFFF',stroke:'#8C8C8C',sw:1,dash:'3 3'}));
+      if(ctx.accessObstacles){
+        const tw=textW(msg,LY.fs,false),cx=xs+wAll/2;
+        ctx.accessObstacles.push({rect:[cx-tw/2,top+(36-LY.lh)/2,cx+tw/2,top+(36+LY.lh)/2]});
+      }
       ctx.shapes.push(txt(xs+wAll/2,top,36,msg,{fs:LY.fs,fill:'#6B6B6B',anchor:'middle'}));
       return;
     }
@@ -3828,6 +3849,7 @@ function layoutSide(side, X, dir, ctx){
           while(name&&textW(name+'…'+suffix,LY.fs,false)>w-16)name=name.slice(0,-1);
           name+='…';
         }
+        if(ctx.accessObstacles)ctx.accessObstacles.push({rect:[x,y,x+w,y+36]});
         ctx.shapes.push(rectS(x,y,w,36,{fill:'#FFFFFF',stroke:'#8C8C8C',sw:1,dash:'3 3',tip:label,data:(editing||ctx.search)?{kind:'node',id:u.n.id}:null}),txt(x+8,y,36,name+suffix,{fs:LY.fs,fill:'#6B6B6B'}));
         ctx.searchMark(u.n.id,x,y,w,36);
         ctx.noteAnchors[u.n.id]={x:dir>0?x:x+w,y:y+18,col:col(u.n)};
@@ -4422,7 +4444,7 @@ function panelHome(){
         '［表示設定］：行揃え、6レイヤー、部の表示。その他は用途別。',
         '部を右クリック→［部を折りたたむ］。'),
       guideNote('絞り込み・詳細表示は出力にも反映します。一時的な折りたたみ・検索は反映しません。'),
-      guideMore('display-detail','図・操作画面の調整',guideList('［図の文字サイズ・列幅…］や矢印の形を調整。','［並び順を整える…］で自動整列。','操作画面の文字サイズや編集パネルの幅も調整できます。'))),
+      guideMore('display-detail','図・操作画面の調整',guideList('［図の文字サイズ・列幅…］や矢印の形を調整。','［並び順を整える…］で自動整列。','線の重なりを解消できない場合は従来の経路に戻る旨を通知します。表示範囲を絞ってください。','操作画面の文字サイズや編集パネルの幅も調整できます。'))),
     guideSec('notes','付箋（メモ）',
       guideSteps('対象を右クリック→［付箋を追加］。',
         '右パネルで文字・色を編集。',

@@ -1018,6 +1018,15 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
     assert(next.svg===buildSvg('export').svg&&JSON.stringify(state)===saved,'#136 同一入力の決定性と正本 '+style);
     const print=makePrintPages();assert(print?.length&&!print.some(p=>p.accessFallback),'#136 同頁印刷の通常例 '+style);
   }
+  // 全4行揃えと列別・累計・候補数の上限を検査。
+  for(const level of [1,2,3,4])for(const style of ['curve','straight','elbow']){
+    const s=structuredClone(copy);Object.assign(s.meta.settings,{alignLevel:level,arrowStyle:style});setState(s);
+    const saved=JSON.stringify(state),base=buildSvg('export',{accessBaseline:true}),next=buildSvg('export');
+    const extra=Object.entries(next.structureWidths).flatMap(([side,values])=>values.map((v,i)=>Math.max(0,v-base.structureWidths[side][i])));
+    assert(!next.accessFallback&&next.accessPlan?.changed&&next.accessStats.retries<=4,'#136 4行揃え通常例 '+level+' '+style);
+    assert(extra.every(v=>v<=24)&&extra.reduce((a,b)=>a+b,0)<=48&&next.accessStats.attempts<=2*32*(next.accessStats.retries+1),'#136 列別・累計・候補上限 '+level+' '+style);
+    assert(next.H===base.H&&JSON.stringify(state)===saved,'#136 帯予算・正本維持 '+level+' '+style);
+  }
   // 同じ表示端点の包括と導出線を分離し、明示リンクだけ操作可能にする。
   const mixed=structuredClone(copy),id=newObjectId(mixed);
   mixed.links.push({id,fromId:moved.id,toId:target.id,relation:'coverage',color:''});
@@ -1041,6 +1050,9 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
   const denseBefore=JSON.stringify(state),denseBase=buildSvg('edit',{accessBaseline:true}),denseOut=buildSvg('edit');
   assert(denseOut.accessFallback&&denseOut.accessStats.retries<=4&&denseOut.svg===denseBase.svg&&denseOut.W===denseBase.W&&denseOut.H===denseBase.H,'#136 密集時は有限回で基準完全描画へ復帰');
   assert(JSON.stringify(state)===denseBefore&&denseOut.interactionLinks.length===denseBase.interactionLinks.length,'#136 密集時も正本・リンク数維持');
+  const densePrintBase=makePrintPagesBase(),densePrint=makePrintPages();
+  assert(densePrintBase?.length>1&&densePrint?.length===densePrintBase.length&&densePrint.every((p,i)=>p.accessFallback&&p.svg===densePrintBase[i].svg&&p.W===densePrintBase[i].W&&p.H===densePrintBase[i].H),'#136 密集印刷の全頁一括復帰');
+  assert(JSON.stringify(state)===denseBefore,'#136 密集印刷でも正本維持');
   // 参照番号関数の模擬ではなく、実際に異なる印刷頁となる組織リンク。
   const many=defaultState();
   for(let i=0;i<16;i++){const p=mkNode(2,'架空部'+i);p.children=[section('架空課'+i)];many.current.push(p);}

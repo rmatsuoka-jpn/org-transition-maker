@@ -1712,6 +1712,32 @@ async function main() {
         assert.deepEqual(await snapshot(),before);
       }
       await snap('136-mixed');
+      // 明示リンク2本の実操作。導出混在とは別条件。
+      const two=await page.evaluate(()=>{
+        const d=defaultState(),a=mkNode(2,'架空A部'),b=mkNode(2,'架空B部');
+        const section=name=>{const n=mkNode(3,name);n.children=[mkNode(4,'架空係')];return n;};
+        const m=section('架空移管課');a.children=[m,section('架空残留課')];b.children=[section('架空受入課'),section('架空受入課2')];d.current=[a,b];
+        const s=schema7PlanCopy(d),dest=s.revised.find(n=>n.originId===b.id);
+        for(const n of dest.children)s.links.push({id:newObjectId(s),fromId:m.id,toId:n.id,relation:'organization',color:''});
+        Object.assign(s.meta.settings,{visibleLayers:[true,true,true,true,false,true],alignLevel:3});
+        setState(s);ui.selected=null;setPanelOpen(false);renderAll();setZoom(.65);return s.links.map(l=>l.id);
+      });
+      for(const style of ['curve','straight','elbow']){
+        await page.evaluate(style=>{state.meta.settings.arrowStyle=style;ui.selected=null;setPanelOpen(false);renderAll();setZoom(.65);},style);
+        const before=await snapshot();
+        assert(await page.evaluate(()=>{const p=buildSvg('edit');return !p.accessFallback&&p.accessPlan?.changed&&p.interactionLinks.length===2;}),'#136 明示2本の通常改善 '+style);
+        for(const id of two)for(const side of ['a','b']){
+          let p=await actualPoint(id,side);assert(p?.id===id&&p.kind==='link','#136 近接明示の実当たり '+style+' '+side);
+          await page.mouse.click(p.x,p.y);assert.equal(await page.evaluate(()=>ui.selected?.id),id);
+          await page.evaluate(()=>{ui.selected=null;setPanelOpen(false);renderAll();});
+          p=await actualPoint(id,side);assert(p?.id===id);
+          await page.mouse.click(p.x,p.y,{button:'right'});assert.equal(await page.evaluate(()=>ui.selected?.id),id);
+          await page.keyboard.press('Escape');await page.evaluate(()=>{ui.selected=null;setPanelOpen(false);renderAll();});
+        }
+        assert.deepEqual(await snapshot(),before);
+      }
+      await snap('136-two-explicit');
+      pass('#136 近接明示2本の3線種・左右の実クリック/右クリック');
       // 異なる既存対応行をまたぐ実組織リンク。ページ番号を直接与えない。
       const ids=await page.evaluate(()=>{
         const d=defaultState();
