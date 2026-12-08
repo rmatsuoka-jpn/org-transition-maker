@@ -1010,6 +1010,47 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
   assert(circles.some(m=>+m[1]===left.x+3&&Math.abs(+m[2]-left.y)>=8&&m[3]===COL.blue),'#136 原事象の始点丸は階層線の中心から分離');
   assert(heads.some(m=>+m[1]===right.x-3&&Math.abs(+m[2]-right.y)>=8&&m[3]===COL.blue),'#136 原事象の矢じりは階層線の中心から分離');
   assert(out.legendUsed.has('organization-outer')&&JSON.stringify(state)===before,'#136 原端点・凡例・正本を維持');
+  for(const style of ['curve','straight','elbow']){
+    state.meta.settings.arrowStyle=style;
+    const saved=JSON.stringify(state),base=buildSvg('export',{accessBaseline:true}),next=buildSvg('export'),edit=buildSvg('edit'),preview=buildSvg('preview');
+    assert(!next.accessFallback&&next.accessPlan?.changed&&next.accessStats.retries<=4,'#136 通常例で復帰なし '+style);
+    assert(next.W-base.W<=48&&next.H-base.H<=96&&next.W===edit.W&&next.W===preview.W,'#136 追加予算と表示出力共通幅 '+style);
+    assert(next.svg===buildSvg('export').svg&&JSON.stringify(state)===saved,'#136 同一入力の決定性と正本 '+style);
+    const print=makePrintPages();assert(print?.length&&!print.some(p=>p.accessFallback),'#136 同頁印刷の通常例 '+style);
+  }
+  // 同じ表示端点の包括と導出線を分離し、明示リンクだけ操作可能にする。
+  const mixed=structuredClone(copy),id=newObjectId(mixed);
+  mixed.links.push({id,fromId:moved.id,toId:target.id,relation:'coverage',color:''});
+  setState(mixed);
+  for(const style of ['curve','straight','elbow']){
+    state.meta.settings.arrowStyle=style;
+    const saved=JSON.stringify(state),base=buildSvg('edit',{accessBaseline:true}),next=buildSvg('edit');
+    assert(!next.accessFallback&&next.accessPlan?.changed&&next.interactionLinks.length===2,'#136 明示と導出の通常混在 '+style);
+    assert(next.W-base.W<=48&&next.accessStats.retries<=4,'#136 混在時の追加予算 '+style);
+    assert(next.svg.includes('data-kind="link" data-id="'+id+'"')&&!next.svg.includes('data-kind="link" data-id="placement-'),'#136 明示のみ編集可能 '+style);
+    const out=buildSvg('export');assert(!out.svg.includes('linkhit')&&!out.svg.includes('data-kind=')&&JSON.stringify(state)===saved,'#136 出力と正本保護 '+style);
+  }
+  // 短い同一端子に6本を集中させ、有限候補では収まらない場合の全体復帰を検証。
+  const dense=structuredClone(copy);
+  dense.links=[];
+  for(let i=0;i<6;i++){
+    const n=section('架空密集課'+i);dense.revised.at(-1).children.push(n);
+    dense.links.push({id:newObjectId(dense),relation:'organization',fromId:moved.id,toId:n.id,color:''});
+  }
+  setState(schema7Parse(JSON.stringify(dense)));
+  const denseBefore=JSON.stringify(state),denseBase=buildSvg('edit',{accessBaseline:true}),denseOut=buildSvg('edit');
+  assert(denseOut.accessFallback&&denseOut.accessStats.retries<=4&&denseOut.svg===denseBase.svg&&denseOut.W===denseBase.W&&denseOut.H===denseBase.H,'#136 密集時は有限回で基準完全描画へ復帰');
+  assert(JSON.stringify(state)===denseBefore&&denseOut.interactionLinks.length===denseBase.interactionLinks.length,'#136 密集時も正本・リンク数維持');
+  // 参照番号関数の模擬ではなく、実際に異なる印刷頁となる組織リンク。
+  const many=defaultState();
+  for(let i=0;i<16;i++){const p=mkNode(2,'架空部'+i);p.children=[section('架空課'+i)];many.current.push(p);}
+  const across=schema7PlanCopy(many),from=many.current[0].children[0].id,to=across.revised.at(-1).children[0].id;
+  across.links.push({id:newObjectId(across),relation:'organization',fromId:from,toId:to,color:''});
+  Object.assign(across.meta.settings,{visibleLayers:[true,true,true,true,false,true],alignLevel:2,arrowStyle:'curve',printPaper:'A4'});
+  setState(schema7Parse(JSON.stringify(across)));
+  const pages=makePrintPages(),source=pages.findIndex(p=>p.anchors.org[from]),destination=pages.findIndex(p=>p.anchors.org[to]);
+  assert(source>=0&&destination>=0&&source!==destination,'#136 実際の異頁組織端点');
+  assert(pages[source].svg.includes((destination+1)+'頁#1')&&pages[destination].svg.includes((source+1)+'頁#1')&&pages.every(p=>p.W===pages[0].W&&p.H===pages[0].H),'#136 両端参照番号と全頁共通寸法');
 }
 
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
