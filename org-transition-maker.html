@@ -3042,6 +3042,8 @@ function buildSvg(mode,options={}){
       bands:base.bands,notePlan:base.notePlan,noteWidths:base.noteWidths,structureWidths:widths,
       projectionPadding:base.projectionPadding,centerGap:base.centerGap,routeImprovement:true});
     attempts+=result.accessPlan?.attempts||0;
+    // 固定直線の中央境界競合は端子/レーンの変更だけでは保証できない。全体を基準へ戻す。
+    if(result.accessPlan?.fixedBoundaryConflict)return fallback('fixed-boundary',retry);
     const budgetWidths=options.accessGlobalWidths||base.structureWidths;
     const extra=Object.keys(widths).flatMap(side=>widths[side].map((v,i)=>Math.max(0,v-budgetWidths[side][i])));
     const bandExtra=result.projectionPadding.map((v,i)=>Math.max(0,v-(base.projectionPadding[i]||0)));
@@ -3365,6 +3367,7 @@ function buildSvgLayout(mode, options = {}){
   // 単独の非投影リンクには新しいラベルを付けない。
   const needsProjectionLabel=o=>o.l.projected||o.parallel||((o.aAccess||o.bAccess)&&(o.l.realSplit||o.l.realMerge));
   const trunkDone = new Set(), hasProjectionLabels=items.some(needsProjectionLabel);
+  const checkStraightBoundary=!!(accessPlan&&!accessPlan.failed&&!curve&&!elbow),straightRoutes=[];
   items.forEach((o,i) => {
     const { l, a, b, col } = o;
     const sel = ui.selected && ui.selected.kind === 'link' && l.members.includes(ui.selected.id) && editing;
@@ -3405,6 +3408,18 @@ function buildSvgLayout(mode, options = {}){
     if(elbow&&!isMerge){const target=end?.actual;arrowPart([o],false,arrowHead(target?target.x-3:x2,target?target.y:y2,0,col));}
     const accessStart=start?`M${start.actual.x+3},${start.actual.y} L${start.jog},${start.actual.y} L${start.jog},${sy} L${sx},${sy} `:'';
     const accessEnd=end?` M${x2-ah*(elbow||curve?1:Math.cos(ang))},${y2-ah*(elbow||curve?0:Math.sin(ang))} L${end.jog},${y2-ah*(elbow||curve?0:Math.sin(ang))} L${end.jog},${end.actual.y} L${end.actual.x-3-ah},${end.actual.y}`:'';
+    if(checkStraightBoundary){
+      // 最終の共通幹・矢じり角度を使う。中央同士の交差は対象外。
+      const q=isMerge?[ex,ey]:[x2-ah*Math.cos(ang),y2-ah*Math.sin(ang)];
+      const branch=[[sx,sy],q],fixedA=[branch],fixedB=[branch];
+      if(isSplit)fixedA.push([[x1,y1],[sx,sy]]);
+      if(isMerge)fixedB.push([[ex,ey],[x2-ah,y2]]);
+      const aPort=start?accessPort([start.actual.x+3,start.actual.y],'a'):accessPort([x1,y1],'a');
+      const bPort=end?accessPort([end.actual.x-3,end.actual.y],'b'):accessPort([x2,y2],'b',isMerge?0:ang);
+      straightRoutes.push({o,aPort,bPort,fixedA,fixedB,
+        a:start?accessSegments([aPort.point,[start.jog,start.actual.y],[start.jog,sy],[sx,sy]]):null,
+        b:end?accessSegments([bPort.point,[end.jog,end.actual.y],[end.jog,q[1]],q]):null});
+    }
     const visual=accessStart+(elbow?visiblePaths[i]:d)+accessEnd;
     d=accessStart+d+accessEnd;
     arrowPart([o],false,`<path d="${visual}" fill="none" stroke="${col}" stroke-width="${sw}"${dash}/>`);
@@ -3433,6 +3448,20 @@ function buildSvgLayout(mode, options = {}){
       }else arrowPart([o],false,hit(d,hitWidth));
     }
   });
+
+  // 固定直線の実線・当たり幅（最大16px）とアクセス側の中心/端子を最終幾何で照合。
+  // 通常の中央交差や同一リンクの接続は判定しない。競合時は部分改善を採用しない。
+  if(checkStraightBoundary)for(const route of straightRoutes)for(const side of ['a','b']){
+    const segs=route[side];if(!segs)continue;
+    const port=route[side+'Port'],bounds=accessBounds(segs.flat());
+    if(straightRoutes.some(other=>{
+      if(other===route||other[side])return false;
+      const fixed=other[side==='a'?'fixedA':'fixedB'],fixedPort=other[side+'Port'];
+      return accessPortsConflict(port,fixedPort,1)||segs.some(([p,q])=>accessPortDistance(fixedPort,p,q)<4.5)||
+        fixed.some(([c,d])=>accessBoundsOverlap(bounds,accessBounds([c,d]),9)&&
+          (accessPortDistance(port,c,d)<9||segs.some(([p,q])=>accessDistance(p,q,c,d)<9)));
+    })){accessPlan.failed=true;accessPlan.fixedBoundaryConflict=true;}
+  }
 
   // ラベルを透明な線の当たり判定より後に描画し、クリック・強調を元リンクへ直接結び付ける。
   const labelGap=labelRequests.reduce((max,l)=>Math.max(max,l.w+12),0);

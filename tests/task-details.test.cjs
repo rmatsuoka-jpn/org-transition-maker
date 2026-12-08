@@ -1102,6 +1102,25 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
   assert(pages[source].svg.includes((destination+1)+'頁#1')&&pages[destination].svg.includes((source+1)+'頁#1')&&pages.every(p=>p.W===pages[0].W&&p.H===pages[0].H),'#136 両端参照番号と全頁共通寸法');
 }
 
+// #136 固定直線とアクセスの中央境界：行揃えで別帯に残る実スキーマ7の合成例。
+{
+  const d=defaultState();
+  const section=name=>{const n=mkNode(3,name),t=mkNode(4,'架空係');t.children=[mkNode(5,'架空業務')];n.children=[t];return n;};
+  for(let i=0;i<15;i++){const p=mkNode(2,'架空部'+i);p.children=[section('架空課'+i),section('架空残留課'+i)];d.current.push(p);}
+  const s=schema7PlanCopy(d);
+  s.revised[2].children.unshift(s.revised[1].children.shift());
+  const target=section('架空新規課');s.revised[0].children.push(target);
+  s.links.push({id:newObjectId(s),fromId:d.current[14].children[0].children[0].children[0].id,toId:target.children[0].children[0].id,relation:'individual',color:''});
+  Object.assign(s.meta.settings,{visibleLayers:[true,true,true,true,true,true],alignLevel:3,arrowStyle:'straight'});
+  setState(schema7Parse(JSON.stringify(s)));
+  const saved=JSON.stringify(state);
+  for(const mode of ['edit','preview','export']){
+    const base=buildSvg(mode,{accessBaseline:true}),out=buildSvg(mode);
+    assert(out.accessFallback&&out.accessStats.reason==='fixed-boundary'&&out.svg===base.svg&&out.W===base.W&&out.H===base.H,'#136 固定直線の境界競合は全体基準復帰 '+mode);
+  }
+  assert(JSON.stringify(state)===saved,'#136 固定直線の境界競合でも正本維持');
+}
+
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
 

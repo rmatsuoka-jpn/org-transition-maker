@@ -1783,6 +1783,29 @@ async function main() {
       await snap('136-protected-operations');
       pass('#136 P3 増分あり上限近傍・時間比較・付箋・箱・係包括の実操作');
       pass('#136 近接明示2本の3線種・左右の実クリック/右クリック');
+      // 別帯の固定直線がアクセス境界へ侵入する実スキーマ7合成例。
+      const fixedBoundary=await page.evaluate(()=>{
+        const d=defaultState();
+        const section=name=>{const n=mkNode(3,name),t=mkNode(4,'架空係');t.children=[mkNode(5,'架空業務')];n.children=[t];return n;};
+        for(let i=0;i<15;i++){const p=mkNode(2,'架空部'+i);p.children=[section('架空課'+i),section('架空残留課'+i)];d.current.push(p);}
+        const s=schema7PlanCopy(d);
+        s.revised[2].children.unshift(s.revised[1].children.shift());
+        const target=section('架空新規課');s.revised[0].children.push(target);
+        s.links.push({id:newObjectId(s),fromId:d.current[14].children[0].children[0].children[0].id,toId:target.children[0].children[0].id,relation:'individual',color:''});
+        Object.assign(s.meta.settings,{visibleLayers:[true,true,true,true,true,true],alignLevel:3,arrowStyle:'straight'});
+        setState(schema7Parse(JSON.stringify(s)));
+        ui.selected=null;ui.multi=[];setPanelOpen(false);renderAll();
+        const saved=JSON.stringify(state);
+        const modes=['edit','preview','export'].map(mode=>{
+          const base=buildSvg(mode,{accessBaseline:true}),out=buildSvg(mode);
+          return {mode,fallback:!!out.accessFallback,reason:out.accessStats?.reason,same:out.svg===base.svg&&out.W===base.W&&out.H===base.H};
+        });
+        return {modes,unchanged:saved===JSON.stringify(state)};
+      });
+      assert(fixedBoundary.unchanged&&fixedBoundary.modes.every(v=>v.fallback&&v.reason==='fixed-boundary'&&v.same),'#136 固定直線の境界競合は画面・プレビュー・出力で完全復帰');
+      report.routing136FixedBoundary=fixedBoundary;
+      await snap('136-fixed-boundary-fallback');
+      pass('#136 固定直線境界の別帯実例・完全復帰と正本保護');
       // 密集例は全頁を基準へ戻し、印刷前の選択を実UIで確認する。
       const densePrint=await page.evaluate(f=>{
         const s=structuredClone(f.data),dest=s.revised.at(-1);
