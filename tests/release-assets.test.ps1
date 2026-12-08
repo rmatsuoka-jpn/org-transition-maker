@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $path = Join-Path $PSScriptRoot '../scripts/release.ps1'
 $tokens = $null; $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors)
-if ($errors.Count) { throw ($errors | Out-String) }
+if ($errors.Count) { throw (($errors | ForEach-Object { "$($_.Extent.StartLineNumber):$($_.Extent.StartColumnNumber) $($_.Message)" }) -join [Environment]::NewLine) }
 foreach ($name in @('Run','Hash','Assert-Blob','Assert-Zip','Assert-ReleaseAssets','Assert-DownloadedAssets')) {
     $fn = $ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true)
     if (!$fn) { throw "Missing function: $name" }
