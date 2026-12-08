@@ -140,7 +140,7 @@ try {
     $a=New-TwoAssetCandidate $repoDirFixture $fixtureCommit $plan $fixtureBlob (Join-Path $fixture 'one')
     $b=New-TwoAssetCandidate $repoDirFixture $fixtureCommit $plan $fixtureBlob (Join-Path $fixture 'two')
     if ($a.bodyHash -cne $b.bodyHash -or (Split-Path -Leaf $a.pdf) -cne 'manual.pdf' -or $a.hashes['manual.pdf'] -cne $plan.manualSha256 -or @(Get-ChildItem -LiteralPath $a.directory).Count -ne 2) { throw 'Candidate fixture mismatch.' }
-    $badPlan=$plan.Clone();$badPlan.manualSha256='e'*64
+    $badPlan=Read-ReleasePlan ($plan | ConvertTo-Json -Compress);$badPlan.manualSha256='e'*64
     Must-Reject { New-TwoAssetCandidate $repoDirFixture $fixtureCommit $badPlan $fixtureBlob (Join-Path $fixture 'bad') }
     Write-Output 'PASS real Git two-file candidate and manual byte reuse'
 } finally { if(Test-Path -LiteralPath $fixture){Remove-Item -LiteralPath $fixture -Recurse -Force} }
