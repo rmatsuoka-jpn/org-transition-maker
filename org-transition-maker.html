@@ -361,6 +361,10 @@
   #toolbar .btn.icon{padding:0}
   #toolbar .menu{position:fixed;top:var(--menu-top,64px);right:auto;left:8px;min-width:min(230px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:calc(100vh - var(--menu-top,64px) - 8px);overflow:auto}
   .menu .mrow{flex-wrap:wrap}
+  /* #124: 出力のチェック項目だけ、ラベルを入力の隣に置く。 */
+  #mExport .mrow.output-check{justify-content:flex-start;align-items:flex-start;flex-wrap:nowrap;gap:8px;cursor:pointer}
+  #mExport .output-check>input{flex:none;margin:0.25em 0 0}
+  #mExport .output-check>span{min-width:0;overflow-wrap:anywhere}
   .menu .mi .sub{white-space:normal}
   #ctx{max-width:min(300px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto}
   .choices{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
@@ -441,6 +445,10 @@
   #tutorialMarkers{position:fixed;inset:0;pointer-events:none;z-index:40}
   #tutorialMarkers *{pointer-events:none}
   .tutorial-marker{position:fixed;border:3px solid var(--sel);border-radius:5px;box-shadow:0 0 0 2px #fff;box-sizing:border-box}
+  /* #125: 狭幅では通知をズーム操作の帯より上へ。文字サイズに追従。 */
+  @media (max-width:720px){
+    #toast{bottom:calc(var(--ui-small) + 40px);overflow-wrap:anywhere}
+  }
   @media (min-width:521px) and (max-width:720px){
     body:not(.panel-closed):not(.preview):has(#tutorial:not([hidden])) #toast{left:8px;transform:none;max-width:calc(100vw - min(var(--panel-w),65vw,calc(100vw - 168px)) - 32px)}
   }
@@ -580,7 +588,7 @@
         <button class="mi" id="btnSvg"><svg class="i" viewBox="0 0 24 24"><path d="M4 20 20 4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/><path d="M4 4h6M14 20h6"/></svg>SVGで保存</button>
         <button class="mi" id="btnDeptZip"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h18v14H3zM3 3h18v4H3zM12 7v3m0 2v3m0 2v2"/></svg>部ごとにPNGで保存（ZIP）</button>
         <details class="menu-group" id="menuImageOptions"><summary id="menuImageOptionsSummary">画像の設定</summary>
-        <label class="mrow"><input type="checkbox" id="chkSlideExport"> 画像を16:9で出力（余白追加）</label>
+        <label class="mrow output-check"><input type="checkbox" id="chkSlideExport"><span>画像を16:9で出力（余白追加）</span></label>
         <p class="menu-hint">画像コピー・PNG・SVG・部別PNGに適用。印刷・CSVには適用しません。</p>
         </details>
         <hr>
@@ -595,7 +603,7 @@
         <p class="menu-hint">印刷・PDFにのみ適用。</p>
         </details>
         <details class="menu-group" id="menuSharedOptions"><summary id="menuSharedOptionsSummary">画像・印刷 共通設定</summary>
-        <label class="mrow"><input type="checkbox" id="chkIncludeNotes"> 付箋を出力に含める</label>
+        <label class="mrow output-check"><input type="checkbox" id="chkIncludeNotes"><span>付箋を出力に含める</span></label>
         <p class="menu-hint">画像コピー・PNG・SVG・部別PNG・印刷/PDFに適用。CSVには含めません。</p>
         </details>
       </div>
@@ -7550,6 +7558,12 @@ function positionTutorialPopup(reposition=false){
   resetTutorialToastPosition();
   const el=$('#tutorial'),gap=8,toolbar=$('#toolbar').getBoundingClientRect();
   const area={left:gap,top:Math.min(Math.max(gap,toolbar.bottom+gap),Math.max(gap,window.innerHeight-64)),right:window.innerWidth-gap,bottom:window.innerHeight-gap};
+  // #125: 図側の幅が狭い時は、表示中の通知とズーム帯を案内の候補領域から除く。
+  // 長文・極小画面で十分な領域を確保できない時は従来の回避・退避を維持する。
+  if(window.innerWidth>=521&&window.innerWidth<=720&&ui.mode==='edit'&&ui.panelOpen&&$('#toast').classList.contains('show')){
+    const limit=$('#toast').getBoundingClientRect().top-gap;
+    if(limit-area.top>=160)area.bottom=Math.min(area.bottom,limit);
+  }
   el.style.maxHeight=Math.max(48,area.bottom-area.top)+'px';
   const size=el.getBoundingClientRect(),w=size.width,h=size.height;
   const maxX=Math.max(area.left,area.right-w),maxY=Math.max(area.top,area.bottom-h);
