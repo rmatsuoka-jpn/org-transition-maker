@@ -440,6 +440,42 @@ async function main() {
     await page.evaluate(()=>setUiSize('medium',false));await assertDiagram();
     pass('#76 保存データ消去・チュートリアル再実行・白紙新規作成の確定、狭幅×文字大、#77 狭幅の版番号');
 
+    // #133 代表プリセット。実際の画面操作と固定列・表示・出力の回帰。
+    await page.setViewportSize({width:1024,height:768});await page.evaluate(()=>setUiSize('large',false));
+    const old133=await snapshot();
+    await menu('mFile','#btnNew');await click('#projectBlank');
+    assert(await page.locator('#projectPreset').evaluate(el=>el===document.activeElement));
+    await page.locator('#projectPreset').selectOption('three');
+    assert((await page.locator('#projectPresetPreview').innerText()).includes('初期非表示'));
+    const presetFits=await page.locator('#newProjectDlg').evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;});
+    assert(presetFits);await snap('133-preset-narrow');await click('#projectPresetCreate');await apply();
+    let p133=await snapshot();assert.deepEqual(p133.meta.settings.visibleLayers,[false,true,true,true,true,true]);assert.equal(p133.current.length,0);
+    await page.evaluate(()=>openImport(true,'current'));
+    assert((await page.locator('#impLayerMapping').innerText()).includes('L1＝局（非表示）'));
+    assert((await page.locator('#impLayerMappingInput').innerText()).includes('L1を使わない例'));
+    await snap('133-import-mapping');await click('#impCancel');
+    await page.evaluate(()=>addRoot('current',1));assert((await snapshot()).meta.settings.visibleLayers[0]);
+    await menu('mFile','#btnNew');await click('#projectBlank');await page.locator('#projectPreset').selectOption('budget');
+    await click('#projectPresetCreate');await apply();p133=await snapshot();
+    assert.deepEqual(p133.meta.headers,['会計','款','項','目','業務','詳細']);assert.equal(p133.meta.title,'令和○年度 予算体系の遷移図');
+    assert(await page.evaluate(()=>JSON.parse(localStorage.getItem(STORE_KEY)).meta.title===state.meta.title&&!undoStack.length&&!redoStack.length));
+    const checked133=await page.evaluate(()=>{
+      const s=state;
+      const text='L1,L2,L3,L4,L5,L6,状態\n一般会計,総務費,総務管理費,庁舎費,管理業務,,\n一般会計,民生費,社会福祉費,福祉費,,,';
+      const a=schema7PlanImport(parseImport(text),'current','append',s).next;
+      const standard=JSON.parse(JSON.stringify(a));standard.meta.headers=['局','部','課','係','業務','詳細'];
+      const rows1=schema7SummaryRows(a),rows2=schema7SummaryRows(standard);
+      setState(a);renderAll();persist();
+      const svg=buildSvg('export').svg;
+      return {rows:JSON.stringify(rows1.slice(1))===JSON.stringify(rows2.slice(1)),header:rows1[0].includes('現行_款'),note:svg.includes('L2（款）')&&svg.includes('L4（目）'),stored:JSON.parse(localStorage.getItem(STORE_KEY)).meta.headers[1]==='款'};
+    });
+    assert.deepEqual(checked133,{rows:true,header:true,note:true,stored:true});await snap('133-budget');
+    await menu('mFile','#btnNew');await click('#projectBlank');await page.locator('#projectPreset').selectOption('custom');await click('#projectPresetCreate');await apply();
+    assert(await page.locator('#panel input[data-field="title"]').evaluate(el=>el===document.activeElement));
+    assert.deepEqual((await snapshot()).meta.headers,['局','部','課','係','業務','詳細']);
+    await page.evaluate(s=>{setState(s);renderAll();persist();setUiSize('medium',false);},old133);
+    pass('#133 階層名プリセット・狭幅文字大・3階層L1追加・取込案内・予算の保存/CSV区分/出力・自由設定');
+
     // #81 実際の取り込みダイアログから同名組織を取り込み、予測・確定・履歴・保存を確認。
     await page.setViewportSize({width:1440,height:900});
     await page.evaluate(()=>{setState(defaultState());renderAll();});
@@ -1004,7 +1040,7 @@ async function main() {
         oldPage=await context.newPage();oldPage.on('pageerror',e=>report.errors.push('baseline: '+e.message));
         oldPage.on('console',m=>{if(m.type()==='error')report.errors.push('baseline: '+m.text());});
         await oldPage.goto(pathToFileURL(oldFile).href);
-        if(await oldPage.locator('#newProjectDlg[open]').count()){await oldPage.locator('#projectBlank').click();await oldPage.locator('#projectPresetCreate').click();}
+        if(await oldPage.locator('#newProjectDlg[open]').count()){await oldPage.locator('#projectBlank').click();if(await oldPage.locator('#projectPresetCreate').isVisible())await oldPage.locator('#projectPresetCreate').click();}
       }
       const capture=async(p,name)=>{
         const dimensions=await p.locator('#diagram').boundingBox();
@@ -1565,7 +1601,7 @@ async function main() {
         const oldPath=path.join(converterDir,tag+'.html');
         await fs.writeFile(oldPath,git('show',sha+':org-transition-maker.html'));
         await collectCsp();await page.goto(pathToFileURL(oldPath).href);
-        if(await page.locator('#newProjectDlg[open]').isVisible()){await click('#projectBlank');await click('#projectPresetCreate');}
+        if(await page.locator('#newProjectDlg[open]').isVisible()){await click('#projectBlank');if(await page.locator('#projectPresetCreate').isVisible())await click('#projectPresetCreate');}
         const ids=await page.evaluate(()=>{
           const s=defaultState();
           const add=(side,name)=>{
@@ -1746,7 +1782,7 @@ async function main() {
         p.on('console',m=>{if(m.type()==='error')report.errors.push('111: '+m.text());});
         p.on('websocket',ws=>report.network.push(ws.url()));
         await p.goto(pathToFileURL(file).href);
-        if(await p.locator('#newProjectDlg[open]').count()){await p.locator('#projectBlank').click();await p.locator('#projectPresetCreate').click();}
+        if(await p.locator('#newProjectDlg[open]').count()){await p.locator('#projectBlank').click();if(await p.locator('#projectPresetCreate').isVisible())await p.locator('#projectPresetCreate').click();}
         return p;
       };
       const strip=({svg,data,...rest})=>rest;

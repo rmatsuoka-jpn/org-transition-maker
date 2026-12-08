@@ -1562,42 +1562,6 @@ function schema7Blank(used=new Set(),random=globalThis.crypto){
       visibleLayers:[true,true,true,true,true,true],printPaper:'A4',includeNotes:false}},current:[],revised:[],links:[],notes:[]};
 }
 
-// #133: 新規白紙の初期値だけを選択する。保存形式・階層処理は共用する。
-const PROJECT_PRESETS=Object.freeze({
-  standard:Object.freeze({}),
-  three:Object.freeze({hideL1:true}),
-  division:Object.freeze({headers:Object.freeze(['部','課','係','班'])}),
-  office:Object.freeze({headers:Object.freeze(['部','課','室','係'])}),
-  headquarters:Object.freeze({headers:Object.freeze(['本部','部','課','係'])}),
-  budget:Object.freeze({headers:Object.freeze(['会計','款','項','目']),title:'令和○年度 予算体系の遷移図'}),
-  plan:Object.freeze({headers:Object.freeze(['基本目標','政策','施策','事業']),title:'総合計画・事務事業の遷移図'}),
-  system:Object.freeze({headers:Object.freeze(['領域','システム','機能群','機能']),title:'システム移行に伴う機能遷移図'}),
-  custom:Object.freeze({})
-});
-function projectPresetValues(id){
-  if(!Object.hasOwn(PROJECT_PRESETS,id))throw Error('階層名の選択が正しくありません');
-  const p=PROJECT_PRESETS[id];
-  return {headers:[...(p.headers||['局','部','課','係']),'業務','詳細'],
-    visibleLayers:[!p.hideL1,true,true,true,true,true],
-    title:p.title||'令和○年度 組織改正に伴う業務遷移図'};
-}
-function schema7PresetBlank(id){
-  const p=projectPresetValues(id),next=blankState();
-  next.meta.headers=p.headers;next.meta.settings.visibleLayers=p.visibleLayers;next.meta.title=p.title;
-  schema7Validate(next);return next;
-}
-function projectPresetDescription(id){
-  const p=projectPresetValues(id);
-  return p.headers.map((v,i)=>'L'+(i+1)+'：'+v+(p.visibleLayers[i]?'':'（初期非表示）')).join(' ／ ')+'\n初期タイトル：'+p.title+
-    (id==='three'?'\n階層数の制限ではありません。L1は表示設定から再表示、または追加で自動再表示できます。':'')+
-    (id==='custom'?'\n白紙作成後に既存のタイトル・階層名編集を開きます。':'');
-}
-// 表示専用。分析・CSV区分、リンク判定には使わない。
-function scopeRoleNote(s=state){
-  const names=s.meta.headers;
-  if(names[1]==='部'&&names[3]==='係')return '';
-  return '部内・他部／部別の基準：L2（'+(names[1].trim()||'部')+'）。L2がない経路は最上位の実在組織。係単位の操作・括弧：L4（'+(names[3].trim()||'係')+'）。';
-}
 function schema7Scope(entry){
   return entry.path.find(n=>n.layer===2)||entry.path[0];
 }
@@ -4213,16 +4177,16 @@ function panelHome(){
     ...issue(orphans, '出所不明'),
     leaks.length || orphans.length ? h('div', { style: 'height:10px' }) : null,
     guideSec('flow','基本の流れ',
-      guideSteps('［ファイル］→［新規作成］でサンプルあり／白紙を選ぶ。白紙では階層名プリセットを選ぶ。',
+      guideSteps('［ファイル］→［新規作成］。白紙は階層名を選択。',
         '左（現行）の組織・業務を入力する。',
         '［ファイル］→［組織改正・引き継ぎ］→［現行を改正後へコピー…］。',
         '右側を編集し、移管・新設・廃止を設定する。',
         'チェック結果を確認し、保存・出力する。'),
-      guideNote('コピーは右側を置き換えます。3階層型はL1を初期非表示にするだけで、追加・再表示できます。プリセットは初期設定のみ。'),
+      guideNote('コピーは右側を置き換えます。'),
       h('p',null,'［ファイル］→［チュートリアルを実施］（先にJSON保存）。全8ステップで直接編集・編集パネルの詳細追加・移管・取り込み等を体験できます。［一時退避］で縮小。')),
     guideSec('import','取り込み',
       guideSteps('［テキストを取り込む］（初回登録・追加／置換）を開く。',
-        '現在のL1〜L4との対応を確認し、取り込み先と方法を選び、固定7列の表を貼り付ける。',
+        '列対応・取込先・方法を確認し、固定7列を貼付。',
         '予測と警告を確認して［取り込む］。'),
       h('p',null,'同名組織は所属も考慮して対応づけます。組織の対応済み／新設／未対応を確認。曖昧な対応は確定しません。'),
       guideNote('置き換え前にJSONを保存。警告行は取り込まれません。'),
@@ -4245,7 +4209,7 @@ function panelHome(){
         guideNote('残存コピー確認のEscは、新しい所属移管では中止、従来の係・課移管では保持して確定。Ctrl+Zで復元。')),
       guideTopic('空の組織をつなぐ',h('p',null,'未登録の現行組織を右クリックし、［組織自体をつなぐ…］から改正後側の空の組織を選択。')),
       guideTopic('チェック結果',h('p',null,'業務・空組織の引き継ぎ漏れや出所不明を選ぶと対象へ移動。')),
-      guideTopic('矢印',h('p',null,'部内は実線、他部は破線、係単位は括弧。矢印を選ぶと［リンクを解除］できます。'),scopeRoleNote()?h('p',null,scopeRoleNote()):null),
+      guideTopic('矢印',h('p',null,'部内は実線、他部は破線、係単位は括弧。矢印を選ぶと［リンクを解除］できます。')),
       guideMore('transfer-detail','移管できないとき',h('p',null,'曖昧な対応、廃止組織、局全体の一括移管、改正後→現行は中止。必要な場合は業務を個別につないでください。'))),
     guideSec('display','画面操作・表示',
       guideList('拡大・縮小：Ctrl＋ホイール。',
@@ -7314,6 +7278,42 @@ $('#fileInput').addEventListener('change', async e => {
 
 /* ---------- 初回案内・新規作成・操作チュートリアル（#56） ---------- */
 function shouldShowWelcome(saved){return !saved&&getUiPref(WELCOME_KEY)!=='1';}
+// #133: 新規白紙の初期値だけを選択する。保存形式・階層処理は共用する。
+const PROJECT_PRESETS=Object.freeze({
+  standard:Object.freeze({}),
+  three:Object.freeze({hideL1:true}),
+  division:Object.freeze({headers:Object.freeze(['部','課','係','班'])}),
+  office:Object.freeze({headers:Object.freeze(['部','課','室','係'])}),
+  headquarters:Object.freeze({headers:Object.freeze(['本部','部','課','係'])}),
+  budget:Object.freeze({headers:Object.freeze(['会計','款','項','目']),title:'令和○年度 予算体系の遷移図'}),
+  plan:Object.freeze({headers:Object.freeze(['基本目標','政策','施策','事業']),title:'総合計画・事務事業の遷移図'}),
+  system:Object.freeze({headers:Object.freeze(['領域','システム','機能群','機能']),title:'システム移行に伴う機能遷移図'}),
+  custom:Object.freeze({})
+});
+function projectPresetValues(id){
+  if(!Object.hasOwn(PROJECT_PRESETS,id))throw Error('階層名の選択が正しくありません');
+  const p=PROJECT_PRESETS[id];
+  return {headers:[...(p.headers||['局','部','課','係']),'業務','詳細'],
+    visibleLayers:[!p.hideL1,true,true,true,true,true],
+    title:p.title||'令和○年度 組織改正に伴う業務遷移図'};
+}
+function schema7PresetBlank(id){
+  const p=projectPresetValues(id),next=blankState();
+  next.meta.headers=p.headers;next.meta.settings.visibleLayers=p.visibleLayers;next.meta.title=p.title;
+  schema7Validate(next);return next;
+}
+function projectPresetDescription(id){
+  const p=projectPresetValues(id);
+  return p.headers.map((v,i)=>'L'+(i+1)+'：'+v+(p.visibleLayers[i]?'':'（初期非表示）')).join(' ／ ')+'\n初期タイトル：'+p.title+
+    (id==='three'?'\n階層数の制限ではありません。L1は表示設定から再表示、または追加で自動再表示できます。':'')+
+    (id==='custom'?'\n白紙作成後に既存のタイトル・階層名編集を開きます。':'');
+}
+// 表示専用。分析・CSV区分、リンク判定には使わない。
+function scopeRoleNote(s=state){
+  const names=s.meta.headers;
+  if(names[1]==='部'&&names[3]==='係')return '';
+  return '部内・他部／部別の基準：L2（'+(names[1].trim()||'部')+'）。L2がない経路は最上位の実在組織。係単位の操作・括弧：L4（'+(names[3].trim()||'係')+'）。';
+}
 function openProjectDialog(welcome=false){
   const dlg=$('#newProjectDlg');if(dlg.open)return;
   projectReturnFocus=!welcome&&document.activeElement===$('#tutorialCreate')?$('#tutorialCreate'):$('[data-menu="mFile"]');
