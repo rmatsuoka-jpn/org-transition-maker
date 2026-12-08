@@ -1736,6 +1736,51 @@ async function main() {
         }
         assert.deepEqual(await snapshot(),before);
       }
+      // P3: 既存の明示2本fixtureで増分あり成功（再試行上限近傍）と別高さ直線を固定。
+      const boundary=await page.evaluate(()=>{
+        state.meta.settings.arrowStyle='straight';ui.selected=null;renderAll();
+        const saved=JSON.stringify(state),base=buildSvg('export',{accessBaseline:true}),next=buildSvg('export');
+        const extra=Object.entries(next.structureWidths).flatMap(([side,values])=>values.map((v,i)=>Math.max(0,v-base.structureWidths[side][i])));
+        const view=buildSvg('edit'),different=view.interactionLinks.some(l=>view.anchors.org[l.fromId]?.y!==view.anchors.org[l.toId]?.y);
+        const measure=baseline=>{const start=performance.now();for(let i=0;i<5;i++)buildSvg('export',baseline?{accessBaseline:true}:{});return (performance.now()-start)/5;};
+        return {fallback:!!next.accessFallback,retries:next.accessStats?.retries,attempts:next.accessStats?.attempts,extra,
+          width:next.W-base.W,different,baseMs:measure(true),nextMs:measure(false),same:JSON.stringify(state)===saved};
+      });
+      assert(!boundary.fallback&&boundary.width>0&&boundary.width<=48&&boundary.retries>=3&&boundary.retries<=4&&boundary.extra.every(v=>v<=24)&&boundary.extra.reduce((a,b)=>a+b,0)<=48&&boundary.different&&boundary.same,'#136 P3 増分あり上限近傍・別高さ直線');
+      assert([boundary.baseMs,boundary.nextMs].every(v=>Number.isFinite(v)&&v>=0),'#136 P3 実測時間');
+      report.routing136Boundary=boundary;
+      // 付箋・係括弧・箱のある同一図で、既存の操作対象を維持する。
+      const protectedFixture=await page.evaluate(()=>{
+        const d=defaultState(),a=mkNode(2,'架空A部'),b=mkNode(2,'架空B部'),c=mkNode(2,'架空C部');
+        const section=name=>{const n=mkNode(3,name);n.children=[mkNode(4,'架空係')];return n;};
+        const m=section('架空移管課'),n=section('架空保護課'),team=n.children[0];team.children=[mkNode(5,'架空業務')];
+        a.children=[m,section('架空残留課')];b.children=[section('架空受入課')];c.children=[n];d.current=[a,b,c];
+        const s=schema7PlanCopy(d),dest=s.revised.find(n=>n.originId===b.id),src=s.revised.find(n=>n.originId===a.id),ct=s.revised.find(n=>n.originId===c.id).children[0].children[0];
+        dest.children.unshift(src.children.shift());
+        const linkId=newObjectId(s);s.links.push({id:linkId,fromId:team.id,toId:ct.id,relation:'coverage',color:''});
+        const noteId=newObjectId(s);s.notes.push({id:noteId,targetId:team.id,text:'架空メモ',color:'yellow'});
+        Object.assign(s.meta.settings,{visibleLayers:[true,true,true,true,true,true],alignLevel:3,arrowStyle:'straight',includeNotes:true});
+        setState(s);ui.selected=null;ui.multi=[];setPanelOpen(false);renderAll();setZoom(.5);
+        const view=buildSvg('edit'),out=buildSvg('export');
+        return {linkId,noteId,boxId:m.id,ok:!view.accessFallback&&view.accessPlan?.changed&&!out.accessFallback&&out.legendUsed.has('team-inner')&&out.legendUsed.has('note')&&view.interactionLinks.some(l=>l.placement)};
+      });
+      assert(protectedFixture.ok,'#136 P3 付箋・係括弧のある通常改善');
+      const protectedBefore=await snapshot();
+      for(const [kind,id] of [['note',protectedFixture.noteId],['node',protectedFixture.boxId]]){
+        await page.locator('#diagram rect[data-kind="'+kind+'"][data-id="'+id+'"]:not(.hitpad)').click();
+        assert.deepEqual(await page.evaluate(()=>ui.selected),{kind,id});
+        await page.evaluate(()=>{ui.selected=null;setPanelOpen(false);renderAll();});
+      }
+      // 係包括の実線中心のクリックで別の移管リンクに吸われないことを確認。
+      const coverage=page.locator('#diagram .linkhit[data-id="'+protectedFixture.linkId+'"]').first();
+      await coverage.scrollIntoViewIfNeeded();
+      const coveragePoint=await coverage.evaluate(p=>{const q=p.getPointAtLength(p.getTotalLength()/2),v=new DOMPoint(q.x,q.y).matrixTransform(p.getScreenCTM());return {x:v.x,y:v.y,id:document.elementFromPoint(v.x,v.y)?.closest('[data-kind]')?.dataset.id};});
+      assert.equal(coveragePoint.id,protectedFixture.linkId);
+      await page.mouse.click(coveragePoint.x,coveragePoint.y);
+      assert.equal(await page.evaluate(()=>ui.selected?.id),protectedFixture.linkId);
+      assert.deepEqual(await snapshot(),protectedBefore);
+      await snap('136-protected-operations');
+      pass('#136 P3 増分あり上限近傍・時間比較・付箋・箱・係包括の実操作');
       await snap('136-two-explicit');
       pass('#136 近接明示2本の3線種・左右の実クリック/右クリック');
       // 密集例は全頁を基準へ戻し、印刷前の選択を実UIで確認する。

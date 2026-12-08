@@ -1013,6 +1013,23 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
   const cross=probe([],[{a:[104,35],b:[160,35]}],[[104,35],[160,35]]);
   assert(!cross.plan.failed&&cross.svg.includes('M104,35 L113,35 M119,35 L160,35'),'#136 非接続直交交点だけ6px切れ目・残枝維持');
 }
+// #136 P2-01: 独立レビューの実反例。中心線4pxでは矢じりの外縁が接触する。
+{
+  const tip=accessPort([257,50],'b'),dot=accessPort([103,50],'a');
+  assert(accessPortDistance(tip,[247,54],[260,54])===0,'#136 P2 矢じり塗りつぶしと灰線の交差');
+  assert(accessPortDistance(dot,[103,54],[110,54])<1.6,'#136 P2 丸と灰線の必要余裕');
+  assert(accessPortRect(tip,[248,53,250,54],1),'#136 P2 矢じりと保護矩形');
+  assert(accessPortsConflict(tip,accessPort([257,58],'b'),1),'#136 P2 近接する矢じり同士');
+  const b={x:260,y:50,top:30,bottom:70,col:0,dir:-1};
+  const item={l:{fromId:'a',toId:'b',fromKind:'organization',toKind:'organization'},a:{x:80,y:20},b:{...b,x:180,y:20},bAccess:{actual:b,original:b,jog:244}};
+  const pieces=[{a:[247,54],b:[260,54]}];
+  const ctx={accessObstacles:[],anchors:{org:{b},box:{},task:{}},lines:['既存経路'],
+    structureGeometry:[{pieces,junctions:[],safeCut:true,lineIndex:0,bounds:accessBounds(pieces.flatMap(p=>[p.a,p.b]))}]};
+  const widths={current:[16,24,24,24,24],revised:[16,24,24,24,24]};
+  const plan=planOrganizationAccess(ctx,[item],{positions:{}},{XL:[0],XR:[260],W:[100]},widths,emptyStructureWidths(),false);
+  assert(!plan.failed&&plan.changed&&item.bAccess.actual.y!==50&&ctx.lines[0]==='既存経路'&&
+    accessPortDistance(accessPort([257,item.bAccess.actual.y],'b'),pieces[0].a,pieces[0].b)>=1.6,'#136 P2 旧反例を灰線切断なしで回避');
+}
 // #136 原事象：業務非表示・課揃え、移管課と残留課・受入課。
 {
   const d=defaultState(),a=mkNode(2,'架空A部'),b=mkNode(2,'架空B部');

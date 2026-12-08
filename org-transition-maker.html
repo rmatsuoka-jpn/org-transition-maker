@@ -2884,6 +2884,29 @@ function accessRectHit(a,b,rect,pad=0){
   return corners.some((p,i)=>accessDistance(a,b,p,corners[(i+1)%4])===0);
 }
 function accessSegments(points){return points.slice(1).map((p,i)=>[points[i],p]).filter(([a,b])=>a[0]!==b[0]||a[1]!==b[1]);}
+// 端子の塗りつぶし領域を中心線とは独立に検査する。
+function accessPort(point,end,angle=0){
+  const [x,y]=point,c=Math.cos(angle),s=Math.sin(angle),rot=(u,v)=>[x+u*c-v*s,y+u*s+v*c];
+  return {point,end,triangle:end==='b'?[point,rot(-9,-4.5),rot(-9,4.5)]:null};
+}
+function accessPortDistance(port,a,b){
+  if(!port.triangle)return Math.max(0,accessPointDistance(port.point,a,b)-2.8);
+  const t=port.triangle,edges=t.map((p,i)=>[p,t[(i+1)%3]]);
+  const inside=p=>{const signs=edges.map(([u,v])=>(v[0]-u[0])*(p[1]-u[1])-(v[1]-u[1])*(p[0]-u[0]));return signs.every(v=>v>=0)||signs.every(v=>v<=0);};
+  return inside(a)||inside(b)?0:Math.min(...edges.map(([u,v])=>accessDistance(a,b,u,v)));
+}
+function accessPortsConflict(a,b,pad){
+  if(!a.triangle&&!b.triangle)return Math.hypot(a.point[0]-b.point[0],a.point[1]-b.point[1])<5.6+pad;
+  if(!a.triangle)return accessPortDistance(b,a.point,a.point)<2.8+pad;
+  if(!b.triangle)return accessPortDistance(a,b.point,b.point)<2.8+pad;
+  return b.triangle.some((p,i)=>accessPortDistance(a,p,b.triangle[(i+1)%3])<pad)||a.triangle.some((p,i)=>accessPortDistance(b,p,a.triangle[(i+1)%3])<pad);
+}
+function accessPortRect(port,rect,pad){
+  const [x0,y0,x1,y1]=rect,[x,y]=port.point;
+  if(!port.triangle)return Math.hypot(x-Math.max(x0,Math.min(x1,x)),y-Math.max(y0,Math.min(y1,y)))<2.8+pad;
+  const corners=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+  return x>=x0-pad&&x<=x1+pad&&y>=y0-pad&&y<=y1+pad||corners.some((p,i)=>accessPortDistance(port,p,corners[(i+1)%4])<pad);
+}
 function accessMergeCuts(cuts){const out=[];for(const cut of cuts.slice().sort((a,b)=>a[0]-b[0])){const last=out.at(-1);if(last&&cut[0]<=last[1])last[1]=Math.max(last[1],cut[1]);else out.push(cut.slice());}return out;}
 function accessCutPath(plan,cuts){
   if(!plan.pieces.some(p=>cuts.has(p)))return null;
@@ -2928,7 +2951,9 @@ function planOrganizationAccess(ctx,items,notes,columns,widths,structureWidths,s
   for(const o of items)for(const end of ['a','b']){
     const a=o[end+'Access'];if(!a){
       const anchor=o[end],kind=end==='a'?o.l.fromKind:o.l.toKind;
-      fixed.push({point:[anchor.x+(end==='a'?3:-3),anchor.y],end});
+      const point=[anchor.x+(end==='a'?3:-3),anchor.y];
+      const angle=straight&&end==='b'?Math.atan2(o.b.y-o.a.y,o.b.x-o.a.x-6):0;
+      fixed.push({point,end,ports:[accessPort(point,end),...(angle?[accessPort(point,end,angle)]:[])]});
       // 係括弧の実外周を保護する。編集専用hitpadは含めない。
       if(kind==='team'&&Number.isFinite(anchor.edge)){
         const x0=anchor.edge+anchor.dir*2,x1=anchor.edge+anchor.dir*9;
@@ -2956,21 +2981,26 @@ function planOrganizationAccess(ctx,items,notes,columns,widths,structureWidths,s
       if(!Number.isFinite(y)||y<original.top+6||y>original.bottom-6||original.printRefY!==undefined&&y>=original.printRefY-8||dist<16||dist+4>gap)continue;
       const jog=original.x+dir*dist,point=[startX,y];
       // 端子の実形状を含む中心線。終点側は矢じり先端まで保護。
-      const segs=accessSegments([point,[jog,y],[jog,trackY],[endX,trackY]]),bounds=accessBounds(segs.flat());
+      const port=accessPort(point,end);
+      const segs=accessSegments([point,[jog,y],[jog,trackY],[endX,trackY]]),bounds=accessBounds([...segs.flat(),...(port.triangle||[[point[0]-2.8,point[1]-2.8],[point[0]+2.8,point[1]+2.8]])]);
       if(occupied.some(v=>Math.hypot(v.point[0]-point[0],v.point[1]-point[1])<(v.end==='b'&&end==='b'?10:8)||
-        v.segs.some(([c,d])=>segs.some(([a,b])=>accessDistance(a,b,c,d)<8))))continue;
-      if(fixed.some(v=>v.end===end&&segs.some(([a,b])=>accessPointDistance(v.point,a,b)<8)))continue;
-      if(boxes.some(v=>v.id!==id&&accessBoundsOverlap(bounds,v.rect,3)&&segs.some(([a,b])=>accessRectHit(a,b,v.rect,3))))continue;
-      if(noteSegments.some(([c,d])=>segs.some(([a,b])=>accessDistance(a,b,c,d)<4)))continue;
+        accessPortsConflict(port,v.port,1)||v.segs.some(([c,d])=>accessPortDistance(port,c,d)<2.75||segs.some(([a,b])=>accessDistance(a,b,c,d)<8))||
+        segs.some(([a,b])=>accessPortDistance(v.port,a,b)<2.75)))continue;
+      if(fixed.some(v=>v.end===end&&(v.ports.some(p=>accessPortsConflict(port,p,1))||segs.some(([a,b])=>accessPointDistance(v.point,a,b)<8||v.ports.some(p=>accessPortDistance(p,a,b)<2.75)))))continue;
+      if(boxes.some(v=>v.id!==id&&accessBoundsOverlap(bounds,v.rect,3)&&(accessPortRect(port,v.rect,1)||segs.some(([a,b])=>accessRectHit(a,b,v.rect,3)))))continue;
+      if(noteSegments.some(([c,d])=>accessPortDistance(port,c,d)<1+NOTE_LEADER_WIDTH/2||segs.some(([a,b])=>accessDistance(a,b,c,d)<4)))continue;
       const local=new Map();let invalid=false;
       for(const plan of ctx.structureGeometry){
         if(!accessBoundsOverlap(bounds,plan.bounds,4))continue;
         for(const p of plan.pieces){
           if(p.q){
             const xx=[p.a[0],p.b[0],p.q[0]],yy=[p.a[1],p.b[1],p.q[1]];
-            if(segs.some(([a,b])=>accessRectHit(a,b,[Math.min(...xx),Math.min(...yy),Math.max(...xx),Math.max(...yy)],3))){invalid=true;break;}
+            const rect=[Math.min(...xx),Math.min(...yy),Math.max(...xx),Math.max(...yy)];
+            if(accessPortRect(port,rect,3)||segs.some(([a,b])=>accessRectHit(a,b,rect,3))){invalid=true;break;}
             continue;
           }
+          // 矢じり・丸の外縁には灰線の半幅と1pxの余裕を確保する。
+          if(accessPortDistance(port,p.a,p.b)<1.6){invalid=true;break;}
           for(const [a,b] of segs){
             const distance=accessDistance(a,b,p.a,p.b);if(distance>=4)continue;
             const vertical=p.a[0]===p.b[0],av=a[0]===b[0];
@@ -2990,11 +3020,11 @@ function planOrganizationAccess(ctx,items,notes,columns,widths,structureWidths,s
         if(invalid)break;
       }
       if(invalid)continue;
-      selected={y,jog,point,segs,local};break candidate;
+      selected={y,jog,point,segs,port,local};break candidate;
     }
     if(!selected)return retry(side,original.col+1);
     for(const [p,cs] of selected.local)cuts.set(p,[...(cuts.get(p)||[]),...cs]);
-    occupied.push({point:selected.point,segs:selected.segs,end});
+    occupied.push({point:selected.point,segs:selected.segs,port:selected.port,end});
     if(selected.y!==access.actual.y||selected.jog!==access.jog||selected.local.size||access.trackChanged)changed=true;
     access.actual={...original,y:selected.y};access.jog=selected.jog;access.hitWidth=7;
   }
