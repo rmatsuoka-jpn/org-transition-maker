@@ -371,6 +371,9 @@
   .choices label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;min-height:var(--ui-small);border:1px solid var(--line);border-radius:8px;padding:3px 8px}
   .choices label:has(input:checked){border-color:var(--sel);background:#EFF6FF;font-weight:700}
   .choices input{margin:0;accent-color:var(--sel)}
+  #alignLevel label{max-width:100%;min-width:0;box-sizing:border-box}
+  #alignLevel label input{flex-shrink:0}
+  #alignLevel label span{min-width:0;overflow-wrap:anywhere}
   .swatch{display:inline-block;width:16px;height:16px;border:1px solid var(--line);border-radius:4px;flex:none}
   .field input[type=text],.field textarea,.field select{padding:var(--ui-pad)}
   .field>.field-label{margin-bottom:4px}
@@ -3328,12 +3331,13 @@ function buildSvgLayout(mode, options = {}){
   }
   if(options.lastPage!==false){
     const messages=[];
-    if((state.meta.settings.showLegend||state.meta.settings.showCounts||scope)&&scopeRoleNote())messages.push(scopeRoleNote());
+    const roleNote=scopeRoleNote();
+    if((state.meta.settings.showLegend||state.meta.settings.showCounts||scope)&&roleNote)messages.push(roleNote);
     if(!hasVisible)messages.push('表示対象がありません。表示設定でレイヤーまたは組織を再表示してください。');
     if(visibilityReport.unprojectable.length)messages.push('※ 表示可能な祖先がない移管リンク：'+visibilityReport.unprojectable.length+'本（図では非表示）');
     if(compact&&state.meta.settings.collapseUnchanged)messages.push('※ レイヤー非表示中は、表示対象のない組織を含む一部の帯を展開する場合があります。');
     for(const msg of messages){
-      const lines=wrap(msg,LY.nfs,totalW-margin*2,false);
+      const lines=wrap(msg,LY.nfs,totalW-margin*2,false,true);
       lines.forEach((line,i)=>legend.push(txt(margin,bottom+6+i*18,18,line,{fs:LY.nfs,fill:COL.muted})));
       bottom+=lines.length*18+10;
     }
@@ -3866,7 +3870,8 @@ function renderToolbar(){
   $('#chkOnlyChanged').checked = !!state.meta.settings.onlyChanged;
   document.querySelectorAll('#alignLevel input').forEach(e=>e.checked=Number(e.value)===state.meta.settings.alignLevel);
   for(let i=1;i<=4;i++)$('#alignLabel'+i).textContent=lvName(i);
-  $('#scopeRoleMenu').textContent=scopeRoleNote();$('#scopeRoleMenu').hidden=!scopeRoleNote();
+  const roleNote=scopeRoleNote();
+  $('#scopeRoleMenu').textContent=roleNote;$('#scopeRoleMenu').hidden=!roleNote;
   $('#chkCollapse').checked = state.meta.settings.collapseUnchanged;
   $('#chkOmitTasks').checked = state.meta.settings.omitUnchangedTasks;
   for(let layer=1;layer<=6;layer++){
@@ -3941,7 +3946,8 @@ function renderDeptList(){
   box.innerHTML = '';
   const changed=state.meta.settings.onlyChanged?changedDepts():new Set();
   const I=buildIndex();
-  const counts=['current','revised'].map(side=>sideName(side)+' '+visibleDepts(side,changed,I).length+'/'+scopeOrganizations(side,I).length+'部');
+  const unit=scopeRoleNote()?'組織':'部';
+  const counts=['current','revised'].map(side=>sideName(side)+' '+visibleDepts(side,changed,I).length+'/'+scopeOrganizations(side,I).length+unit);
   $('#deptSummaryCount').textContent=counts.join(' ／ ');
   const group = (side) => {
     const scopes=scopeOrganizations(side);if(!scopes.length)return;
@@ -6285,7 +6291,8 @@ function deptZipOptions(){
   return {side:document.querySelector('input[name="zipSide"]:checked')?.value||'current',range:document.querySelector('input[name="zipRange"]:checked')?.value||'all'};
 }
 function updateDeptZipInfo(){
-  $('#scopeRoleZip').textContent=scopeRoleNote();$('#scopeRoleZip').hidden=!scopeRoleNote();
+  const roleNote=scopeRoleNote();
+  $('#scopeRoleZip').textContent=roleNote;$('#scopeRoleZip').hidden=!roleNote;
   const {side,range}=deptZipOptions(),plan=departmentExportPlan(side,range);
   const supplemental=plan.filter(p=>p.supplement).length;
   $('#deptZipInfo').textContent=plan.length?plan.length+'枚のPNG（補足 '+supplemental+'枚）／'+(ui.slideExport?'16:9':'図の比率')+(plan.length>MAX_ZIP_FILES?'：上限200枚を超えています':''):'出力対象の部がありません';
