@@ -242,4 +242,49 @@ if(!$draftJob.Contains("github.event_name == 'workflow_dispatch'") -or !$draftJo
     $draftJob -cnotmatch '(?m)^      - id: verify' -or
     !$publishedJob.Contains("needs.entry.outputs.mode == 'VerifyPublished'") -or
     $publishedJob -cmatch 'contents: write|Stage Create' -or $entryJob -cmatch 'contents: write|Stage Create'){throw 'Draft privilege boundary mismatch.'}
+# Exercise the actual terminal run block with synthetic job outcomes.
+# A child PowerShell isolates exit 0 in the explicit NOT_APPLICABLE branch.
+$terminalBlock=[regex]::Match($wf,'(?ms)^  terminal:\r?\n.*?^        run: \|\r?\n(.*)\z').Groups[1].Value
+if(!$terminalBlock.Trim()){throw 'Missing terminal block.'}
+$terminalFile=Join-Path ([IO.Path]::GetTempPath()) ('otm-terminal-'+[guid]::NewGuid().ToString('N')+'.ps1')
+$summaryFile=$terminalFile+'.summary'
+$terminalVars=@('ENTRY_RESULT','ENTRY_STATE','MODE','DRAFT_RESULT','PUBLISHED_RESULT','DRAFT_STATE','PUBLISHED_STATE','DRAFT_RELEASE_ID','PUBLISHED_RELEASE_ID','DRAFT_ARTIFACT_ID','PUBLISHED_ARTIFACT_ID','DRAFT_ARTIFACT_DIGEST','PUBLISHED_ARTIFACT_DIGEST','GITHUB_STEP_SUMMARY')
+$saved=@{}
+foreach($key in $terminalVars){$saved[$key]=[Environment]::GetEnvironmentVariable($key)}
+try {
+    Set-Content -LiteralPath $terminalFile -Value ($terminalBlock -replace '(?m)^          ','')
+    $env:GITHUB_STEP_SUMMARY=$summaryFile
+    function Check-Terminal([hashtable]$Values,[string]$Expected,[bool]$Success){
+        foreach($key in $terminalVars){if($key -cne 'GITHUB_STEP_SUMMARY'){[Environment]::SetEnvironmentVariable($key,$null)}}
+        foreach($key in $Values.Keys){[Environment]::SetEnvironmentVariable($key,[string]$Values[$key])}
+        if(Test-Path -LiteralPath $summaryFile){Remove-Item -LiteralPath $summaryFile -Force}
+        # Capture a failed child as a result even when native command error
+        # integration is enabled in the outer PowerShell.
+        $PSNativeCommandUseErrorActionPreference=$false
+        $output=& pwsh -NoProfile -NonInteractive -File $terminalFile 2>&1
+        $code=$LASTEXITCODE
+        if(($code -eq 0) -ne $Success -or !(Test-Path -LiteralPath $summaryFile) -or
+            !((Get-Content -LiteralPath $summaryFile -Raw).StartsWith($Expected))){throw "Unexpected terminal result: $Expected / exit $code / $output"}
+    }
+    $draftOK=@{ENTRY_RESULT='success';ENTRY_STATE='APPLICABLE';MODE='Prepare';DRAFT_RESULT='success';PUBLISHED_RESULT='skipped';DRAFT_STATE='VERIFIED_DRAFT';DRAFT_RELEASE_ID='42';DRAFT_ARTIFACT_ID='600';DRAFT_ARTIFACT_DIGEST=('a'*64)}
+    Check-Terminal $draftOK 'VERIFIED_DRAFT' $true
+    $recovery=$draftOK.Clone();$recovery.MODE='VerifyDraft'
+    Check-Terminal $recovery 'VERIFIED_DRAFT' $true
+    $publishedOK=@{ENTRY_RESULT='success';ENTRY_STATE='APPLICABLE';MODE='VerifyPublished';DRAFT_RESULT='skipped';PUBLISHED_RESULT='success';PUBLISHED_STATE='VERIFIED_PUBLISHED';PUBLISHED_RELEASE_ID='42';PUBLISHED_ARTIFACT_ID='601';PUBLISHED_ARTIFACT_DIGEST=('b'*64)}
+    Check-Terminal $publishedOK 'VERIFIED_PUBLISHED' $true
+    Check-Terminal @{ENTRY_RESULT='success';ENTRY_STATE='NOT_APPLICABLE';DRAFT_RESULT='skipped';PUBLISHED_RESULT='skipped'} 'NOT_APPLICABLE' $true
+    foreach($status in @('failure','cancelled','skipped','')){
+        $bad=$draftOK.Clone();$bad.DRAFT_RESULT=$status
+        Check-Terminal $bad 'FAIL:' $false
+    }
+    $bad=$draftOK.Clone();$bad.DRAFT_ARTIFACT_ID=''
+    Check-Terminal $bad 'FAIL:' $false
+    $bad=$publishedOK.Clone();$bad.DRAFT_RESULT='success'
+    Check-Terminal $bad 'FAIL:' $false
+    $bad=$publishedOK.Clone();$bad.PUBLISHED_STATE='VERIFIED_DRAFT'
+    Check-Terminal $bad 'FAIL:' $false
+} finally {
+    foreach($key in $terminalVars){[Environment]::SetEnvironmentVariable($key,$saved[$key])}
+    foreach($file in @($terminalFile,$summaryFile)){if(Test-Path -LiteralPath $file){Remove-Item -LiteralPath $file -Force}}
+}
 Write-Output 'PASS release workflow trigger, permissions, legacy retirement and terminal contract'
