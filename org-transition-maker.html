@@ -418,6 +418,9 @@
   #newProjectDlg .dlg-h{gap:8px}
   #newProjectDlg .dlg-h span{overflow-wrap:anywhere}
   .project-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin:12px 0}
+  #projectMethods[hidden],#projectPresetStep[hidden]{display:none}
+  #projectPreset{width:100%;max-width:100%;font:inherit;min-height:var(--ui-control)}
+  #projectPresetPreview{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
   .project-choices .btn{white-space:normal;min-height:var(--ui-control);height:auto;padding:8px 12px;justify-content:center;text-align:center;line-height:1.5}
   #welcomeTutorial{grid-column:1/-1}
   #welcomeTutorial[hidden],#welcomeHelp[hidden],#tutorialJump[hidden],#tutorialAi[hidden],#tutorialCreate[hidden],#tutorialNext[hidden],#tutorialBack[hidden]{display:none}
@@ -511,7 +514,7 @@
       <div class="menu" id="mView">
         <button class="mi" id="btnSearch"><svg class="i" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>図内検索<span class="sub">Ctrl+F</span></button>
         <p class="menu-hint">以下の図の設定は画像・印刷にも反映（CSVは全データ）。</p>
-        <div class="mlabel">揃える単位</div><div class="mrow"><div class="choices" id="alignLevel" role="group" aria-label="揃える単位"><label><input type="radio" name="alignLevel" value="1">局</label><label><input type="radio" name="alignLevel" value="2">部</label><label><input type="radio" name="alignLevel" value="3">課</label><label><input type="radio" name="alignLevel" value="4">係</label></div></div>
+        <div class="mlabel">揃える単位</div><div class="mrow"><div class="choices" id="alignLevel" role="group" aria-label="揃える単位"><label><input type="radio" name="alignLevel" value="1"><span id="alignLabel1">局</span></label><label><input type="radio" name="alignLevel" value="2"><span id="alignLabel2">部</span></label><label><input type="radio" name="alignLevel" value="3"><span id="alignLabel3">課</span></label><label><input type="radio" name="alignLevel" value="4"><span id="alignLabel4">係</span></label></div></div>
         <div class="mlabel">表示するレイヤー（左右共通）</div>
         <div class="menu-layer-grid"><div class="mrow"><span id="layerLabel1">局</span><label class="switch"><input type="checkbox" id="chkLayer1" aria-labelledby="layerLabel1"><span></span></label></div>
         <div class="mrow"><span id="layerLabel2">部</span><label class="switch"><input type="checkbox" id="chkLayer2" aria-labelledby="layerLabel2"><span></span></label></div>
@@ -520,6 +523,7 @@
         <div class="mrow"><span id="layerLabel5">業務</span><label class="switch"><input type="checkbox" id="chkLayer5" aria-labelledby="layerLabel5"><span></span></label></div>
         <div class="mrow"><span id="layerLabel6">詳細</span><label class="switch"><input type="checkbox" id="chkDetails" aria-labelledby="layerLabel6"><span></span></label></div></div>
         <div class="mlabel" id="layerVisibilityHint" hidden>業務を非表示にすると詳細も隠れます（詳細の設定は保持）。</div>
+        <p class="menu-hint" id="scopeRoleMenu" hidden style="overflow-wrap:anywhere"></p>
         <div class="mrow"><span>変更のある部だけ表示</span><label class="switch"><input type="checkbox" id="chkOnlyChanged" aria-label="変更のある部だけ表示"><span></span></label></div>
         <details class="menu-group" id="menuDepts"><summary id="menuDeptsSummary">表示する部 <span class="menu-summary-count" id="deptSummaryCount"></span></summary>
         <p class="menu-hint">選択した部のうち、変更のある部だけ表示の設定も反映します。</p>
@@ -657,6 +661,7 @@
   <div class="dlg-b">
     <p id="projectVersion" class="app-version"></p>
     <p id="projectIntro">作成方法を選択してください。</p>
+    <div id="projectMethods">
     <div class="project-choices">
       <button class="btn primary" id="welcomeTutorial" hidden>サンプルで試す（チュートリアル）</button>
       <button class="btn" id="projectSample">新規作成（サンプルあり）</button>
@@ -664,6 +669,28 @@
     </div>
     <p>サンプルあり：見本の組織・業務・移管をひな形にします。<br>白紙：組織・業務がない状態から作成します。</p>
     <p id="welcomeHelp" hidden>後からでも［ファイル］→［新規作成］で作成方法を選択できます。</p>
+    </div>
+    <div id="projectPresetStep" hidden>
+      <label for="projectPreset">階層名のプリセット</label>
+      <select id="projectPreset" aria-describedby="projectPresetPreview">
+        <optgroup label="組織改正向け">
+          <option value="standard">標準（局・部・課・係）</option>
+          <option value="three">3階層型（部・課・係）</option>
+          <option value="division">部・課・係・班</option>
+          <option value="office">部・課・室・係</option>
+          <option value="headquarters">本部・部・課・係</option>
+        </optgroup>
+        <optgroup label="その他の用途向け">
+          <option value="budget">予算体系</option>
+          <option value="plan">総合計画・事務事業体系</option>
+          <option value="system">システム移行</option>
+        </optgroup>
+        <option value="custom">自由設定</option>
+      </select>
+      <p id="projectPresetPreview" class="hint" role="status"></p>
+      <p>作成後もタイトル・階層名を変更できます。用途別の専用機能・金額管理はありません。</p>
+      <div class="project-choices"><button class="btn" id="projectPresetBack" type="button">戻る</button><button class="btn primary" id="projectPresetCreate" type="button">作成</button></div>
+    </div>
   </div>
   <div class="dlg-f"><button class="btn" id="projectCancel">閉じる</button></div>
 </dialog>
@@ -723,6 +750,7 @@
       <section class="imp-section">
         <h3 class="imp-step">1. 取り込み用データを用意する</h3>
         <p>Excel・CSV等の7列の表があれば、そのまま手順2へ進めます。資料から表を作る場合はAIも利用できます。</p>
+        <p id="impLayerMapping" class="hint" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
         <details class="g" id="impAi">
           <summary>AIで取り込み用の表を作る（任意）</summary>
           <div class="gbody">
@@ -769,6 +797,7 @@
       <section class="imp-section">
         <h3 class="imp-step"><label for="impText">3. テキストを貼り付ける</label></h3>
         <p>確認済みの表を見出しから貼り付けてください（CSV／TSV）。</p>
+        <p id="impLayerMappingInput" class="hint" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
         <textarea id="impText" placeholder="L1,L2,L3,L4,L5,L6,状態 の見出しを含めて貼り付け" spellcheck="false"></textarea>
       </section>
       <section class="imp-section">
@@ -808,6 +837,7 @@
       <div class="opts"><label><input type="radio" name="zipSide" value="current" checked>現行（左）</label><label><input type="radio" name="zipSide" value="revised">改正後（右）</label></div>
       <div>対象範囲：</div>
       <div class="opts"><label><input type="radio" name="zipRange" value="all" checked>全部門</label><label><input type="radio" name="zipRange" value="visible">表示中の部</label></div>
+      <p id="scopeRoleZip" class="hint" hidden style="overflow-wrap:anywhere"></p>
       <p>各画像には基準部と直接関係する相手側の部を含めます。相手側の非表示設定は無視します。全部門では基準側に対応のない相手部も補足出力します。</p>
       <div id="deptZipInfo" class="result" aria-live="polite"></div>
       <p>16:9・付箋・詳細・省略などは出力時の設定を使用します。検索による一時表示は含めません。</p>
@@ -1532,6 +1562,42 @@ function schema7Blank(used=new Set(),random=globalThis.crypto){
       visibleLayers:[true,true,true,true,true,true],printPaper:'A4',includeNotes:false}},current:[],revised:[],links:[],notes:[]};
 }
 
+// #133: 新規白紙の初期値だけを選択する。保存形式・階層処理は共用する。
+const PROJECT_PRESETS=Object.freeze({
+  standard:Object.freeze({}),
+  three:Object.freeze({hideL1:true}),
+  division:Object.freeze({headers:Object.freeze(['部','課','係','班'])}),
+  office:Object.freeze({headers:Object.freeze(['部','課','室','係'])}),
+  headquarters:Object.freeze({headers:Object.freeze(['本部','部','課','係'])}),
+  budget:Object.freeze({headers:Object.freeze(['会計','款','項','目']),title:'令和○年度 予算体系の遷移図'}),
+  plan:Object.freeze({headers:Object.freeze(['基本目標','政策','施策','事業']),title:'総合計画・事務事業の遷移図'}),
+  system:Object.freeze({headers:Object.freeze(['領域','システム','機能群','機能']),title:'システム移行に伴う機能遷移図'}),
+  custom:Object.freeze({})
+});
+function projectPresetValues(id){
+  if(!Object.hasOwn(PROJECT_PRESETS,id))throw Error('階層名の選択が正しくありません');
+  const p=PROJECT_PRESETS[id];
+  return {headers:[...(p.headers||['局','部','課','係']),'業務','詳細'],
+    visibleLayers:[!p.hideL1,true,true,true,true,true],
+    title:p.title||'令和○年度 組織改正に伴う業務遷移図'};
+}
+function schema7PresetBlank(id){
+  const p=projectPresetValues(id),next=blankState();
+  next.meta.headers=p.headers;next.meta.settings.visibleLayers=p.visibleLayers;next.meta.title=p.title;
+  schema7Validate(next);return next;
+}
+function projectPresetDescription(id){
+  const p=projectPresetValues(id);
+  return p.headers.map((v,i)=>'L'+(i+1)+'：'+v+(p.visibleLayers[i]?'':'（初期非表示）')).join(' ／ ')+'\n初期タイトル：'+p.title+
+    (id==='three'?'\n階層数の制限ではありません。L1は表示設定から再表示、または追加で自動再表示できます。':'')+
+    (id==='custom'?'\n白紙作成後に既存のタイトル・階層名編集を開きます。':'');
+}
+// 表示専用。分析・CSV区分、リンク判定には使わない。
+function scopeRoleNote(s=state){
+  const names=s.meta.headers;
+  if(names[1]==='部'&&names[3]==='係')return '';
+  return '部内・他部／部別の基準：L2（'+(names[1].trim()||'部')+'）。L2がない経路は最上位の実在組織。係単位の操作・括弧：L4（'+(names[3].trim()||'係')+'）。';
+}
 function schema7Scope(entry){
   return entry.path.find(n=>n.layer===2)||entry.path[0];
 }
@@ -3298,6 +3364,7 @@ function buildSvgLayout(mode, options = {}){
   }
   if(options.lastPage!==false){
     const messages=[];
+    if((state.meta.settings.showLegend||state.meta.settings.showCounts||scope)&&scopeRoleNote())messages.push(scopeRoleNote());
     if(!hasVisible)messages.push('表示対象がありません。表示設定でレイヤーまたは組織を再表示してください。');
     if(visibilityReport.unprojectable.length)messages.push('※ 表示可能な祖先がない移管リンク：'+visibilityReport.unprojectable.length+'本（図では非表示）');
     if(compact&&state.meta.settings.collapseUnchanged)messages.push('※ レイヤー非表示中は、表示対象のない組織を含む一部の帯を展開する場合があります。');
@@ -3636,7 +3703,8 @@ function layoutSide(side, X, dir, ctx){
     if(editing){
       const xs=dir>0?X[0]:X[workCol],wAll=dir>0?X[workCol]+W[workCol]-X[0]:X[0]+W[0]-X[workCol];
       if(!state[side].length){
-        const msg=side==='revised'?'「ファイル」→「組織改正・引き継ぎ」で現行をコピーするか、下のボタンで部を追加':'下のボタンで部を追加';
+        const addLabel=scopeRoleNote()?'組織':'部';
+        const msg=side==='revised'?'「ファイル」→「組織改正・引き継ぎ」で現行をコピーするか、下のボタンで'+addLabel+'を追加':'下のボタンで'+addLabel+'を追加';
         ctx.shapes.push(txt(xs+wAll/2,y,24,msg,{fs:12,fill:'#999',anchor:'middle'}));y+=36;
       }
       const buttonW=wAll/4;
@@ -3833,6 +3901,8 @@ function renderToolbar(){
   $('#chkCounts').checked = state.meta.settings.showCounts;
   $('#chkOnlyChanged').checked = !!state.meta.settings.onlyChanged;
   document.querySelectorAll('#alignLevel input').forEach(e=>e.checked=Number(e.value)===state.meta.settings.alignLevel);
+  for(let i=1;i<=4;i++)$('#alignLabel'+i).textContent=lvName(i);
+  $('#scopeRoleMenu').textContent=scopeRoleNote();$('#scopeRoleMenu').hidden=!scopeRoleNote();
   $('#chkCollapse').checked = state.meta.settings.collapseUnchanged;
   $('#chkOmitTasks').checked = state.meta.settings.omitUnchangedTasks;
   for(let layer=1;layer<=6;layer++){
@@ -4143,16 +4213,16 @@ function panelHome(){
     ...issue(orphans, '出所不明'),
     leaks.length || orphans.length ? h('div', { style: 'height:10px' }) : null,
     guideSec('flow','基本の流れ',
-      guideSteps('［ファイル］→［新規作成］でサンプルあり／白紙を選ぶ。',
+      guideSteps('［ファイル］→［新規作成］でサンプルあり／白紙を選ぶ。白紙では階層名プリセットを選ぶ。',
         '左（現行）の組織・業務を入力する。',
         '［ファイル］→［組織改正・引き継ぎ］→［現行を改正後へコピー…］。',
         '右側を編集し、移管・新設・廃止を設定する。',
         'チェック結果を確認し、保存・出力する。'),
-      guideNote('コピーは右側を置き換えます。'),
+      guideNote('コピーは右側を置き換えます。3階層型はL1を初期非表示にするだけで、追加・再表示できます。プリセットは初期設定のみ。'),
       h('p',null,'［ファイル］→［チュートリアルを実施］（先にJSON保存）。全8ステップで直接編集・編集パネルの詳細追加・移管・取り込み等を体験できます。［一時退避］で縮小。')),
     guideSec('import','取り込み',
       guideSteps('［テキストを取り込む］（初回登録・追加／置換）を開く。',
-        '取り込み先と方法を選び、固定7列の表を貼り付ける。',
+        '現在のL1〜L4との対応を確認し、取り込み先と方法を選び、固定7列の表を貼り付ける。',
         '予測と警告を確認して［取り込む］。'),
       h('p',null,'同名組織は所属も考慮して対応づけます。組織の対応済み／新設／未対応を確認。曖昧な対応は確定しません。'),
       guideNote('置き換え前にJSONを保存。警告行は取り込まれません。'),
@@ -4175,7 +4245,7 @@ function panelHome(){
         guideNote('残存コピー確認のEscは、新しい所属移管では中止、従来の係・課移管では保持して確定。Ctrl+Zで復元。')),
       guideTopic('空の組織をつなぐ',h('p',null,'未登録の現行組織を右クリックし、［組織自体をつなぐ…］から改正後側の空の組織を選択。')),
       guideTopic('チェック結果',h('p',null,'業務・空組織の引き継ぎ漏れや出所不明を選ぶと対象へ移動。')),
-      guideTopic('矢印',h('p',null,'部内は実線、他部は破線、係単位は括弧。矢印を選ぶと［リンクを解除］できます。')),
+      guideTopic('矢印',h('p',null,'部内は実線、他部は破線、係単位は括弧。矢印を選ぶと［リンクを解除］できます。'),scopeRoleNote()?h('p',null,scopeRoleNote()):null),
       guideMore('transfer-detail','移管できないとき',h('p',null,'曖昧な対応、廃止組織、局全体の一括移管、改正後→現行は中止。必要な場合は業務を個別につないでください。'))),
     guideSec('display','画面操作・表示',
       guideList('拡大・縮小：Ctrl＋ホイール。',
@@ -4446,7 +4516,7 @@ function panelLink(l){
     group?.members.length>1?linkList(state.links.filter(v=>group.members.includes(v.id)),I):null,
     infoField('移行元（現行）', h('div', null, desc(f))),
     infoField('移行先（改正後）', h('div', null, desc(t))),
-    infoField('区分',h('div',null,({organization:'組織自体',coverage:'業務包括',individual:'個別業務・詳細'})[l.relation]+'・'+schema7ScopeLabels(I)[sc])),
+    infoField('区分',h('div',null,({organization:'組織自体',coverage:'業務包括',individual:'個別業務・詳細'})[l.relation]+'・'+schema7ScopeLabels(I)[sc],scopeRoleNote()?h('p',{class:'hint'},scopeRoleNote()):null)),
     choiceField('色', choices(l.id,linkColorChoices(l).map(([v,lab])=>[v,lab,v|| (sc==='inner'?COL.red:COL.blue)]),l.color||'',v=>{l.color=v;commit();})),
     h('div', { class: 'btns' }, btn(group?.members.length>1?'選択中の元リンクだけを解除':'リンクを解除', () => removeLink(l.id), 'danger'), btn('閉じる', () => { ui.selected = null; renderAll(); }))
   ];
@@ -4790,7 +4860,7 @@ function detailDestination(data,s,t){
 function chooseTeamTransfer(team,t){
   const ids=directWork(team).filter(canMove).map(k=>k.id),I=buildIndex(),src=I.get(team.id),before=JSON.stringify(state);
   if(!src||!ids.length)return;
-  return requestChoice({title:'係ごとの移管方法を選んでください',summary:'現行：'+pathOf(src)+' → 改正後：'+pathOf(t)+' / '+ids.length+'業務',tone:'info',safe:'cancel',choices:[
+  return requestChoice({title:'係ごとの移管方法を選んでください',summary:'現行：'+pathOf(src)+' → 改正後：'+pathOf(t)+' / '+ids.length+'業務'+(scopeRoleNote()?'\n'+scopeRoleNote():''),tone:'info',safe:'cancel',choices:[
     {id:'team',label:'係ごと移管する',style:'primary',help:'係単位でまとめて移管し、括弧でつなぎます。'},
     {id:'rows',label:'業務ごとに移管する',help:'業務単位で個別の移管関係を作成します。'},
     {id:'cancel',label:'移管を中止する',help:'図・保存・履歴は変更しません。'}
@@ -5447,7 +5517,7 @@ function ctxForNode(x){
   const n = x.node, lv = x.layer, side = x.side;
   const stOpts = side === 'current' ? [['normal', '通常'], ['abolished', '廃止']] : [['normal', '通常'], ['new', '新設'], ['renamed', '名称変更']];
   const items = [{label:'編集パネルで開く',fn:()=>editField({kind:'node',id:n.id},'name')},{label:'付箋を追加',fn:()=>addNote(n.id)},'-'];
-  if(x.scope.id===n.id)items.unshift({label:ui.foldedDepts.has(n.id)?'部を展開':'部を折りたたむ',disabled:!!ui.search||ui.linkMode,fn:()=>toggleDeptFold(n.id)},'-');
+  if(x.scope.id===n.id)items.unshift({label:ui.foldedDepts.has(n.id)?(scopeRoleNote()?lvName(x.scope.layer)+'を展開':'部を展開'):(scopeRoleNote()?lvName(x.scope.layer)+'を折りたたむ':'部を折りたたむ'),disabled:!!ui.search||ui.linkMode,fn:()=>toggleDeptFold(n.id)},'-');
   if(side==='current'&&schema7Active(x)&&schema7EmptyOrganization(x))
     items.push({label:'組織自体をつなぐ…',fn:()=>startLink({type:'organization',id:n.id})});
   if(side==='current'&&lv>1&&lv!==4&&hasOrganizationTransferContent(x))
@@ -5997,6 +6067,10 @@ function openImport(showAi, side){
   syncImpSide();
   $('#impExample').textContent = IMPORT_EXAMPLE;
   $('#impPrompt').textContent = AI_PROMPT;
+  const mapping='現在の列対応：'+state.meta.headers.slice(0,4).map((v,i)=>'L'+(i+1)+'＝'+(v.trim()||'（空名称）')+(state.meta.settings.visibleLayers[i]?'':'（非表示）')).join(' ／ ')+
+    '\n非表示はデータが存在しないことを意味しません。AIにこの列対応を添え、結果を原文と照合してください。'+
+    (!state.meta.settings.visibleLayers[0]?'\nL1を使わない例：L1,L2,L3,L4,L5,L6,状態\n,総務部,総務課,庶務係,文書管理,,\nL1を含むデータも取り込めます。必要なら表示設定で再表示してください。':'');
+  $('#impLayerMapping').textContent=mapping;$('#impLayerMappingInput').textContent=mapping;
   $('#impAi').open = !!showAi;
   $('#impPromptDetails').open=false;
   $('#impInputHelp').open=false;
@@ -6247,6 +6321,7 @@ function deptZipOptions(){
   return {side:document.querySelector('input[name="zipSide"]:checked')?.value||'current',range:document.querySelector('input[name="zipRange"]:checked')?.value||'all'};
 }
 function updateDeptZipInfo(){
+  $('#scopeRoleZip').textContent=scopeRoleNote();$('#scopeRoleZip').hidden=!scopeRoleNote();
   const {side,range}=deptZipOptions(),plan=departmentExportPlan(side,range);
   const supplemental=plan.filter(p=>p.supplement).length;
   $('#deptZipInfo').textContent=plan.length?plan.length+'枚のPNG（補足 '+supplemental+'枚）／'+(ui.slideExport?'16:9':'図の比率')+(plan.length>MAX_ZIP_FILES?'：上限200枚を超えています':''):'出力対象の部がありません';
@@ -7246,27 +7321,51 @@ function openProjectDialog(welcome=false){
   $('#projectTitle').textContent=welcome?'組織・業務遷移図メーカーへようこそ':'新規作成';
   $('#projectIntro').textContent=welcome?'現在、操作方法を確認するためのサンプルを表示しています。保存内容の競合を避けるため、編集は1つの画面（タブ・ブラウザ）で行ってください。':'作成方法を選択してください。';
   $('#welcomeTutorial').hidden=!welcome;$('#welcomeHelp').hidden=!welcome;
+  resetProjectPreset();
   dlg.showModal();(welcome?$('#welcomeTutorial'):$('#projectSample')).focus();
+}
+function resetProjectPreset(){
+  $('#projectMethods').hidden=false;$('#projectPresetStep').hidden=true;$('#projectPreset').value='standard';
+}
+function showProjectPreset(){
+  $('#projectMethods').hidden=true;$('#projectPresetStep').hidden=false;$('#projectPreset').value='standard';
+  updateProjectPreset();$('#projectPreset').focus();
+}
+function updateProjectPreset(){
+  $('#projectPresetPreview').textContent=projectPresetDescription($('#projectPreset').value);
 }
 function closeProjectDialog(){
   if(welcomeDialog)saveUiPref(WELCOME_KEY,'1');
   welcomeDialog=false;
   const dlg=$('#newProjectDlg');
   if(dlg.open){dlg.close();projectReturnFocus?.focus();}
-  projectReturnFocus=null;
+  projectReturnFocus=null;resetProjectPreset();
 }
-function createNewProject(mode,initial=false,approved=false){
+function createNewProject(mode,initial=false,approved=false,presetId='standard'){
   if(!['sample','blank'].includes(mode))return false;
-  if(!initial&&!approved)return confirmAction('新規作成しますか？',mode==='sample'?'サンプルありで新規作成します。':'白紙から新規作成します。','新規作成する',()=>createNewProject(mode,false,true),{note:'現在の図と履歴を置き換えます。必要な図は先に［ファイル］→［保存］でJSONに保存してください。',cancel:'現在の図を残す'});
-  const next=mode==='sample'?sampleState(true):blankState();
+  let summary='サンプルありで新規作成します。';
+  if(mode==='blank'){
+    try{summary='白紙から新規作成します。\n'+projectPresetDescription(presetId);}
+    catch(e){notifyAction('新規作成できませんでした','階層名の選択を確認してください。現在の図と履歴は保持しました。');return false;}
+  }
+  if(!initial&&!approved)return confirmAction('新規作成しますか？',summary,'新規作成する',()=>createNewProject(mode,false,true,presetId),{note:'現在の図と履歴を置き換えます。必要な図は先に［ファイル］→［保存］でJSONに保存してください。',cancel:'現在の図を残す'});
+  let next;
+  try{next=mode==='sample'?sampleState(true):schema7PresetBlank(presetId);}
+  catch(e){notifyAction('新規作成できませんでした','現在の図と履歴は保持しました。','階層名の選択を確認してください。');return false;}
   closeProjectDialog();setState(next);ui.mode='edit';ui.previewNotesOpen=false;
-  dirty=true;persist();renderAll();$('[data-menu="mFile"]')?.focus();return true;
+  dirty=true;persist();renderAll();
+  if(mode==='blank'&&presetId==='custom'){$('#btnHeaders').onclick();$('#panel input[data-field="title"]')?.focus();}
+  else $('[data-menu="mFile"]')?.focus();
+  return true;
 }
 $('#projectClose').onclick=closeProjectDialog;
 $('#projectCancel').onclick=closeProjectDialog;
 $('#newProjectDlg').addEventListener('cancel',e=>{e.preventDefault();closeProjectDialog();});
 $('#projectSample').onclick=()=>createNewProject('sample',welcomeDialog);
-$('#projectBlank').onclick=()=>createNewProject('blank',welcomeDialog);
+$('#projectBlank').onclick=showProjectPreset;
+$('#projectPreset').onchange=updateProjectPreset;
+$('#projectPresetBack').onclick=()=>{resetProjectPreset();$('#projectBlank').focus();};
+$('#projectPresetCreate').onclick=()=>createNewProject('blank',welcomeDialog,false,$('#projectPreset').value);
 $('#welcomeTutorial').onclick=()=>{if(!welcomeDialog)return;closeProjectDialog();startTutorial();};
 
 // 案内はSVGの生成処理・保存・履歴から独立。生成IDを保持し、改名や再描画でも同じ対象を探す。

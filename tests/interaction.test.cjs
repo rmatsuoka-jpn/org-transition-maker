@@ -965,6 +965,18 @@ function scenarios(){
       closeProjectDialog();
       saveUiPref(WELCOME_KEY,'1');assert(!shouldShowWelcome(null),'#56 既読は自動保存から独立');
       const blank=blankState(),sample=sampleState(),template=sampleState(true);
+      const expected={standard:['局','部','課','係'],three:['局','部','課','係'],division:['部','課','係','班'],office:['部','課','室','係'],headquarters:['本部','部','課','係'],budget:['会計','款','項','目'],plan:['基本目標','政策','施策','事業'],system:['領域','システム','機能群','機能'],custom:['局','部','課','係']};
+      const titles={budget:'令和○年度 予算体系の遷移図',plan:'総合計画・事務事業の遷移図',system:'システム移行に伴う機能遷移図'};
+      for(const [id,headers] of Object.entries(expected)){
+        const p=schema7PresetBlank(id),q=schema7PresetBlank(id);
+        assert(same(p.meta.headers,[...headers,'業務','詳細'])&&p.meta.title===(titles[id]||blank.meta.title)&&same(p.meta.settings.visibleLayers,[id!=='three',true,true,true,true,true])&&p.meta.settings.alignLevel===3,'#133 初期値 '+id);
+        p.meta.headers[0]='変更';p.meta.settings.visibleLayers[1]=false;
+        assert(q.meta.headers[0]===headers[0]&&q.meta.settings.visibleLayers[1]&&same(blankState().meta,blank.meta),'#133 配列独立・既定値不変 '+id);
+      }
+      let rejected=false;try{schema7PresetBlank('toString');}catch(e){rejected=true;}assert(rejected,'#133 未知ID拒否');
+      {const s=schema7PresetBlank('three'),plan=schema7PlanImport(parseImport('L1,L2,L3,L4,L5,L6,状態\n,架空部,架空課,架空係,業務,,\n架空局,別部,別課,別係,別業務,,'),'current','append',s);
+       assert(!plan.next.meta.settings.visibleLayers[0]&&plan.next.current.some(n=>n.layer===1)&&same(plan.next.meta.headers,s.meta.headers),'#133 L1実在取り込みでもmask不変');}
+      {const s=schema7PresetBlank('budget');assert(scopeRoleNote(s).includes('L2（款）')&&scopeRoleNote(s).includes('L4（目）')&&scopeRoleNote(blank)==='','#133 役割表示のみ');}
       assert(blank.meta.title===template.meta.title&&sample.meta.title===template.meta.title+'（サンプル）'&&[blank.current,blank.revised,blank.links,blank.notes].every(a=>a.length===0)&&template.current.length&&template.links.length,'#56 見本と作業用ひな形のタイトル・完全白紙');
       assert(buildSvg('edit').svg&&reloadFixture({...sample,meta:{...sample.meta,title:'利用者の図'}}).meta.title==='利用者の図','#56 利用者のタイトルを変更しない');
       setState(sample);ui.mode='edit';commit();

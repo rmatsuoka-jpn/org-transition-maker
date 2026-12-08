@@ -381,7 +381,7 @@ async function main() {
     await page.evaluate(()=>optimizeOrder());await page.locator('#actionDlg[open]').waitFor();
     assert((await page.locator('#actionTitle').innerText()).includes('自動整列'));await click('#actionClose');assert.deepEqual(await snapshot(),choiceBefore);
     pass('#76 削除・改正後コピー・左右取り込み上書きの確定／取消・自動整列通知・背後操作と連続実行の抑止');
-    await menu('mFile','#btnNew');assert.equal(await page.locator('#projectVersion').innerText(),'Version '+appVersion);await click('#projectBlank');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
+    await menu('mFile','#btnNew');assert.equal(await page.locator('#projectVersion').innerText(),'Version '+appVersion);await click('#projectBlank');assert.equal(await page.locator('#projectPreset').inputValue(),'standard');await page.locator('#projectPreset').selectOption('budget');assert((await page.locator('#projectPresetPreview').innerText()).includes('款'));await click('#projectPresetBack');await click('#projectBlank');assert.equal(await page.locator('#projectPreset').inputValue(),'standard');await page.locator('#projectPreset').selectOption('division');await click('#projectPresetCreate');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');assert.equal(await page.locator('#projectPreset').inputValue(),'division');assert(await page.locator('#projectPresetCreate').evaluate(el=>el===document.activeElement));
     assert(await page.locator('#newProjectDlg').isVisible());await click('#projectCancel');assert.deepEqual(await snapshot(),choiceBefore);
     await menu('mFile','#btnTutorial');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');assert.deepEqual(await snapshot(),choiceBefore);
     await menu('mFile','#btnClearStore');await page.locator('#actionDlg[open]').waitFor();await page.keyboard.press('Escape');
@@ -434,7 +434,7 @@ async function main() {
     assert.deepEqual(await snapshot(),choiceBefore);
     await page.evaluate(()=>{ui.autosave=true;localStorage.setItem(AUTOSAVE_KEY,'1');persist();renderToolbar();});
     await menu('mFile','#btnTutorial');await apply();assert(await page.locator('#tutorial').isVisible());
-    await click('#tutorialEnd');await menu('mFile','#btnNew');await click('#projectBlank');await apply();
+    await click('#tutorialEnd');await menu('mFile','#btnNew');await click('#projectBlank');await click('#projectPresetCreate');await apply();
     assert(!(await snapshot()).current.length&&!(await snapshot()).revised.length);
     await page.evaluate(s=>{setState(s);renderAll();persist();},choiceBefore);
     await page.evaluate(()=>setUiSize('medium',false));await assertDiagram();
@@ -635,7 +635,7 @@ async function main() {
     pass('狭幅・ページ全体の横溢れなし');
     // #64 正式リリース前：既存の重点検証で不足する連続フローと実ファイル。
     await page.setViewportSize({width:1440,height:900});
-    await menu('mFile','#btnNew');await click('#projectBlank');await apply();
+    await menu('mFile','#btnNew');await click('#projectBlank');await click('#projectPresetCreate');await apply();
     assert(!(await snapshot()).current.length&&!(await snapshot()).revised.length);
     const currentCsv=await fs.readFile(path.join(root,'samples/sample-city-current.csv'),'utf8');
     const revisedCsv=await fs.readFile(path.join(root,'samples/sample-city-revised.csv'),'utf8');
@@ -1004,7 +1004,7 @@ async function main() {
         oldPage=await context.newPage();oldPage.on('pageerror',e=>report.errors.push('baseline: '+e.message));
         oldPage.on('console',m=>{if(m.type()==='error')report.errors.push('baseline: '+m.text());});
         await oldPage.goto(pathToFileURL(oldFile).href);
-        if(await oldPage.locator('#newProjectDlg[open]').count())await oldPage.locator('#projectBlank').click();
+        if(await oldPage.locator('#newProjectDlg[open]').count()){await oldPage.locator('#projectBlank').click();await oldPage.locator('#projectPresetCreate').click();}
       }
       const capture=async(p,name)=>{
         const dimensions=await p.locator('#diagram').boundingBox();
@@ -1565,7 +1565,7 @@ async function main() {
         const oldPath=path.join(converterDir,tag+'.html');
         await fs.writeFile(oldPath,git('show',sha+':org-transition-maker.html'));
         await collectCsp();await page.goto(pathToFileURL(oldPath).href);
-        if(await page.locator('#newProjectDlg[open]').isVisible())await click('#projectBlank');
+        if(await page.locator('#newProjectDlg[open]').isVisible()){await click('#projectBlank');await click('#projectPresetCreate');}
         const ids=await page.evaluate(()=>{
           const s=defaultState();
           const add=(side,name)=>{
@@ -1661,7 +1661,7 @@ async function main() {
         assert(flatten(warned,false).some(e=>e.attrs.text==='直轄業務'&&e.parents.length===1));
         assert(flatten(warned,false).some(e=>e.attrs.name==='実在確認が必要な係'));
         await collectCsp();await page.goto(pathToFileURL(path.join(root,'org-transition-maker.html')).href);
-        if(await page.locator('#newProjectDlg[open]').isVisible())await click('#projectBlank');
+        if(await page.locator('#newProjectDlg[open]').isVisible()){await click('#projectBlank');await click('#projectPresetCreate');}
         await loadJson(path.join(out,newName));await page.waitForFunction(id=>state.diagramId===id,n.diagramId);
         assert.deepEqual(await snapshot(),n);
         const analysis=await page.evaluate(()=>{const a=schema7Analyze(state);return {leaks:a.leaks,orphans:a.orphans,rows:a.rows.map(r=>({fromId:r.fromId,toId:r.toId,kind:r.kind,unit:r.unit}))};});
@@ -1746,7 +1746,7 @@ async function main() {
         p.on('console',m=>{if(m.type()==='error')report.errors.push('111: '+m.text());});
         p.on('websocket',ws=>report.network.push(ws.url()));
         await p.goto(pathToFileURL(file).href);
-        if(await p.locator('#newProjectDlg[open]').count())await p.locator('#projectBlank').click();
+        if(await p.locator('#newProjectDlg[open]').count()){await p.locator('#projectBlank').click();await p.locator('#projectPresetCreate').click();}
         return p;
       };
       const strip=({svg,data,...rest})=>rest;
