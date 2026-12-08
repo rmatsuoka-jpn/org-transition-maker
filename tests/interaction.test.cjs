@@ -812,7 +812,7 @@ function scenarios(){
     const conflict116=parseImport(countInput+'\n架空局,,課,,受付,,廃止',conflictStats116);
     assert(conflict116.error&&conflict116.rows.length===0&&same(conflictStats116,{input:5,excluded:1,duplicates:1,conflicts:1}),'#116 矛盾は重複統合に数えず全体中止');
     const example116=parseImport(IMPORT_EXAMPLE);
-    assert(!example116.error&&!example116.warns.length&&example116.rows.length===5&&example116.rows[4].fields[4]==='会議,記録 "原本"','#116 プロンプト例の7列・引用符');
+    assert(!example116.error&&!example116.warns.length&&example116.rows.length===6&&example116.rows[5].fields[4]==='会議,記録 "原本"','#116 プロンプト例の7列・引用符');
     const invalidContinuation=parseImport(head+',有効部,課,係,最初,,\n,無効部,課,係,,孤立詳細,\n,,,,所属不明,,\n,明示部,課,係,次の業務,,\n,,,,次の続き,,');
     assert(invalidContinuation.warns.length===3&&invalidContinuation.warns[0].startsWith('3行目')&&same(invalidContinuation.rows.map(r=>[r.fields[1],r.fields[4]]),[['有効部','最初'],['明示部','次の業務']]),'#11 所属空欄を前行で補完しない');
     const htmlInput=importPlan(parseImport(head+',<img src=x>,課,係,<script>alert(1)</script>,,'),'current','append');
