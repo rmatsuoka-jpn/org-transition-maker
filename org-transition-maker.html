@@ -1080,8 +1080,8 @@ function schema7VisibleAncestor(I,id,visible){
   return e||null;
 }
 // 元リンク・区分を保持し、描画端点のみ投影する。集約単位は元リンクの本数。
-function displayLinks(I,showDetail=x=>schema7LayerEnabled(state.meta.settings.visibleLayers,6),includes=()=>true,visible=e=>e.layer===6?showDetail(e):schema7LayerEnabled(state.meta.settings.visibleLayers,e.layer),report=null){
-  const groups=new Map(),fromTargets=new Map(),toSources=new Map();
+// 明示リンクと所属変更の描画用リンクを共通の規則で列挙する。正本は変更しない。
+function diagramLinks(I){
   // 所属変更はoriginIdに保存される。明示リンクを作らず、描画時だけ組織対応を補う。
   const links=[...state.links],used=schema7UsedIds(state,I);
   const explicit=new Set(links.filter(l=>l.relation==='organization').map(l=>JSON.stringify([l.fromId,l.toId])));
@@ -1094,6 +1094,10 @@ function displayLinks(I,showDetail=x=>schema7LayerEnabled(state.meta.settings.vi
     used.add(id);
     links.push({id,fromId:a.node.id,toId:b.node.id,relation:'organization',color:'',placement:true});
   }
+  return links;
+}
+function displayLinks(I,showDetail=x=>schema7LayerEnabled(state.meta.settings.visibleLayers,6),includes=()=>true,visible=e=>e.layer===6?showDetail(e):schema7LayerEnabled(state.meta.settings.visibleLayers,e.layer),report=null){
+  const groups=new Map(),fromTargets=new Map(),toSources=new Map(),links=diagramLinks(I);
   // 投影前の実端点で分割・統合を判定する。色や表示設定では意味を変えない。
   const originGroup=(l,side)=>JSON.stringify([l.relation,l[side+'Id']]);
   const add=(map,key,id)=>{if(!map.has(key))map.set(key,new Set());map.get(key).add(id);};
@@ -2460,7 +2464,8 @@ function foldDeptBands(bands,folded,I){
 function deptFoldCounts(d,I){
   const items=[...I.values()].filter(e=>e.scope.id===d.id);
   const sections=items.filter(e=>e.layer===3).length,teams=items.filter(e=>e.layer===4).length,tasks=items.filter(e=>e.layer===5).length;
-  const links=state.links.filter(l=>I.get(l.fromId)?.scope.id===d.id||I.get(l.toId)?.scope.id===d.id).length;
+  // 保存リンクと所属変更の描画用リンクを実端点で数える。同一所属の両端は1本。
+  const links=diagramLinks(I).filter(l=>I.get(l.fromId)?.scope.id===d.id||I.get(l.toId)?.scope.id===d.id).length;
   const notes=state.notes.filter(n=>n.targetId!==d.id&&I.get(n.targetId)?.scope.id===d.id).length;
   return {sections,teams,tasks,links,notes};
 }
