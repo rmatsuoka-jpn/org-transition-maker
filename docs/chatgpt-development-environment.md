@@ -4,7 +4,7 @@
 
 v2.0.0の全10段階の機能PR完了時のmain `b724cc953c89bdb8660a27e3a8ba2264a9202c12` において、`node --test tests/*.test.cjs`（6ファイル）、`tests/release-assets.test.ps1`、CI専用依存の監査、オフラインfile://の実ブラウザ試験を実施する構成。workflowの自動起動対象は本体・独立JSON変換HTML・samples・tests・scripts/release.ps1・verify.yml。文書のみのPRではverifyを自動実行しない。Pagesはmain更新または手動実行で別に公開する。
 
-過去の初回4ファイルの試験、スキーマ6互換性は当時の記録。現行本体はスキーマ7専用、旧JSONは安全に拒否し、独立変換HTMLで変換する。旧自動保存を保護する。重要な検証ZIPは14日の期限内に別途保全し、HEAD・run・artifact・SHA-256を記録する。[棚卸し・証跡一覧](plans/issue-122-verification-baseline.md) を参照。マージ後のブランチ自動削除は管理者承認済みの運用方針だが、実設定と既存ブランチの削除は別に確認する。
+最新のCI構成・実行条件は verify.yml を正とする。過去の初回4ファイルの試験、スキーマ6互換性は当時の記録。現行本体はスキーマ7専用、旧JSONは安全に拒否し、独立変換HTMLで変換する。旧自動保存を保護する。重要な検証ZIPは14日の期限内に別途保全し、HEAD・run・artifact・SHA-256を記録する。[棚卸し・証跡一覧](plans/issue-122-verification-baseline.md) を参照。マージ後のブランチ自動削除は管理者承認済みの運用方針だが、実設定と既存ブランチの削除は別に確認する。
 
 ## 方針
 原則としてChatGPTが設計、実装、検証、修正、PR作成、セルフレビューを一貫して担当する。GitHubプラグインを使用し、直接のgit/npm通信が使えなくてもActionsで代替する。Codexへのコード作成・修正の委託は例外とし、技術的制約、Windows固有環境、明確な効率上の利点等に基づきChatGPTが判断する。理由・範囲・完了条件を示し、ChatGPTが成果物をレビューする。Codexによる実画面検証はChatGPTが必要性を提案し、管理者が実施可否を判断する。一律のPR完了条件とはしない。個別承認済みの完了条件は維持する。レビュー・実機再確認はAGENTS.mdの変更リスク分類とTESTING.mdに従い、変更に直接必要な実機項目を管理者と判断する。正式配布前の必要な確認はRELEASE.mdに従う。CI成功は実機の全項目成功ではない。
