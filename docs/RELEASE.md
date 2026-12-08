@@ -37,6 +37,10 @@
 - GitHub接続で可能な処理はChatGPTと既存CIで行います。実機Office、バイナリ生成・Release登録等の接続でできない処理は、短い人の確認や決まったローカルコマンドに切り分けます。実施不能な確認は未確認と記録し、公開可否は管理者が判断します。
 - 配布ファイルの照合、承認、公開後の再取得確認は省略しません。
 
+### v2.0.1限定のマニュアル流用（#137）
+
+2026-12-08の管理者承認により、操作手順・保存形式を変更しないv2.0.1では既存の承認済み `docs/manual/manual-v200.pdf` をバイト単位でそのまま使用する。Word/PDFの改版・新規生成は不要。README、USER_GUIDE、CHANGELOGに共用を明示し、配布物は本体HTML、`manual-v200.pdf`、`org-transition-maker-v2.0.1.zip` の3添付（ZIP内2点）とする。全照合モードで `-ManualPath docs/manual/manual-v200.pdf` を指定し、承認済みPDFのSHA-256・Git blob、ZIP内と個別添付の一致を確認する。表紙はv2.0.0のままであり、v2.0.1専用マニュアルとは表記しない。この例外はv2.0.1に限定し、以後の更新は別途判断する。独立監査・CI・配布照合・正式公開承認は省略しない。
+
 ## 共通リリーススクリプト（#103）
 
 PowerShell 7、git、認証済みGitHub CLI（gh api --slurp対応）を使います。PrepareManualによるWord COM方式のマニュアル作成にはWindowsとMicrosoft Wordが必要です。手動で準備した承認済みPDFも使用できます。入口を `scripts/release.ps1` に統一し、承認を挟む段階ごとに実行します。
