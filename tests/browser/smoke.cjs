@@ -1736,6 +1736,7 @@ async function main() {
         }
         assert.deepEqual(await snapshot(),before);
       }
+      await snap('136-two-explicit');
       // P3: 既存の明示2本fixtureで増分あり成功（再試行上限近傍）と別高さ直線を固定。
       const boundary=await page.evaluate(()=>{
         state.meta.settings.arrowStyle='straight';ui.selected=null;renderAll();
@@ -1781,7 +1782,6 @@ async function main() {
       assert.deepEqual(await snapshot(),protectedBefore);
       await snap('136-protected-operations');
       pass('#136 P3 増分あり上限近傍・時間比較・付箋・箱・係包括の実操作');
-      await snap('136-two-explicit');
       pass('#136 近接明示2本の3線種・左右の実クリック/右クリック');
       // 密集例は全頁を基準へ戻し、印刷前の選択を実UIで確認する。
       const densePrint=await page.evaluate(f=>{
