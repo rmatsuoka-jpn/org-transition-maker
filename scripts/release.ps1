@@ -3,7 +3,12 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('PrepareManual','Prepare','VerifyDraft','VerifyPublished')][string]$Mode,
-    [ValidatePattern('^\d+\.\d+\.\d+
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
+    [ValidateSet('Legacy','TwoFiles')][string]$AssetContract='Legacy',
+    [ValidateSet('Entry','Create','Verify')][string]$Stage,
+    [long]$ReleaseId,
+    [string]$CreatedSnapshot,
+    [string]$EvidenceDir='evidence',
     [ValidatePattern('^\d+\.\d+\.\d+$')][string]$FromVersion,
     [string]$ChangeNotes,
     [ValidatePattern('^[0-9a-fA-F]{40}$')][string]$Commit,
@@ -129,10 +134,8 @@ function Assert-DownloadedAssets([string]$Directory,[hashtable]$Hashes) {
 Get-Command git,gh -ErrorAction Stop | Out-Null
 Assert-Run $VerifyRunId '.github/workflows/verify.yml'
 Assert-Run $PagesRunId '.github/workflows/pages.yml'
-if ($Mode -eq 'Prepare') { Assert-Main }
 $existing = @(Releases)
 $refs = @(Tags)
-if ($Mode -eq 'Prepare' -and ($existing.Count -ne 0 -or $refs.Count -ne 0)) { throw 'Release or tag exists; no overwrite.' }
 if ($Mode -ne 'Prepare' -and $existing.Count -ne 1) { throw 'Expected one existing Release.' }
 if ($Mode -eq 'VerifyDraft' -and $refs.Count -ne 0) {
     if ($refs.Count -ne 1 -or $refs[0].object.type -ne 'commit' -or $refs[0].object.sha -ne $Commit) { throw 'Unexpected existing draft tag; inspect manually.' }
@@ -186,29 +189,6 @@ if ($IncludeJsonConverter) {
     Assert-Blob $converter $converterName
     $releaseExpected[$converterName] = Hash $converter
     $uploadPaths += $converter
-}
-if ($Mode -eq 'Prepare') {
-    Compress-Archive -LiteralPath $html,$pdf -DestinationPath $zip
-    Assert-Zip $zip $expected
-    $zipHash = Hash $zip
-    if ($ExpectedZipSha256 -and $zipHash -ne $ExpectedZipSha256) { throw 'ZIP differs from expected hash.' }
-    $ExpectedZipSha256 = $zipHash
-    $hashes = $releaseExpected.Clone()
-    $hashes[$zipName] = $zipHash
-    $changelog = Get-Content -LiteralPath (Join-Path $src 'CHANGELOG.md') -Raw -Encoding UTF8
-    $match = [regex]::Match($changelog, "(?ms)^## v$v(?=\s|$)[^\r\n]*\r?\n(.*?)(?=^## |\z)")
-    if (!$match.Success -or !$match.Groups[1].Value.Trim()) { throw 'CHANGELOG section not found.' }
-    $nl = [Environment]::NewLine
-    $notes = $match.Groups[1].Value.Trim() + $nl + $nl + '## SHA-256' + $nl
-    foreach ($name in ($hashes.Keys | Sort-Object)) { $notes += $nl + '- ' + $name + '  ' + $hashes[$name] }
-    $notes += $nl + $nl + "Commit: $Commit"
-    $notesFile = Join-Path $root 'release-notes.md'
-    [IO.File]::WriteAllText($notesFile,$notes,[Text.UTF8Encoding]::new($false))
-    Assert-Main
-    if (@(Releases).Count -ne 0 -or @(Tags).Count -ne 0) { throw 'Release or tag appeared; stop.' }
-    # Only remote mutation: create a new draft.
-    Run 'gh' (@('release','create',$tag,'--repo',$repo,'--draft','--target',$Commit,'--title',$tag,'--notes-file',$notesFile) + $uploadPaths) | Out-Host
-    $existing = @(Releases)
 }
 if ($existing.Count -ne 1) { throw 'Expected one Release; inspect manually.' }
 $release = $existing[0]
