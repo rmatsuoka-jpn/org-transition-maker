@@ -283,6 +283,9 @@ try {
     Check-Terminal $bad 'FAIL:' $false
     $bad=$publishedOK.Clone();$bad.PUBLISHED_STATE='VERIFIED_DRAFT'
     Check-Terminal $bad 'FAIL:' $false
+    # Finish with a real successful child so the expected nonzero exit codes
+    # from negative cases cannot leak into the enclosing CI step.
+    Check-Terminal $draftOK 'VERIFIED_DRAFT' $true
 } finally {
     foreach($key in $terminalVars){[Environment]::SetEnvironmentVariable($key,$saved[$key])}
     foreach($file in @($terminalFile,$summaryFile)){if(Test-Path -LiteralPath $file){Remove-Item -LiteralPath $file -Force}}
