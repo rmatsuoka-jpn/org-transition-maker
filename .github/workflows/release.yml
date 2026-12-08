@@ -1,0 +1,139 @@
+name: 正式配布準備・照合
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 操作（自動公開しない）
+        required: true
+        type: choice
+        options: [Prepare, VerifyDraft, VerifyPublished]
+      approved_commit:
+        description: 承認済み完全SHA
+        required: true
+        type: string
+      release_id:
+        description: 復旧時のRelease ID（Prepareでは空欄）
+        required: false
+        type: string
+  release:
+    types: [published]
+permissions:
+  contents: read
+  actions: read
+  issues: read
+concurrency:
+  group: formal-release
+  cancel-in-progress: false
+jobs:
+  entry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      state: ${{ steps.entry.outputs.state }}
+      mode: ${{ steps.entry.outputs.mode }}
+      commit: ${{ steps.entry.outputs.commit }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - id: entry
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_COMMIT: ${{ inputs.approved_commit }}
+          INPUT_ID: ${{ inputs.release_id }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $mode=if($env:GITHUB_EVENT_NAME -ceq 'release'){'VerifyPublished'}else{$env:INPUT_MODE}
+          if($env:INPUT_ID -and $env:INPUT_ID -cnotmatch '^[1-9][0-9]*$'){throw 'Invalid release ID'}
+          ./scripts/release.ps1 -AssetContract TwoFiles -Stage Entry -Mode $mode -Commit $env:INPUT_COMMIT -ReleaseId ([long]$env:INPUT_ID)
+  create:
+    needs: entry
+    if: ${{ needs.entry.outputs.state == 'APPLICABLE' && needs.entry.outputs.mode == 'Prepare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      issues: read
+    outputs:
+      created: ${{ steps.create.outputs.created }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.entry.outputs.commit }}
+          persist-credentials: false
+      - id: create
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_COMMIT: ${{ needs.entry.outputs.commit }}
+        run: |
+          ./scripts/release.ps1 -AssetContract TwoFiles -Stage Create -Mode Prepare -Commit $env:APPROVED_COMMIT
+  verify:
+    needs: [entry, create]
+    if: ${{ always() && needs.entry.result == 'success' && needs.entry.outputs.state == 'APPLICABLE' && ((needs.entry.outputs.mode == 'Prepare' && needs.create.result == 'success') || (needs.entry.outputs.mode != 'Prepare' && needs.create.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      state: ${{ steps.verify.outputs.state }}
+      release_id: ${{ steps.verify.outputs.release_id }}
+      artifact_id: ${{ steps.evidence.outputs.artifact-id }}
+      artifact_digest: ${{ steps.evidence.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - id: verify
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ needs.entry.outputs.mode }}
+          APPROVED_COMMIT: ${{ needs.entry.outputs.commit }}
+          INPUT_ID: ${{ inputs.release_id }}
+          CREATED_SNAPSHOT: ${{ needs.create.outputs.created }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:INPUT_ID -and $env:INPUT_ID -cnotmatch '^[1-9][0-9]*$'){throw 'Invalid release ID'}
+          ./scripts/release.ps1 -AssetContract TwoFiles -Stage Verify -Mode $env:MODE -Commit $env:APPROVED_COMMIT -ReleaseId ([long]$env:INPUT_ID) -CreatedSnapshot $env:CREATED_SNAPSHOT
+      - id: evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: error
+  terminal:
+    needs: [entry, create, verify]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - shell: pwsh
+        env:
+          ENTRY_RESULT: ${{ needs.entry.result }}
+          ENTRY_STATE: ${{ needs.entry.outputs.state }}
+          MODE: ${{ needs.entry.outputs.mode }}
+          CREATE_RESULT: ${{ needs.create.result }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          VERIFY_STATE: ${{ needs.verify.outputs.state }}
+          RELEASE_ID: ${{ needs.verify.outputs.release_id }}
+          ARTIFACT_ID: ${{ needs.verify.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.verify.outputs.artifact_digest }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:ENTRY_RESULT -ceq 'success' -and $env:ENTRY_STATE -ceq 'NOT_APPLICABLE' -and $env:CREATE_RESULT -ceq 'skipped' -and $env:VERIFY_RESULT -ceq 'skipped'){
+            'NOT_APPLICABLE: 対象外。正式配布照合の成功ではない。' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          $expected=if($env:MODE -ceq 'VerifyPublished'){'VERIFIED_PUBLISHED'}else{'VERIFIED_DRAFT'}
+          $expectedCreate=if($env:MODE -ceq 'Prepare'){'success'}else{'skipped'}
+          if($env:ENTRY_RESULT -cne 'success' -or $env:ENTRY_STATE -cne 'APPLICABLE' -or $env:MODE -cnotin @('Prepare','VerifyDraft','VerifyPublished') -or
+             $env:CREATE_RESULT -cne $expectedCreate -or $env:VERIFY_RESULT -cne 'success' -or $env:VERIFY_STATE -cne $expected -or
+             $env:RELEASE_ID -cnotmatch '^[1-9][0-9]*$' -or $env:ARTIFACT_ID -cnotmatch '^[1-9][0-9]*$' -or $env:ARTIFACT_DIGEST -cnotmatch '^[0-9a-f]{64}$'){
+            'FAIL: 配布照合未完了。公開・上書き・削除を行わず確認する。' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY
+            throw 'Release verification incomplete'
+          }
+          @($expected, "Release ID: $env:RELEASE_ID", "Run: $env:GITHUB_RUN_ID / attempt: $env:GITHUB_RUN_ATTEMPT", "Artifact ID: $env:ARTIFACT_ID", "Artifact digest: sha256:$env:ARTIFACT_DIGEST") | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY
