@@ -2786,7 +2786,7 @@ function elbowVisiblePaths(routes){
 // 組織構造線専用。縦幹は重なる区間で8px間隔、交差は半径3pxの橋と縦幹の切れ目。
 const emptyStructureWidths=()=>({current:[0,0,0,0,0],revised:[0,0,0,0,0]});
 const mergeStructureWidths=(a,b)=>Object.fromEntries(['current','revised'].map(side=>[side,a[side].map((v,i)=>Math.max(v,b[side][i]))]));
-function structurePaths(groups,pi,co,noteGap,extra){
+function structurePaths(groups,pi,co,noteGap,extra,collectGeometry=false){
   const intervals=groups.map(g=>[Math.min(g.anchor,...g.children),Math.max(g.anchor,...g.children)]);
   const count=allocateElbowLanes(intervals,0,0).count;
   // 付箋の縦経路（子の外側から列間の半分まで）とは領域を分ける。
@@ -2794,22 +2794,24 @@ function structurePaths(groups,pi,co,noteGap,extra){
   const end=noteGap/2+Math.max(extra,required),start=end-8*Math.max(0,count-1),dir=Math.sign(co-pi);
   const lanes=allocateElbowLanes(intervals,start,end).xs.map(v=>v===null?null:pi+dir*v);
   const trunks=intervals.map(([lo,hi],i)=>({i,lo,hi,x:lanes[i],cuts:[]})).filter(t=>t.x!==null);
-  const paths=[],geometry=[],junctions=groups.flatMap((g,i)=>lanes[i]===null?[[pi,g.anchor],[co,g.anchor]]:[[pi,g.anchor],[lanes[i],g.anchor],...g.children.flatMap(y=>[[lanes[i],y],[co,y]])]);
+  const paths=[],geometry=[],junctions=collectGeometry?groups.flatMap((g,i)=>lanes[i]===null?[[pi,g.anchor],[co,g.anchor]]:[[pi,g.anchor],[lanes[i],g.anchor],...g.children.flatMap(y=>[[lanes[i],y],[co,y]])]):[];
   const horizontal=(i,a,b,y)=>{
     const lo=Math.min(a,b),hi=Math.max(a,b);
     if(lo===hi)return;
     const crosses=trunks.filter(t=>t.i!==i&&t.x>lo&&t.x<hi&&y>=t.lo&&y<=t.hi).sort((a,b)=>a.x-b.x);
-    let d='M'+lo+','+y,at=lo;const pieces=[];
+    let d='M'+lo+','+y,at=lo,safeCut=true;const pieces=[];
     for(const t of crosses){
       const rad=Math.min(3,t.x-lo,hi-t.x);
       // 背景色で塗りつぶさず、交差する縦幹自体を切る。印刷・帯の色に依存しない。
       d+=' L'+(t.x-rad)+','+y+' Q'+t.x+','+(y-2*rad)+' '+(t.x+rad)+','+y;
-      if(t.x-rad>at)pieces.push({a:[at,y],b:[t.x-rad,y]});
-      pieces.push({a:[t.x-rad,y],b:[t.x+rad,y],q:[t.x,y-2*rad]});at=t.x+rad;
+      if(collectGeometry){if(t.x-rad<at)safeCut=false;
+        if(t.x-rad!==at)pieces.push({a:[at,y],b:[t.x-rad,y]});
+        pieces.push({a:[t.x-rad,y],b:[t.x+rad,y],q:[t.x,y-2*rad]});at=t.x+rad;
+      }
       t.cuts.push([y-rad-2,y+2]);
     }
-    if(hi>at)pieces.push({a:[at,y],b:[hi,y]});
-    geometry.push({index:paths.length,pieces,junctions});paths.push(d+' L'+hi+','+y);
+    if(collectGeometry){if(hi>at)pieces.push({a:[at,y],b:[hi,y]});geometry.push({index:paths.length,pieces,junctions,safeCut});}
+    paths.push(d+' L'+hi+','+y);
   };
   groups.forEach((g,i)=>{
     const x=lanes[i];
@@ -2822,11 +2824,11 @@ function structurePaths(groups,pi,co,noteGap,extra){
   for(const t of trunks){
     let y=t.lo,d='';const pieces=[];
     for(const [lo,hi] of t.cuts.sort((a,b)=>a[0]-b[0])){
-      if(lo>y){const end=Math.min(lo,t.hi);d+='M'+t.x+','+y+' V'+end+' ';if(end>y)pieces.push({a:[t.x,y],b:[t.x,end]});}
+      if(lo>y){const end=Math.min(lo,t.hi);d+='M'+t.x+','+y+' V'+end+' ';if(collectGeometry&&end>y)pieces.push({a:[t.x,y],b:[t.x,end]});}
       y=Math.max(y,hi);
     }
-    if(y<t.hi){d+='M'+t.x+','+y+' V'+t.hi;pieces.push({a:[t.x,y],b:[t.x,t.hi]});}
-    if(d.trim()){geometry.push({index:paths.length,pieces,junctions});paths.push(d.trim());}
+    if(y<t.hi){d+='M'+t.x+','+y+' V'+t.hi;if(collectGeometry)pieces.push({a:[t.x,y],b:[t.x,t.hi]});}
+    if(d.trim()){if(collectGeometry)geometry.push({index:paths.length,pieces,junctions,safeCut:true});paths.push(d.trim());}
   }
   return {paths,required,geometry};
 }
@@ -2868,6 +2870,12 @@ function accessDistance(a,b,c,d){
      cross(a,b,c)*cross(a,b,d)<=0&&cross(c,d,a)*cross(c,d,b)<=0)return 0;
   return Math.min(accessPointDistance(a,c,d),accessPointDistance(b,c,d),accessPointDistance(c,a,b),accessPointDistance(d,a,b));
 }
+function accessBounds(points){
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const [x,y] of points){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}
+  return [x0,y0,x1,y1];
+}
+function accessBoundsOverlap(a,b,pad=0){return a[0]<=b[2]+pad&&a[2]>=b[0]-pad&&a[1]<=b[3]+pad&&a[3]>=b[1]-pad;}
 function accessRectHit(a,b,rect,pad=0){
   const [x0,y0,x1,y1]=rect,lo=x0-pad,hi=x1+pad,top=y0-pad,bottom=y1+pad;
   const inside=p=>p[0]>=lo&&p[0]<=hi&&p[1]>=top&&p[1]<=bottom;
@@ -2911,6 +2919,10 @@ function planOrganizationAccess(ctx,items,notes,columns,widths,structureWidths,s
       if(a.dir!==dir)continue;
       boxes.push({id,rect:[X[ctx.workCol],a.top,X[ctx.workCol]+columns.W[ctx.workCol],a.bottom]});
     }
+    for(const [id,a] of Object.entries(ctx.anchors.task)){
+      if(ctx.index.get(id)?.side!==side)continue;
+      boxes.push({id,rect:[X[ctx.workCol],a.top,X[ctx.workCol]+columns.W[ctx.workCol],a.bottom]});
+    }
   }
   const noteSegments=Object.values(notes.positions).flatMap(n=>accessSegments(n.route));
   for(const o of items)for(const end of ['a','b']){
@@ -2936,14 +2948,15 @@ function planOrganizationAccess(ctx,items,notes,columns,widths,structureWidths,s
       if(!Number.isFinite(y)||y<original.top+6||y>original.bottom-6||original.printRefY!==undefined&&y>=original.printRefY-8||dist<16||dist+4>gap)continue;
       const jog=original.x+dir*dist,point=[startX,y];
       // 端子の実形状を含む中心線。終点側は矢じり先端まで保護。
-      const segs=accessSegments([point,[jog,y],[jog,trackY],[endX,trackY]]);
+      const segs=accessSegments([point,[jog,y],[jog,trackY],[endX,trackY]]),bounds=accessBounds(segs.flat());
       if(occupied.some(v=>Math.hypot(v.point[0]-point[0],v.point[1]-point[1])<(v.end==='b'&&end==='b'?10:8)||
         v.segs.some(([c,d])=>segs.some(([a,b])=>accessDistance(a,b,c,d)<8))))continue;
       if(fixed.some(v=>v.end===end&&segs.some(([a,b])=>accessPointDistance(v.point,a,b)<8)))continue;
-      if(boxes.some(v=>v.id!==id&&segs.some(([a,b])=>accessRectHit(a,b,v.rect,3))))continue;
+      if(boxes.some(v=>v.id!==id&&accessBoundsOverlap(bounds,v.rect,3)&&segs.some(([a,b])=>accessRectHit(a,b,v.rect,3))))continue;
       if(noteSegments.some(([c,d])=>segs.some(([a,b])=>accessDistance(a,b,c,d)<4)))continue;
       const local=new Map();let invalid=false;
       for(const plan of ctx.structureGeometry){
+        if(!accessBoundsOverlap(bounds,plan.bounds,4))continue;
         for(const p of plan.pieces){
           if(p.q){
             const xx=[p.a[0],p.b[0],p.q[0]],yy=[p.a[1],p.b[1],p.q[1]];
@@ -2953,7 +2966,7 @@ function planOrganizationAccess(ctx,items,notes,columns,widths,structureWidths,s
           for(const [a,b] of segs){
             const distance=accessDistance(a,b,p.a,p.b);if(distance>=4)continue;
             const vertical=p.a[0]===p.b[0],av=a[0]===b[0];
-            if(vertical===av||distance!==0){invalid=true;break;}
+            if(!plan.safeCut||vertical===av||distance!==0){invalid=true;break;}
             const cross=vertical?[p.a[0],a[1]]:[a[0],p.a[1]],axis=vertical?1:0,v=cross[axis],lo=v-3,hi=v+3;
             // 分岐・既存の切れ目/橋端・アクセス端子を傷つけない。
             if(lo-p.a[axis]<6||p.b[axis]-hi<6||
@@ -2983,25 +2996,26 @@ function planOrganizationAccess(ctx,items,notes,columns,widths,structureWidths,s
 function buildSvg(mode,options={}){
   const base=buildSvgBase(mode,options);
   if(options.accessBaseline||!base.accessEligible)return base;
-  const baseline={...base,accessFallback:true};
+  let attempts=0;
+  const fallback=(reason,retry)=>({...base,accessFallback:true,accessStats:{reason,retries:retry,attempts}});
   let widths=base.structureWidths;
   for(let retry=0;retry<=ACCESS_LIMITS.retries;retry++){
     const result=buildSvgLayout(mode,{...options,dimensions:options.dimensions||diagramMetrics(state,!!options.print),
       bands:base.bands,notePlan:base.notePlan,noteWidths:base.noteWidths,structureWidths:widths,
       projectionPadding:base.projectionPadding,centerGap:base.centerGap,routeImprovement:true});
+    attempts+=result.accessPlan?.attempts||0;
     const budgetWidths=options.accessGlobalWidths||base.structureWidths;
     const extra=Object.keys(widths).flatMap(side=>widths[side].map((v,i)=>Math.max(0,v-budgetWidths[side][i])));
     const bandExtra=result.projectionPadding.map((v,i)=>Math.max(0,v-(base.projectionPadding[i]||0)));
     if(extra.some(v=>v>ACCESS_LIMITS.column)||extra.reduce((a,b)=>a+b,0)>ACCESS_LIMITS.total||
       bandExtra.some(v=>v>ACCESS_LIMITS.band)||bandExtra.reduce((a,b)=>a+b,0)>ACCESS_LIMITS.bands||
-      ![result.W,result.H].every(v=>Number.isFinite(v)&&v>0))return baseline;
+      ![result.W,result.H].every(v=>Number.isFinite(v)&&v>0))return fallback('budget',retry);
     if(!result.accessPlan?.failed&&JSON.stringify(result.structureRequired)===JSON.stringify(widths)&&
       JSON.stringify(result.projectionPadding)===JSON.stringify(base.projectionPadding)&&result.elbowRequiredGap<=base.centerGap){
-      if(options.print&&base.W/result.W<ACCESS_LIMITS.printScale)return baseline;
-      if(!result.accessPlan?.changed)return base;
-      return {...result,accessRetries:retry};
+      if(options.print&&base.W/result.W<ACCESS_LIMITS.printScale)return fallback('scale',retry);
+      return {...result,accessRetries:retry,accessStats:{retries:retry,attempts}};
     }
-    if(retry===ACCESS_LIMITS.retries)return baseline;
+    if(retry===ACCESS_LIMITS.retries)return fallback('retries',retry);
     // 不足時の再試行も、既存余白の削減ではなく対象列だけを増やす。
     const next=Object.fromEntries(Object.entries(widths).map(([side,values])=>[side,values.map((v,i)=>{
       const failed=result.accessPlan?.retryColumn;
@@ -3009,10 +3023,10 @@ function buildSvg(mode,options={}){
       const needs=failed?i===failed.col&&result.accessColumns?.[side]?.includes(i):result.accessColumns?.[side]?.includes(i);
       return needs?Math.max(v+4,result.structureRequired[side][i]):v;
     })]));
-    if(JSON.stringify(next)===JSON.stringify(widths))return baseline;
+    if(JSON.stringify(next)===JSON.stringify(widths))return fallback('unchanged',retry);
     widths=next;
   }
-  return baseline;
+  return fallback('retries',ACCESS_LIMITS.retries);
 }
 
 // #42: 実際の対応行から各側の所属部の連続区間だけを作る。
@@ -3123,7 +3137,7 @@ function buildSvgLayout(mode, options = {}){
   };
   const visibilityReport={unprojectable:[]};
   const links=displayLinks(I,showDetail,includes,visible,visibilityReport);
-  const ctx = { legendUsed: new Set(), vis, includes, lines: [], structureGeometry:[], shapes: [], emptyBandBackgrounds: [], overlay: [], anchors: { task: Object.create(null), box: Object.create(null), org: Object.create(null) }, noteAnchors:Object.create(null), decor:deriveDecor(I,links), editing, interactive,
+  const ctx = { legendUsed: new Set(), vis, includes, lines: [], structureGeometry:options.routeImprovement?[]:null, shapes: [], emptyBandBackgrounds: [], overlay: [], anchors: { task: Object.create(null), box: Object.create(null), org: Object.create(null) }, noteAnchors:Object.create(null), decor:deriveDecor(I,links), editing, interactive,
     leak: new Set(chk.leaks), orphan: new Set(chk.orphans), unchanged: unchangedTaskIds(I,chk), partial:partialTaskIds(I,includes) };
   // 印刷時は列幅・列間を詰め、業務名12.5pxの物理的な文字サイズを確保する。
   // A4横約7.5pt、A3横約10.8pt（8mm余白）。
@@ -3843,10 +3857,10 @@ function layoutSide(side, X, dir, ctx){
     }
     for(const [id,y] of workY)if(!directWork(ctx.index.get(id).node).length){const e=schema7VisibleAncestor(ctx.index,id,ctx.visible);if(e)add(e.node.id,y,workCol);}
     for(const {fromCol,toCol,items} of groups.values()){
-      const plan=structurePaths([...items.values()],inner(fromCol),outer(toCol),ctx.noteWidths[side][toCol],ctx.structureWidths[side][toCol]);
+      const plan=structurePaths([...items.values()],inner(fromCol),outer(toCol),ctx.noteWidths[side][toCol],ctx.structureWidths[side][toCol],!!ctx.structureGeometry);
       ctx.structureNeeded[side][toCol]=Math.max(plan.required,ctx.structureNeeded[side][toCol]);
       const offset=ctx.lines.length;
-      if(ctx.structureGeometry)for(const p of plan.geometry)ctx.structureGeometry.push({...p,lineIndex:offset+p.index});
+      if(ctx.structureGeometry)for(const p of plan.geometry)ctx.structureGeometry.push({...p,bounds:accessBounds(p.pieces.flatMap(v=>[v.a,v.b,...(v.q?[v.q]:[])])),lineIndex:offset+p.index});
       for(const d of plan.paths)ctx.lines.push('<path d="'+d+'" fill="none" stroke="'+COL.structure+'" stroke-width="1.2"/>');
     }
     let y=top+12;
@@ -7360,7 +7374,8 @@ function makePrintPages(onFailure=()=>{}){
   let pages;
   try{pages=makePrintPagesBase(()=>{},false,routeState);}catch(e){if(e!==routeState)throw e;}
   // 現行のページ分割・倍率を優先する。改善は全頁で成立する時だけ採用。
-  if(!pages||routeState.failed||pages.some(p=>p.accessFallback||!Number.isFinite(p.W)||baseline[0].W/p.W<ACCESS_LIMITS.printScale||p.centerGap>PRINT_ELBOW_MAX_GAP)){
+  const validWidths=p=>{const extra=Object.entries(p.structureWidths).flatMap(([side,values])=>values.map((v,i)=>Math.max(0,v-routeState.baseWidths[side][i])));return extra.every(v=>v<=ACCESS_LIMITS.column)&&extra.reduce((a,b)=>a+b,0)<=ACCESS_LIMITS.total;};
+  if(!pages||routeState.failed||pages.some(p=>p.accessFallback||!validWidths(p)||!Number.isFinite(p.W)||baseline[0].W/p.W<ACCESS_LIMITS.printScale||p.centerGap>PRINT_ELBOW_MAX_GAP)){
     return baseline.map(p=>({...p,accessFallback:true}));
   }
   return pages;
