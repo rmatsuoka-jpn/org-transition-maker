@@ -1,0 +1,138 @@
+name: v2.0.1 配布準備・照合（手動）
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 操作（公開は行わない）
+        required: true
+        type: choice
+        options: [Prepare, VerifyDraft, VerifyPublished]
+      approved_commit:
+        description: 承認済み main の完全SHA
+        required: true
+        type: string
+      verify_run_id:
+        description: 成功した main push 開発CI run ID
+        required: true
+        type: string
+      pages_run_id:
+        description: 成功した main push Pages run ID
+        required: true
+        type: string
+      zip_sha256:
+        description: 承認候補ZIP SHA-256（Prepareでは空欄可）
+        required: false
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: release-v201
+  cancel-in-progress: false
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/main' && inputs.mode != 'VerifyPublished'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: 配布準備・ドラフト照合
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+          APPROVED_COMMIT: ${{ inputs.approved_commit }}
+          VERIFY_RUN_ID: ${{ inputs.verify_run_id }}
+          PAGES_RUN_ID: ${{ inputs.pages_run_id }}
+          ZIP_SHA256: ${{ inputs.zip_sha256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:APPROVED_COMMIT -cnotmatch '^[0-9a-f]{40}$' -or $env:APPROVED_COMMIT -cne $env:GITHUB_SHA -or (git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw '承認済みmainと実行対象が不一致' }
+          if ($env:MODE -cnotin @('Prepare','VerifyDraft')) { throw 'Invalid mode' }
+          if ($env:VERIFY_RUN_ID -notmatch '^[0-9]+$' -or $env:PAGES_RUN_ID -notmatch '^[0-9]+$') { throw 'Invalid run ID' }
+          if ($env:ZIP_SHA256 -and $env:ZIP_SHA256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid ZIP SHA-256' }
+          if ($env:MODE -eq 'VerifyDraft' -and !$env:ZIP_SHA256) { throw 'Specify approved draft ZIP hash' }
+          $argsMap = @{
+            Mode = $env:MODE; Version = '2.0.1'; Commit = $env:APPROVED_COMMIT; SchemaVersion = 7
+            VerifyRunId = [long]$env:VERIFY_RUN_ID; PagesRunId = [long]$env:PAGES_RUN_ID
+            ManualPath = 'docs/manual/manual-v200.pdf'
+            ExpectedPdfSha256 = '273e8fed94e0ec70a85ff5fbc63dd4551a7789a97e4a8adecef22f4520bdaebb'
+          }
+          if ($env:ZIP_SHA256) { $argsMap.ExpectedZipSha256 = $env:ZIP_SHA256 }
+          ./scripts/release.ps1 @argsMap
+          if (!$?) { throw 'Release check failed' }
+          New-Item -ItemType Directory -Path evidence | Out-Null
+          gh release download v2.0.1 --repo rmatsuoka-jpn/org-transition-maker --dir evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
+          $raw = gh api --paginate --slurp 'repos/rmatsuoka-jpn/org-transition-maker/releases?per_page=100'
+          if ($LASTEXITCODE -ne 0) { throw 'Metadata retrieval failed' }
+          $pages = $raw | Out-String | ConvertFrom-Json -NoEnumerate
+          $release = @(foreach ($page in $pages) { foreach ($item in $page) { if ($item.tag_name -ceq 'v2.0.1') { $item } } })
+          if ($release.Count -ne 1) { throw 'Expected exactly one release' }
+          $release[0] | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath evidence/release.json -Encoding utf8
+          $expectedHtml = (Get-FileHash -LiteralPath evidence/org-transition-maker.html -Algorithm SHA256).Hash
+          foreach ($name in @('index.html','org-transition-maker.html')) {
+            $url = 'https://rmatsuoka-jpn.github.io/org-transition-maker/' + $(if ($name -eq 'index.html') { '' } else { $name })
+            $out = 'evidence/pages-' + $name
+            curl --fail --silent --show-error --location --max-time 60 --output $out $url
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash -cne $expectedHtml) { throw 'Pages content mismatch' }
+          }
+          Get-FileHash -Algorithm SHA256 evidence/* | Format-Table -AutoSize
+      - name: 独立照合用の実配布物
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-v201-${{ inputs.mode }}-${{ github.run_id }}
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: error
+  published:
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'VerifyPublished'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: 公開済み配布物の読み取り専用照合
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_COMMIT: ${{ inputs.approved_commit }}
+          VERIFY_RUN_ID: ${{ inputs.verify_run_id }}
+          PAGES_RUN_ID: ${{ inputs.pages_run_id }}
+          ZIP_SHA256: ${{ inputs.zip_sha256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:APPROVED_COMMIT -cnotmatch '^[0-9a-f]{40}$' -or $env:APPROVED_COMMIT -cne $env:GITHUB_SHA -or (git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw '承認済みmainと実行対象が不一致' }
+          if ($env:VERIFY_RUN_ID -notmatch '^[0-9]+$' -or $env:PAGES_RUN_ID -notmatch '^[0-9]+$' -or $env:ZIP_SHA256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid input' }
+          ./scripts/release.ps1 -Mode VerifyPublished -Version 2.0.1 -Commit $env:APPROVED_COMMIT -SchemaVersion 7 -VerifyRunId ([long]$env:VERIFY_RUN_ID) -PagesRunId ([long]$env:PAGES_RUN_ID) -ExpectedPdfSha256 '273e8fed94e0ec70a85ff5fbc63dd4551a7789a97e4a8adecef22f4520bdaebb' -ExpectedZipSha256 $env:ZIP_SHA256 -ManualPath 'docs/manual/manual-v200.pdf'
+          if (!$?) { throw 'Release check failed' }
+          New-Item -ItemType Directory -Path evidence | Out-Null
+          gh release download v2.0.1 --repo rmatsuoka-jpn/org-transition-maker --dir evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
+          $raw = gh api --paginate --slurp 'repos/rmatsuoka-jpn/org-transition-maker/releases?per_page=100'
+          if ($LASTEXITCODE -ne 0) { throw 'Metadata retrieval failed' }
+          $pages = $raw | Out-String | ConvertFrom-Json -NoEnumerate
+          $release = @(foreach ($page in $pages) { foreach ($item in $page) { if ($item.tag_name -ceq 'v2.0.1') { $item } } })
+          if ($release.Count -ne 1) { throw 'Expected exactly one release' }
+          $release[0] | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath evidence/release.json -Encoding utf8
+          $expectedHtml = (Get-FileHash -LiteralPath evidence/org-transition-maker.html -Algorithm SHA256).Hash
+          foreach ($name in @('index.html','org-transition-maker.html')) {
+            $url = 'https://rmatsuoka-jpn.github.io/org-transition-maker/' + $(if ($name -eq 'index.html') { '' } else { $name })
+            $out = 'evidence/pages-' + $name
+            curl --fail --silent --show-error --location --max-time 60 --output $out $url
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash -cne $expectedHtml) { throw 'Pages content mismatch' }
+          }
+          Get-FileHash -Algorithm SHA256 evidence/* | Format-Table -AutoSize
+      - name: 独立照合用の実配布物
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-v201-VerifyPublished-${{ github.run_id }}
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: error
