@@ -23,7 +23,7 @@ function Api([string]$Path) {
 }
 function ApiPages([string]$Path) {
     $pages=Run 'gh' @('api','--paginate','--slurp',$Path) | Out-String | ConvertFrom-Json -AsHashtable -NoEnumerate
-    foreach ($page in $pages) { ,$page }
+    return ,$pages
 }
 function Releases([string]$Tag) {
     foreach ($page in (ApiPages "repos/$repo/releases?per_page=100")) {
@@ -153,9 +153,13 @@ function AssertPublishedApproval($Approval,$Prepare,$Candidate,$Comments,$Releas
     if($audit.Count -ne 1 -or $audit[0].user.id -ne 235097729 -or
         ([DateTimeOffset]$audit[0].created_at) -ne ([DateTimeOffset]$audit[0].updated_at) -or
         ([DateTimeOffset]$audit[0].created_at) -le ([DateTimeOffset]$run.updated_at) -or ([DateTimeOffset]$audit[0].created_at) -ge ([DateTimeOffset]$Approval.created)) { throw 'Independent audit missing or out of order.' }
+    foreach($proof in @(@{id=$m.verify.id;attempt=$m.verify.attempt;path='.github/workflows/verify.yml'},@{id=$m.pages.runId;attempt=$m.pages.runAttempt;path='.github/workflows/pages.yml'})) {
+        $verified=Api "repos/$repo/actions/runs/$($proof.id)/attempts/$($proof.attempt)"
+        if($verified.head_sha -cne $Commit -or $verified.head_branch -cne 'main' -or $verified.path -cne $proof.path -or $verified.event -cne 'push' -or $verified.run_attempt -ne $proof.attempt -or $verified.status -cne 'completed' -or $verified.conclusion -cne 'success') { throw 'Original approved push evidence mismatch.' }
+    }
     $auditBody=[string]$audit[0].body
     if(!$auditBody.StartsWith('OTM-RELEASE-AUDIT'+[char]10)) { throw 'Missing independent audit record.' }
-    $ar=ConvertFrom-Json -InputObject ($auditBody.Substring($auditBody.IndexOf([char]10)+1)) -AsHashtable
+    $ar=Read-StrictJson ($auditBody.Substring($auditBody.IndexOf([char]10)+1))
     if($ar.result -cne 'A' -or $ar.commit -cne $Commit -or $ar.releaseId -ne $Release.id -or $ar.runId -ne $rec.runId -or $ar.runAttempt -ne $rec.runAttempt -or $ar.artifactId -ne $rec.artifactId -or $ar.artifactDigest -cne $rec.artifactDigest) { throw 'Independent audit does not bind candidate.' }
     if(!$rec.artifactExpiresAt -or ([DateTimeOffset]$rec.artifactExpiresAt) -le ([DateTimeOffset]$Approval.created)) { throw 'Invalid artifact expiry record.' }
     # Expired artifact: use the manifest retained before publication, not current release hashes.
@@ -172,7 +176,7 @@ function AssertPublishedApproval($Approval,$Prepare,$Candidate,$Comments,$Releas
             $entries=@($z.Entries | Where-Object { $_.FullName -ceq 'manifest.json' })
             if($entries.Count -ne 1) { throw 'Manifest missing in approved artifact.' }
             $reader=[IO.StreamReader]::new($entries[0].Open())
-            try { $actual=ConvertFrom-Json -InputObject ($reader.ReadToEnd()) -AsHashtable } finally { $reader.Dispose() }
+            try { $actual=Read-StrictJson ($reader.ReadToEnd()) } finally { $reader.Dispose() }
             AssertManifest $actual $Candidate $Release.id $Prepare
             Assert-CandidateAssets $actual.assets $m.assets
             AssertSameRun $actual.verify $m.verify
@@ -279,7 +283,7 @@ try {
     }
     # Read-only verification; recovery does not repair or overwrite a draft.
     if($Mode -ceq 'Prepare') {
-        $created=ConvertFrom-Json -InputObject $CreatedSnapshot -AsHashtable
+        $created=Read-StrictJson $CreatedSnapshot
         $ReleaseId=[long]$created.releaseId
         if($created.prepareCommentId -ne $prepare.id) { throw 'Prepare approval changed.' }
         AssertSameRun $verify $created.verify
@@ -294,7 +298,7 @@ try {
         $manifest=AssertPublishedApproval $approval $prepare $candidate $comments $rel $work
         $verify=$manifest.verify
         $pages=VerifyPages (RemoteMain) (Join-Path $work 'pages') -AllowManual
-    } elseif($refs.Count -ne 0 -and ($refs.Count -ne 1 -or (PeelTag $refs[0].object) -cne $Commit)) { throw 'Unexpected draft tag.' }
+    } elseif($refs.Count -ne 0) { throw 'Unexpected draft tag.' }
     $snap=Assert-TwoAssets $rel $candidate.hashes $candidate.bodyHash $candidate.title
     if($Mode -ceq 'Prepare') { Assert-CandidateAssets $snap $created.assets }
     if($Mode -ceq 'VerifyPublished') { Assert-CandidateAssets $snap $manifest.assets }

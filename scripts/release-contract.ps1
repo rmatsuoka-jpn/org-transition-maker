@@ -129,13 +129,32 @@ function New-TwoAssetCandidate([string]$RepoDir,[string]$Commit,$Plan,[string]$P
     [IO.File]::WriteAllText($notes,$body,[Text.UTF8Encoding]::new($false))
     return @{directory=$dist;html=$html;pdf=$pdf;notes=$notes;body=$body;bodyHash=(Get-TextSha256 $body);title="v$($Plan.version)";hashes=$hashes;blobs=$blobs;planBlob=$PlanBlob}
 }
+function Assert-JsonKeys($Element) {
+    if ($Element.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+        $seen=[System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach($p in $Element.EnumerateObject()) {
+            if(!$seen.Add($p.Name)) { throw 'Duplicate JSON key.' }
+            Assert-JsonKeys $p.Value
+        }
+    } elseif($Element.ValueKind -eq [System.Text.Json.JsonValueKind]::Array) {
+        foreach($v in $Element.EnumerateArray()) { Assert-JsonKeys $v }
+    }
+}
+function Read-StrictJson([string]$Json) {
+    $doc=[System.Text.Json.JsonDocument]::Parse($Json)
+    try {
+        if($doc.RootElement.ValueKind -ne [System.Text.Json.JsonValueKind]::Object) { throw 'Expected JSON object.' }
+        Assert-JsonKeys $doc.RootElement
+    } finally { $doc.Dispose() }
+    return (ConvertFrom-Json -InputObject $Json -AsHashtable)
+}
 function Get-ReleaseApproval($Comments,[int]$Issue,[string]$Tag,[string]$Commit,[string]$PlanBlob,[string]$Type) {
     if ($Type -cnotin @('PREPARE_APPROVED','PUBLISH_APPROVED')) { throw 'Invalid approval type.' }
     $active = @{}
     foreach ($c in @($Comments | Sort-Object -Property created_at,id)) {
         $body = [string]$c.body
         if (!$body.StartsWith('OTM-RELEASE-APPROVAL'+[char]10) -and !$body.StartsWith('OTM-RELEASE-APPROVAL'+[char]13+[char]10)) { continue }
-        $record = ConvertFrom-Json -InputObject ($body.Substring($body.IndexOf([char]10)+1)) -AsHashtable
+        $record = Read-StrictJson ($body.Substring($body.IndexOf([char]10)+1))
         if ($record.repo -cne 'rmatsuoka-jpn/org-transition-maker' -or $record.issue -ne $Issue) { throw 'Approval scope mismatch.' }
         if ($record.tag -cne $Tag -or $record.commit -cne $Commit -or $record.planBlob -cne $PlanBlob) { continue }
         if ($c.id -le 0 -or $c.user.id -ne 235097729 -or !$c.created_at -or !$c.updated_at -or
