@@ -7560,8 +7560,7 @@ function positionTutorialPopup(reposition=false){
   const area={left:gap,top:Math.min(Math.max(gap,toolbar.bottom+gap),Math.max(gap,window.innerHeight-64)),right:window.innerWidth-gap,bottom:window.innerHeight-gap};
   // #125: 図側の幅が狭い時は、表示中の通知とズーム帯を案内の候補領域から除く。
   // 長文・極小画面で十分な領域を確保できない時は従来の回避・退避を維持する。
-  if(window.matchMedia('(min-width:521px) and (max-width:720px)').matches&&
-     !document.body.matches('.panel-closed,.preview')&&$('#toast').classList.contains('show')){
+  if(window.innerWidth>=521&&window.innerWidth<=720&&ui.mode==='edit'&&ui.panelOpen&&$('#toast').classList.contains('show')){
     const limit=$('#toast').getBoundingClientRect().top-gap;
     if(limit-area.top>=160)area.bottom=Math.min(area.bottom,limit);
   }
