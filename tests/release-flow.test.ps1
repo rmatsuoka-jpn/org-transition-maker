@@ -56,6 +56,7 @@ try {
         $global:LASTEXITCODE=0
         if($args[0] -cne 'api') { throw 'Unexpected gh command.' }
         if($args -contains '--method'){
+            if($env:GH_TOKEN -cne 'fixture-draft-write'){throw 'Read token cannot mutate.'}
             if($args[2] -cne 'POST' -or $args[3] -cne "repos/$global:otmFixture_stubRepo/releases" -or $global:otmFixture_state.release) { throw 'Forbidden fixture mutation.' }
             $p=Get-Content -LiteralPath $args[-1] -Raw | ConvertFrom-Json -AsHashtable
             if($p.draft -ne $true -or $p.prerelease -ne $false -or $p.target_commitish -cne $global:otmFixture_sha) { throw 'Unsafe create body.' }
@@ -67,6 +68,8 @@ try {
         $prefix="repos/$global:otmFixture_stubRepo/"
         if(!$path.StartsWith($prefix)) { throw 'Unexpected fixture API.' }
         $path=$path.Substring($prefix.Length)
+        # Read-only token must not call draft list at all before publication.
+        if($env:GH_TOKEN -ceq 'fixture-read' -and (!$global:otmFixture_state.release -or $global:otmFixture_state.release.draft) -and $path -match '^releases(?:/|\?)'){throw 'Draft API unavailable to read token.'}
         $data=switch -Regex ($path) {
             '^branches/main$' { @{commit=@{sha=$global:otmFixture_sha}};break }
             '^issues/999$' { @{number=999};break }
@@ -92,6 +95,7 @@ try {
         $global:LASTEXITCODE=0
         $url=[string]$args[-1]
         if($args -contains '--request'){
+            if($env:GH_TOKEN -cne 'fixture-draft-write'){throw 'Read token cannot upload.'}
             if($args[[Array]::IndexOf($args,'--request')+1] -cne 'POST' -or $url -cnotmatch '^https://uploads\.github\.com/repos/rmatsuoka-jpn/org-transition-maker/releases/42/assets\?name=(org-transition-maker\.html|manual\.pdf)$' -or !$global:otmFixture_state.release.draft){throw 'Forbidden fixture upload.'}
             $name=$Matches[1]
             if($global:otmFixture_state.bytes.ContainsKey($name)){throw 'Duplicate fixture upload.'}
@@ -126,6 +130,7 @@ try {
     Set-Content -LiteralPath $env:GITHUB_EVENT_PATH -Value '{}'
     $entry=Join-Path $PSScriptRoot '../scripts/release.ps1'
     function Execute([string]$Stage,[string]$Mode,[long]$Id=0,[string]$Created='',[string]$Evidence=''){
+        $env:GH_TOKEN=if($Stage -cne 'Entry' -and $Mode -cin @('Prepare','VerifyDraft')){'fixture-draft-write'}else{'fixture-read'}
         $env:GITHUB_OUTPUT=Join-Path $fixture ([guid]::NewGuid().ToString('N')+'.out')
         if(!$Evidence){$Evidence=Join-Path $fixture ([guid]::NewGuid().ToString('N')+'-evidence')}
         $inputSha=if($env:GITHUB_EVENT_NAME -ceq 'release'){''}else{$global:otmFixture_sha}
@@ -148,7 +153,11 @@ try {
     $createdLine=@(Execute Create Prepare | Where-Object { $_.StartsWith('created=') })
     if($createdLine.Count -ne 1 -or $global:otmFixture_state.writes -ne 3){throw 'New draft mutation count mismatch.'}
     $created=$createdLine[0].Substring(8)
+    # Entry succeeds even when drafts are hidden from its token; duplicate creation
+    # must still be blocked before any POST by the write-capable Create stage.
+    if('state=APPLICABLE' -cnotin @(Execute Entry Prepare)){throw 'Read entry attempted draft list.'}
     Reject { Execute Create Prepare }
+    if('state=APPLICABLE' -cnotin @(Execute Entry VerifyDraft 42)){throw 'Draft recovery entry attempted privileged read.'}
     if($global:otmFixture_state.writes -ne 3){throw 'Duplicate create mutated.'}
     $evidence=Join-Path $fixture 'evidence'
     if('state=VERIFIED_DRAFT' -cnotin @(Execute Verify Prepare 0 $created $evidence)){throw 'Prepare verification failed.'}
@@ -210,7 +219,9 @@ foreach($file in @('scripts/release.ps1','scripts/release-contract.ps1','scripts
 }
 $wf=Get-Content -LiteralPath (Join-Path $root '.github/workflows/release.yml') -Raw
 if([regex]::Matches($wf,'(?m)^\s+contents: write\s*$').Count -ne 1 -or
-    $wf -cnotmatch '(?ms)^  create:.*?permissions:\s+contents: write' -or
+    $wf -cnotmatch '(?ms)^  draft:.*?permissions:\s+contents: write' -or
+    $wf -cnotmatch '(?m)^  published:' -or
+    $wf -cnotmatch '(?m)^  terminal:\r?\n    needs: \[entry, draft, published\]' -or
     $wf -cnotmatch '(?m)^  release:\r?\n    types: \[published\]' -or
     $wf -cnotmatch '(?m)^  workflow_dispatch:' -or
     $wf -cnotmatch '(?m)^    if: always\(\)' -or
@@ -220,4 +231,15 @@ if([regex]::Matches($wf,'(?m)^\s+contents: write\s*$').Count -ne 1 -or
 foreach($match in [regex]::Matches($wf,'(?m)^\s+- (?:id: [^\r\n]+\r?\n\s+)?uses: ([^\r\n ]+)')){
     if($match.Groups[1].Value -cnotmatch '^[A-Za-z0-9_/-]+@[0-9a-f]{40}$'){throw 'Action is not SHA-pinned.'}
 }
+# Confirm the write permission cannot migrate to another job, and the Create
+# step runs only for Prepare. The published branch has no write permissions.
+$draftJob=[regex]::Match($wf,'(?ms)^  draft:\r?\n(.*?)(?=^  published:)').Groups[1].Value
+$publishedJob=[regex]::Match($wf,'(?ms)^  published:\r?\n(.*?)(?=^  terminal:)').Groups[1].Value
+$entryJob=[regex]::Match($wf,'(?ms)^  entry:\r?\n(.*?)(?=^  draft:)').Groups[1].Value
+if(!$draftJob.Contains("github.event_name == 'workflow_dispatch'") -or !$draftJob.Contains("github.ref == 'refs/heads/main'") -or
+    !$draftJob.Contains("needs.entry.outputs.mode == 'VerifyDraft'") -or
+    $draftJob -cnotmatch "(?m)^      - id: create\r?\n        if: .*needs\.entry\.outputs\.mode == 'Prepare'" -or
+    $draftJob -cnotmatch '(?m)^      - id: verify' -or
+    !$publishedJob.Contains("needs.entry.outputs.mode == 'VerifyPublished'") -or
+    $publishedJob -cmatch 'contents: write|Stage Create' -or $entryJob -cmatch 'contents: write|Stage Create'){throw 'Draft privilege boundary mismatch.'}
 Write-Output 'PASS release workflow trigger, permissions, legacy retirement and terminal contract'

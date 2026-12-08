@@ -44,3 +44,6 @@
 ## 7. 設計セルフ確認・未確定事項
 - セルフ確認：マニュアル原本流用、厳密2添付、初回404防止、旧書込停止/読取維持、事前候補hash・独立監査・別承認、固定SHA/最小権限/終端判定、Pages実HTTP、非破壊試験を維持。単一管理者運用に不要な証跡branch/hash chain/多重保存・deployment厳密拘束・詳細作業計測を除外。既存の実機条件は無断免除しない。
 - 残事項：既存権限・信頼済みref・immutable設定・旧workflow停止・承認記録読取の成立性、実装/非破壊試験、本番イベント・実操作数は未確認。追加権限/保護が必要なら別承認。設計文書のみ、CI対象外を成功扱いしない。#141は初回リンク実確認、#143は次回正式公開実証までopen。限定独立再レビュー待ち、実装・マージ・正式公開は別承認。
+
+## 実装時の限定権限修正（管理者承認済み）
+- [実装セルフレビュー](https://github.com/rmatsuoka-jpn/org-transition-maker/pull/150#issuecomment-7512070832)・[限定修正承認](https://github.com/rmatsuoka-jpn/org-transition-maker/pull/150#issuecomment-7512204318)により、上記の「新規draft作成jobだけcontents:write、後続ドラフト照合read」はこの点のみ変更する。GitHub draft一覧はpush権限が必要。信頼済みmainの手動Prepare/VerifyDraft専用jobに作成・ドラフト実取得照合を統合し、CreateはPrepareのみ。Entryはdraft APIを呼ばず、作成直前の全Release/tag照合・既存候補拒否は専用jobで維持。VerifyDraft復旧は書込権限を持つが処理は読取専用で、非破壊fixtureでmutationゼロを確認する。公開後（自動/手動）はread-onlyの別job、終端は権限なし。既定権限/設定変更・PAT/secret追加なし。他の承認・品質条件は維持。本番draft取得とpublishedイベントは次回正式配布まで未実証。
