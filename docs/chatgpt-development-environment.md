@@ -40,7 +40,7 @@ v2.0.0の全10段階の機能PR完了時のmain `b724cc953c89bdb8660a27e3a8ba226
 - workflowの直接の `uses:` は公式Actionリポジトリで確認した完全なコミットSHAに固定する。更新時も公式タグ・コミットを照合し、既存CIまたはPagesの動作を確認する。Action内部の依存まで完全に固定されることを意味しない。
 - 検証CIはcontents: read、checkoutの認証情報を残さない。Pages公開はmainのみで、既存の公開権限を維持する。CI専用のnpm依存は既存verify内の `npm audit --prefix tests/browser --audit-level=high` で検査し、high以上や検査失敗を見逃さない。専用の新規workflowは設けない。アプリ本体に依存や通信を追加しない。
 - 管理者はSettingsのAdvanced Security（表示名は環境による）でSecret Scanning、Push Protection、Dependency graph・Dependabot alerts、Private vulnerability reportingの利用可否と状態を確認する。アカウントの二要素認証は本人が確認する。利用不可・未実施は記録し、秘密情報や未修正の問題の詳細を公開Issueに書かない。非公開報告経路は有効化・確認できたものだけを案内する。
-- Releaseの変更不可設定と配布候補・再取得物のSHA-256照合は [配布手順](RELEASE.md) に従う。今後の新規配布はHTML/PDFの2添付、通常ZIP廃止、承認済みマニュアル流用、Prepare照合統合と公開後自動照合。単一管理者の既存Issueで事前承認・候補証跡を保持し、通常の実行操作はPrepare/公開の2回を目標とする。新契約の実公開は#143で実証するまで未確認。設定変更は管理者承認、有料サービスや権限拡大は無断で導入しない。
+- Releaseの変更不可設定と配布候補・再取得物のSHA-256照合は [配布手順](RELEASE.md) に従う。今後の新規配布はHTML/PDFの2添付、通常ZIP廃止、承認済みマニュアル流用、Prepare照合統合と公開後自動照合。単一管理者の既存Issueで事前承認・候補証跡を保持し、通常の実行操作はPrepare/公開の2回を目標とする。v2.1.0で2添付・固定名導線・手動公開後照合は実証済み（#155）。自動照合成功・通常2操作は未達で#143に継続。設定変更は管理者承認、有料サービスや権限拡大は無断で導入しない。
 
 ## アプリのセキュリティ検証範囲（#97）
 
@@ -60,14 +60,16 @@ BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node tests/brow
 ## CI証跡・軽量開発版（#145）
 - Actionsの最終run completed/success、実HEAD、run ID・attempt、Job Summaryの両artifact IDを照合する。途中Summary・残存ZIP・報告生成成功だけでは合格ではない。欠落・未実施・キャンセルは非合格/未確認。
 - 詳細 verification-HEAD-runID-attempt は従来の全証跡と集計JSONを保持。軽量 development-pr-番号-HEAD-runID-attempt（PR以外はevent名）はHTML・架空JSON・集計・SHA256SUMS.txt・案内のみ。PRの最終記録から軽量artifactを取得しZIP展開後、ハッシュを照合してHTMLを開く。正式配布とは別。ログイン・権限・14日保持期限は残る。
-- 再実行は別attempt・別ID。古い証跡を上書きせず、期限切れ時は再実行を別証跡として扱う。詳細・元ログ・独立監査は省略しない。件数は関数テストと成功グループを区別する。
+- 再実行は別attempt・別ID。古い証跡を上書きせず、期限切れ時は再実行を別証跡として扱う。詳細・元ログ・独立監査は省略しない。件数は関数テストと成功グループを区別する。既存のPASS集計契約を保ち、追加の診断はDETAIL等で区別する（#157の実績）。
 
 ## GitHubプラグインでの作業
 1. 最新main・AGENTS.md・対象Issueを読む。ブランチを作る。
 2. HEADとGit commit APIからtree SHAを取得。変更ファイルをcreate_tree（base_tree_shaとUTF-8 content）にまとめ、create_commit（親HEAD）→update_ref（expected_sha指定、forceなし）。競合・通信断時は再送前にHEADと内容を確認する。
 3. PR作成後、CI対象変更なら対象head SHAのrun一覧、job一覧、ログ、artifact一覧を取得。対象外で未起動の場合はその理由を記録する。runのconclusionとcheckoutログのHEADを照合。
-4. artifact ZIPを取得し、実際に展開できることを確認。画面PNGと出力PNG/SVG、browser-result.jsonを確認し、失敗なら修正・再検証。保存期限は14日。PRにrun URL・HEAD・目視結果・未実施を記録する。未取得や未実施を成功扱いしない。
+4. artifact ZIPを実取得し、展開・CRC、利用可能なAPI digest、内部ハッシュと対象HEADの同一性を必要範囲で確認。画面PNGと出力PNG/SVG、browser-result.jsonを確認し、代表画像はファイル名だけでなく対象fixture・実内容も照合する（#154の撮影順不備）。失敗なら修正・再検証。保存期限は14日。PRにrun URL・HEAD・目視結果・未実施を記録する。未取得や未実施を成功扱いしない。
 5. 実在組織データ・認証情報をコード・ログ・artifactに含めない。mainへの直接コミット・自動マージは禁止。
+
+生成バイナリの永続登録は#142で小型合成PNG（79 bytes）のみ実証済み。create_blob(base64)等で登録・再取得hash一致を確認したが、生成コンテナから実用サイズPDF/DOCXを直接転送する経路は未実証。CI生成artifactを優先し、必要な永続登録は従来の手動手段を維持する。詳細・採否は#142を正とする。
 
 ## 確認範囲
 現行関数テスト7ファイル（#145のCI集計テストを含む）、配布資産非破壊・CI依存監査、オフラインfile://で初回案内・チュートリアル・内蔵見本、タイトル編集、移管リンク作成、Undo/Redo、JSON実ダウンロードと再読込、都市サンプル、プレビュー、PNG/SVG実出力、狭幅・例外・外部通信・CSP。スクリーンショットは目視で日本語グリフ・重なり・文字切れを確認する。図内部のすべての組合せ・実機Office/印刷までは保証しない。既存の重点確認方針を維持する。
@@ -100,4 +102,4 @@ PR [#69](https://github.com/rmatsuoka-jpn/org-transition-maker/pull/69) の初�
 独立レビュー：
 > GitHubプラグインを使い、実装担当とは別の立場でPR #XXXを独立レビュー。AGENTS.md・対象Issue・最新HEAD・承認範囲・実差分・必要な証跡・全体管理Issue（設定時）を確認し、指摘・未確認・判定をPRに記録してください。今回はレビューのみ。修正・マージ・公開は未承認。
 
-中断復帰時はPR本文の最新段階とコメントを確認し、対象HEAD・承認者/範囲・CI実行/未実施・成果物・残事項から再開点を確定する。古いHEADの結果や不明な操作を成功扱いしない。必要な情報だけ指示文に補足し、承認記録の全文は転載しない。全体管理Issueが設定されている場合は着手・再開時に確認し、重要知見・PR完了・計画変更等の節目に要約と証跡リンクを記録する（現行は #148）。詳細は個別Issue・PR・Actionsを正本とし、専用帳票を増やさない。
+中断復帰時はPR本文の最新段階とコメントを確認し、対象HEAD・承認者/範囲・CI実行/未実施・成果物・残事項から再開点を確定する。古いHEADの結果や不明な操作を成功扱いしない。上の短文を基本とし、対象PR・工程・固定HEADなど今回の識別に必要な情報だけ補足する。詳細な検証項目・承認記録はPR/Issueへの参照とし、毎回全文を転載しない。全体管理Issueが設定されている場合は着手・再開時に確認し、重要知見・PR完了・計画変更等の節目に要約と証跡リンクを記録する（今回の開発履歴は #148。終了後は新たな管理Issueが設定された場合のみ現行管理先として扱う）。詳細は個別Issue・PR・Actionsを正本とし、専用帳票を増やさない。

@@ -2,7 +2,7 @@
 
 ## 現行契約（#140・#141・#143）
 
-今後の正式版はGitHub Releasesで `org-transition-maker.html`（必須）と `manual.pdf`（必要な利用者向け）の2添付を配布する。独自の通常配布ZIPを廃止する。GitHub自動Source code ZIP/TAR、CI artifact ZIP、アプリの部別画像ZIPは別。独立JSON変換HTMLは必要な利用者への管理者個別配布を継続する。過去公開タグ・Release・添付を変更・削除しない。Pagesはmain追従の体験版であり正式配布とは別。初回の新契約実公開・自動照合は#143で実証するまで未確認。
+今後の正式版はGitHub Releasesで `org-transition-maker.html`（必須）と `manual.pdf`（必要な利用者向け）の2添付を配布する。独自の通常配布ZIPを廃止する。GitHub自動Source code ZIP/TAR、CI artifact ZIP、アプリの部別画像ZIPは別。独立JSON変換HTMLは必要な利用者への管理者個別配布を継続する。過去公開タグ・Release・添付を変更・削除しない。Pagesはmain追従の体験版であり正式配布とは別。v2.1.0で2添付・原本流用・固定名導線・手動公開後照合を実証し、[管理者完了承認（#155）](https://github.com/rmatsuoka-jpn/org-transition-maker/issues/155#issuecomment-7543396396)済み。自動起動は確認したが初回失敗、自動照合成功・通常2操作は#143で次回実証する。
 
 ## 版番号の付け方
 
@@ -53,7 +53,7 @@ pwsh -NoProfile -File scripts/release.ps1 -Mode PrepareManual -FromVersion 1.0.1
 - AIが自動runの存在、最終conclusion=success、VERIFIED_PUBLISHED、実artifactとhashを確認。未起動/失敗/取消/欠落は未確認として完了保留。同じ承認済み完全SHAとRelease IDを指定しmainからVerifyPublishedを手動実行できる（同一の検証契約、公開後はmainの実行SHAが承認SHAと異なってもよい）。本番イベント不発の理由・代替・管理者判断を記録し、自動化成功と混同しない。公開後不一致は原因調査・新しい版等を別判断。既存公開資産は変更しない。
 - mainが進んだ場合、正式配布の照合は元の承認SHA、Pagesは現在mainの成功run/attemptと両URL実バイトで別判定する。deployment IDの同一性は保証しない。最新run失敗/待ち・途中進行・不一致は保留。承認時のpush CI/Pages証跡を手動runで代用しない。
 - 最新版APIが対象Release ID/tagを返し、latest/downloadの両添付がHTTP 200かつ承認hash一致であることをAIが確認。初回新契約の公開成功まではREADMEのPDF導線をlatest Assetsと旧版明示リンクにし、存在しない固定名へリンクしない。初回照合後に通常文書PRへ統合可能な承認済み更新で固定名PDFリンクを有効化し、切替後にlatestと両実リンクを再確認する。不一致時は切替を止める。
-- #141は初回リンク実確認が残ればopen。#143は次回承認済み正式公開の実動作・自動起動/代替・実ダウンロード・immutable・同一性・操作回数/PC要否/例外を確認するまでopen。通常の実行操作2回（Prepare起動と公開ボタン）は目標、承認自体は省略しない。
+- #141はv2.1.0の初回リンク実確認・管理者承認により完了。#143は次回承認済み正式公開で自動照合成功・実ダウンロード・immutable・同一性・通常操作回数/PC要否/例外を実証するまでopen。通常の実行操作2回（Prepare起動と公開ボタン）は目標、承認自体は省略しない。
 
 ## 4. 承認・候補記録の最小契約
 
@@ -92,6 +92,11 @@ HTMLをMicrosoft EdgeまたはGoogle Chromeで開く。所属団体の情報管�
 独立変換HTMLは管理者が個別配布し、対象コミットの本体schema整合・旧原本保護・Git blob/SHA-256を確認する。既存の変換機能と旧3/4添付非破壊テストを維持する。
 
 ## 過去の記録（現行手順ではない）
+
+### v2.1.0 初回2添付・限定復旧（#155、2026-12-09）
+
+- 自動公開後照合は起動したが失敗。#157で限定修正し、元承認SHA・Release IDを維持した手動VerifyPublishedが成功。#158でREADME固定名PDF導線を切替。元失敗run・元承認証跡は保持し、公開資産は変更しなかった。[復旧実証](https://github.com/rmatsuoka-jpn/org-transition-maker/issues/155#issuecomment-7542739089)。
+- AI環境ではlatest/downloadの直接HTTP取得がDNS制約で未確認。管理者が更新後READMEから取得した2ファイルのサイズ・実SHA-256を元承認値と照合し、[最終照合](https://github.com/rmatsuoka-jpn/org-transition-maker/issues/155#issuecomment-7543358966)・[完了承認](https://github.com/rmatsuoka-jpn/org-transition-maker/issues/155#issuecomment-7543396396)で代替証跡と残存リスクを個別に許容した。今後の直接HTTP・実バイト確認を一律免除するものではない。自動成功・通常2操作は未達、当初HTTP415発生先・CRLF変換主体は未確定。
 
 以下のv2.0.0/v2.0.1の3添付・通常ZIP・手動3runは当時の契約。既存記録は保持し、新規配布には上記を適用する。#132・#137と当時のPR・Actionsが実施結果の正本。
 ### v2.0.1限定のマニュアル流用（#137）

@@ -7,7 +7,7 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 
 - 正式版は [Releases](https://github.com/rmatsuoka-jpn/org-transition-maker/releases/latest)、開発対象は作業開始時のmain・対象PRのHEADで確認する。Pagesはmain追従の体験版。版番号・SHA・進捗をこの文書に毎回転記しない。
 - AGENTS.md＝継続ルール、Issue＝要望・承認済み仕様・完了条件、PR＝進捗・検証・承認・次作業、Actions＝実行結果・成果物、Releases＝正式配布版、CHANGELOG＝変更履歴。過去の個別承認と証跡は保持する。
-- v2.0.0総合検証・正式配布は #122・#132、v2.0.1修正・配布は #134・#137、[証跡一覧](docs/plans/issue-122-verification-baseline.md) に記録済み。今後の正式配布はHTMLと固定配布名 manual.pdf の2添付、操作影響が軽微なら承認済みマニュアル原本流用、通常ZIP廃止、Prepare内照合・公開後自動照合（#140・#141・#143）。現行の配布契約・失敗時停止・事前承認記録は [RELEASE.md](docs/RELEASE.md) に従う。初回新契約の実公開・固定名リンク実確認前は未実証として扱う。独立JSON変換HTMLは必要な利用者への管理者個別配布（#94・#130）。
+- v2.0.0総合検証・正式配布は #122・#132、v2.0.1修正・配布は #134・#137、[証跡一覧](docs/plans/issue-122-verification-baseline.md) に記録済み。今後の正式配布はHTMLと固定配布名 manual.pdf の2添付、操作影響が軽微なら承認済みマニュアル原本流用、通常ZIP廃止、Prepare内照合・公開後自動照合（#140・#141・#143）。現行の配布契約・失敗時停止・事前承認記録は [RELEASE.md](docs/RELEASE.md) に従う。v2.1.0で2添付・固定名導線・手動公開後照合を実証し、管理者完了承認済み（#155）。自動照合成功・通常2操作の実証は#143で継続する。独立JSON変換HTMLは必要な利用者への管理者個別配布（#94・#130）。
 - 現行検証CIは verify.yml を正とする。関数テスト・PowerShell配布資産検証・CI依存監査・file://実ブラウザ試験を維持する。
 - 証跡は対象HEAD、run ID、artifact ID、必要なSHA-256をPRに記録し、重要な期限付き成果物は期限前に保全する。作業ブランチへの参照は固定SHAを用い、マージ後自動削除を基本とし、未統合履歴・参照を保護する（#139）。main・公開済みタグ・Release・配布資産は削除・上書きしない。
 
@@ -114,6 +114,6 @@ Codex、Claude Code など、どのツールから作業する場合も共通の
 
 ## 開発履歴・引き継ぎ
 
-過去の開発順序・個別承認・旧ルールは [改定前AGENTS.md](https://github.com/rmatsuoka-jpn/org-transition-maker/blob/53c569fba6deeb25a71e41324c74c817c8016111/AGENTS.md)、各Issue・PR、#122・#132・#137、CHANGELOGに保持する。旧版の互換性・テスト件数・配布条件は当時の記録であり、現行ルールとして適用しない。個別開発計画は対象IssueとPRで管理する。全体管理Issueが設定されている場合は（現行は #148）、着手・再開時に最新状態を参照し、重要知見・PR完了・計画変更等の節目に要約と証跡リンクを記録する。詳細仕様・検証・承認の正本は個別Issue・PRとし、全体管理Issueは個別PRで自動クローズしない。
+過去の開発順序・個別承認・旧ルールは [改定前AGENTS.md](https://github.com/rmatsuoka-jpn/org-transition-maker/blob/53c569fba6deeb25a71e41324c74c817c8016111/AGENTS.md)、各Issue・PR、#122・#132・#137、CHANGELOGに保持する。旧版の互換性・テスト件数・配布条件は当時の記録であり、現行ルールとして適用しない。個別開発計画は対象IssueとPRで管理する。全体管理Issueが設定されている場合は（今回の開発履歴は #148。終了後は新たな管理Issueが設定された場合のみ現行管理先として扱う）、着手・再開時に最新状態を参照し、重要知見・PR完了・計画変更等の節目に要約と証跡リンクを記録する。詳細仕様・検証・承認の正本は個別Issue・PRとし、全体管理Issueは個別PRで自動クローズしない。
 
 新規セッションは [開発環境の引き継ぎ文](docs/chatgpt-development-environment.md#新しい開発セッションへの引継ぎ文) を使う。PRを再開するときはmain・PR HEAD・開始承認・未確認・次作業を取り直し、最新記録と矛盾する旧記録を現行状態としない。
