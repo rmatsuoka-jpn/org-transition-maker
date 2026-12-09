@@ -83,18 +83,18 @@ function Download([ValidateSet('Pages','ReleaseAsset','ApprovedArtifact')][strin
                 ($Url -ceq ($base+'org-transition-maker.html') -and $leaf -ceq 'pages-org-transition-maker.html'))) { throw 'Invalid Pages download.' }
         }
         'ReleaseAsset' {
-            if($Url -cnotmatch '^https://api\.github\.com/repos/rmatsuoka-jpn/org-transition-maker/releases/assets/([1-9][0-9]*)$' -or
+            if($Url -cnotmatch '^https://api\.github\.com/repos/rmatsuoka-jpn/org-transition-maker/releases/assets/([1-9][0-9]*)\z' -or
                 $leaf -cnotin @('org-transition-maker.html','manual.pdf')) { throw 'Invalid release asset download.' }
             $id=$Matches[1];$accept='application/octet-stream'
         }
         'ApprovedArtifact' {
-            if($Url -cnotmatch '^https://api\.github\.com/repos/rmatsuoka-jpn/org-transition-maker/actions/artifacts/([1-9][0-9]*)/zip$' -or
+            if($Url -cnotmatch '^https://api\.github\.com/repos/rmatsuoka-jpn/org-transition-maker/actions/artifacts/([1-9][0-9]*)/zip\z' -or
                 $leaf -cne 'approved-artifact.zip') { throw 'Invalid approved artifact download.' }
             $id=$Matches[1];$accept='application/vnd.github+json'
         }
         default { throw 'Invalid download purpose.' }
     }
-    $arguments=@('--fail','--silent','--show-error','--location','--max-time','90','--proto','=https','--proto-redir','=https','--output',$Path,'--write-out','%{http_code}')
+    $arguments=@('--disable','--fail','--silent','--show-error','--location','--max-time','90','--proto','=https','--proto-redir','=https','--output',$Path,'--write-out','%{http_code}')
     if($accept) {
         if(!$env:GH_TOKEN) { throw 'Missing download authentication.' }
         $arguments+=@('--header',"Authorization: Bearer $env:GH_TOKEN",'--header',"Accept: $accept")
