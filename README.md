@@ -10,7 +10,7 @@
 
 - **[ブラウザで試す（体験版）](https://rmatsuoka-jpn.github.io/org-transition-maker/)**
 - **[本体HTMLをダウンロード（必須・最新版）](https://github.com/rmatsuoka-jpn/org-transition-maker/releases/latest/download/org-transition-maker.html)**
-- **[操作マニュアル（PDF・必要な方）](https://github.com/rmatsuoka-jpn/org-transition-maker/releases/latest)** — Assetsから対応PDFを取得。[v2.0.1用PDF（旧配布名）](https://github.com/rmatsuoka-jpn/org-transition-maker/releases/download/v2.0.1/manual-v200.pdf)
+- **[操作マニュアルPDFをダウンロード（必要な方）](https://github.com/rmatsuoka-jpn/org-transition-maker/releases/latest/download/manual.pdf)** — [v2.0.1用PDF（旧配布名）](https://github.com/rmatsuoka-jpn/org-transition-maker/releases/download/v2.0.1/manual-v200.pdf)
 
 体験版は開発中の版になる場合があります。架空データだけでお試しください。実務ではReleasesから配布版HTMLと対象版に対応するマニュアルを取得し、所属団体で許可された環境で利用してください。
 
@@ -37,7 +37,7 @@
 
 ## 使い始めるには
 
-1. 上の本体HTML（必須）を保存します。操作マニュアルは必要に応じて最新版ReleaseのAssetsから取得します。GitHubが自動生成するSource code（zip/tar.gz）は利用者向け配布物ではありません。
+1. 上の本体HTML（必須）を保存します。操作マニュアルは必要に応じて上のPDFリンクから保存します。GitHubが自動生成するSource code（zip/tar.gz）は利用者向け配布物ではありません。
 2. HTMLファイルをダブルクリックし、Microsoft EdgeまたはGoogle Chromeで開きます。
 3. 初回はサンプルやチュートリアルで基本操作を試すか、白紙から作成できます。白紙作成時は階層名を選び、従来の階層名なら初期選択の「標準」のまま作成してください。編集は1つの画面（タブ・ブラウザ）で行ってください。
 
