@@ -181,7 +181,7 @@ try {
     Reject { Download ApprovedArtifact "$apiBase/actions/artifacts/600/zip" $target }
     $env:GH_TOKEN='synthetic-token-no-network'
     if($global:otmFixture_state.downloadCalls -ne $beforeCalls){throw 'Invalid download reached curl.'}
-    Write-Output 'PASS download purpose, URL, file and authentication rejection before curl'
+    Write-Output 'DETAIL download purpose, URL, file and authentication rejection before curl'
     $entry=Join-Path $PSScriptRoot '../scripts/release.ps1'
     function Execute([string]$Stage,[string]$Mode,[long]$Id=0,[string]$Created='',[string]$Evidence=''){
         $env:GH_TOKEN=if($Stage -cne 'Entry' -and $Mode -cin @('Prepare','VerifyDraft')){'fixture-draft-write'}else{'fixture-read'}
