@@ -36,7 +36,7 @@ try {
     }
     $rec=@{type='PREPARE_APPROVED';repo=$global:otmFixture_stubRepo;issue=999;tag='v2.0.2';commit=$global:otmFixture_sha;planBlob=$blob;approvalText='fixture';approvalSource='ai-transcription';recordedBy='rmatsuoka-jpn';approvalTime=$now.AddMinutes(-40).ToString('o');scope='prepare';immutableConfirmed=$true}
     $prepare=NewComment $rec 1 ($now.AddMinutes(-30))
-    $global:otmFixture_state=@{comments=@($prepare);release=$null;writes=0;bytes=@{};tag=$false;failedRun=$false;badDownload=$false;artifact=$null;zip=$null;remoteMain=$global:otmFixture_sha;pagesRun='101';downloadStatus='200';downloadExit=0;downloadException=$false;badZip=$false;badPages=$false;changeBody=$false}
+    $global:otmFixture_state=@{comments=@($prepare);release=$null;writes=0;bytes=@{};tag=$false;failedRun=$false;badDownload=$false;artifact=$null;zip=$null;remoteMain=$global:otmFixture_sha;pagesRun='101';downloadStatus='200';downloadExit=0;downloadException=$false;badZip=$false;badPages=$false;changeBody=$false;downloadCalls=0;redirects=0}
     $global:otmFixture_runs=@{
         '100'=@{id=100;run_number=1;run_attempt=1;head_sha=$global:otmFixture_sha;head_branch='main';path='.github/workflows/verify.yml';event='push';status='completed';conclusion='success'};
         '101'=@{id=101;run_number=1;run_attempt=1;head_sha=$global:otmFixture_sha;head_branch='main';path='.github/workflows/pages.yml';event='push';status='completed';conclusion='success'};
@@ -107,8 +107,9 @@ try {
             $global:otmFixture_state.writes++
             return (ConvertTo-Json -InputObject $asset -Compress)
         }
+        $global:otmFixture_state.downloadCalls++
         $headers=@(for($i=0;$i -lt $args.Count;$i++){if($args[$i] -ceq '--header'){$args[$i+1]}})
-        if($args -cnotcontains '--location' -or $args -ccontains '--location-trusted' -or
+        if($args[0] -cne '--disable' -or $args -cnotcontains '--location' -or $args -ccontains '--location-trusted' -or
             $args[[Array]::IndexOf($args,'--proto')+1] -cne '=https' -or
             $args[[Array]::IndexOf($args,'--proto-redir')+1] -cne '=https' -or
             $args[[Array]::IndexOf($args,'--write-out')+1] -cne '%{http_code}') { throw 'Unsafe download arguments.' }
@@ -127,10 +128,20 @@ try {
         }elseif($url -ceq "https://api.github.com/repos/$global:otmFixture_stubRepo/actions/artifacts/600/zip"){
             if($global:otmFixture_state.downloadException){throw 'synthetic-secret https://example.invalid/?sig=synthetic-signature'}
             if($global:otmFixture_state.downloadStatus -cne '200' -or $global:otmFixture_state.downloadExit -ne 0){
-                Write-Output 'synthetic-secret https://example.invalid/?sig=synthetic-signature'
+
+                if($global:otmFixture_state.downloadStatus -ceq '415'){
+                    # ネットワークなしの実native stderr/exit経路。
+                    $child=(Get-Command pwsh -CommandType Application | Select-Object -First 1).Source
+                    & $child -NoProfile -Command '[Console]::Error.WriteLine("synthetic-secret https://example.invalid/?sig=synthetic-signature"); [Console]::Write("415"); exit 22'
+                    $global:LASTEXITCODE=$LASTEXITCODE
+                    return
+                }
+                Write-Error 'synthetic-secret https://example.invalid/?sig=synthetic-signature' -ErrorAction Continue
                 $global:LASTEXITCODE=$global:otmFixture_state.downloadExit
                 return $global:otmFixture_state.downloadStatus
             }
+            # 合成の中間302→最終200。curl自身が追従し最終statusだけを返す契約。
+            $global:otmFixture_state.redirects++
             if($global:otmFixture_state.badZip){[IO.File]::WriteAllText($out,'corrupt archive')}else{[IO.File]::Copy($global:otmFixture_state.zip,$out)}
         }else{throw 'Unexpected fixture download.'}
         if($global:otmFixture_state.changeBody -and $url -cmatch '/releases/assets/[1-9][0-9]*$'){
@@ -148,6 +159,29 @@ try {
     $env:GITHUB_RUN_ATTEMPT='1'
     $env:GH_TOKEN='synthetic-token-no-network'
     Set-Content -LiteralPath $env:GITHUB_EVENT_PATH -Value '{}'
+    # ダウンロードの実関数だけを抽出。不正宛先はcurlに到達する前に拒否する。
+    $tokens=$null;$parseErrors=$null
+    $flowAst=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '../scripts/release-flow.ps1'),[ref]$tokens,[ref]$parseErrors)
+    if($parseErrors.Count){throw 'Flow parse failure.'}
+    $downloadAst=$flowAst.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Download'},$true)
+    if(!$downloadAst){throw 'Missing Download function.'}
+    . ([scriptblock]::Create($downloadAst.Extent.Text))
+    $target=Join-Path $fixture 'approved-artifact.zip'
+    $apiBase="https://api.github.com/repos/$global:otmFixture_stubRepo"
+    $beforeCalls=$global:otmFixture_state.downloadCalls
+    Reject { Download ApprovedArtifact "http://api.github.com/repos/$global:otmFixture_stubRepo/actions/artifacts/600/zip" $target }
+    Reject { Download ApprovedArtifact 'https://api.github.com/repos/other/repo/actions/artifacts/600/zip' $target }
+    Reject { Download ApprovedArtifact "$apiBase/actions/artifacts/0/zip" $target }
+    Reject { Download ApprovedArtifact "$apiBase/actions/artifacts/600/zip?extra=1" $target }
+    Reject { Download ApprovedArtifact "$apiBase/actions/artifacts/600/zip`n" $target }
+    Reject { Download ApprovedArtifact "$apiBase/actions/artifacts/600/zip" (Join-Path $fixture 'unexpected.zip') }
+    Reject { Download ReleaseAsset "$apiBase/actions/artifacts/600/zip" (Join-Path $fixture 'manual.pdf') }
+    Reject { Download Pages "$apiBase/releases/assets/201" (Join-Path $fixture 'pages-index.html') }
+    $env:GH_TOKEN=''
+    Reject { Download ApprovedArtifact "$apiBase/actions/artifacts/600/zip" $target }
+    $env:GH_TOKEN='synthetic-token-no-network'
+    if($global:otmFixture_state.downloadCalls -ne $beforeCalls){throw 'Invalid download reached curl.'}
+    Write-Output 'PASS download purpose, URL, file and authentication rejection before curl'
     $entry=Join-Path $PSScriptRoot '../scripts/release.ps1'
     function Execute([string]$Stage,[string]$Mode,[long]$Id=0,[string]$Created='',[string]$Evidence=''){
         $env:GH_TOKEN=if($Stage -cne 'Entry' -and $Mode -cin @('Prepare','VerifyDraft')){'fixture-draft-write'}else{'fixture-read'}
@@ -215,6 +249,7 @@ try {
     if('state=VERIFIED_PUBLISHED' -cnotin @(Execute Verify VerifyPublished 42)){throw 'Manual published LF verification failed.'}
     $global:otmFixture_state.release.body=$crlfBody
     if('state=VERIFIED_PUBLISHED' -cnotin @(Execute Verify VerifyPublished 42)){throw 'Manual published CRLF verification failed.'}
+    if($global:otmFixture_state.redirects -lt 2){throw 'Approved artifact redirect fixture not reached.'}
     function RejectPublished([string]$Expected=''){
         $captured=[System.Collections.Generic.List[string]]::new()
         $failed=$false
@@ -230,13 +265,33 @@ try {
         $global:otmFixture_state.downloadExit=if($status -cin @('415','410')){22}else{0}
         RejectPublished 'Download failed'
     }
-    $global:otmFixture_state.downloadStatus='200';$global:otmFixture_state.downloadExit=0
+    $global:otmFixture_state.downloadStatus='200';$global:otmFixture_state.downloadExit=22
+    RejectPublished 'Download failed'
+    $global:otmFixture_state.downloadExit=0
     $global:otmFixture_state.downloadException=$true
     RejectPublished 'Download invocation failed'
     $global:otmFixture_state.downloadException=$false
     $global:otmFixture_state.badZip=$true
     RejectPublished 'Artifact archive hash mismatch'
     $global:otmFixture_state.badZip=$false
+    # 実ZIPのdigestが承認値に一致しても内部manifestが不一致なら停止する。
+    $badEvidence=Join-Path $fixture 'bad-manifest'
+    Copy-Item -LiteralPath $evidence -Destination $badEvidence -Recurse
+    $wrongManifest=$manifest.Clone()
+    $wrongManifest.bodyHash=('f'*64)
+    $wrongManifest | ConvertTo-Json -Depth 40 | Set-Content -LiteralPath (Join-Path $badEvidence 'manifest.json')
+    $goodZip=$global:otmFixture_state.zip
+    $global:otmFixture_state.zip=Join-Path $fixture 'wrong-manifest.zip'
+    Compress-Archive -Path (Join-Path $badEvidence '*') -DestinationPath $global:otmFixture_state.zip
+    $wrongDigest='sha256:'+(Get-FileHash -LiteralPath $global:otmFixture_state.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    $wrongPublish=$publish.Clone();$wrongPublish.artifactDigest=$wrongDigest
+    $wrongAudit=NewComment @{result='A';commit=$global:otmFixture_sha;releaseId=42;runId=500;runAttempt=1;artifactId=600;artifactDigest=$wrongDigest} 2 ($now.AddMinutes(-10)) 'OTM-RELEASE-AUDIT'
+    $global:otmFixture_state.comments=@($prepare,$wrongAudit,(NewComment $wrongPublish 3 ($now.AddMinutes(-5))))
+    $global:otmFixture_state.artifact.digest=$wrongDigest
+    RejectPublished 'Approved candidate manifest mismatch'
+    $global:otmFixture_state.zip=$goodZip
+    $global:otmFixture_state.comments=@($prepare,$audit,$pc)
+    $global:otmFixture_state.artifact.digest=$digest
     $global:otmFixture_state.badDownload=$true
     RejectPublished 'Downloaded asset mismatch'
     $global:otmFixture_state.badDownload=$false
