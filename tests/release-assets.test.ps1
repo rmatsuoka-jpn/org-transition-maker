@@ -107,6 +107,29 @@ Must-Reject { Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2' }
 $release.assets=@($assets)+@($assets[0])
 Must-Reject { Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2' }
 Write-Output 'PASS strict two assets and approved candidate identity'
+$release.assets=$assets
+$lf="approved`nnotes`n"
+$crlf=$lf.Replace("`n","`r`n")
+$approvedBodyHash=Get-TextSha256 $lf
+$pub=@{draft=$false;prerelease=$false;immutable=$true;body=$lf;name='v2.0.2';assets=$assets}
+if((Get-ReleaseBodyComparison $pub $approvedBodyHash -Published).method -cne 'exact'){throw 'Published LF rejected.'}
+$pub.body=$crlf
+Must-Reject { Assert-TwoAssets $pub $hashes $approvedBodyHash 'v2.0.2' }
+$null=Assert-TwoAssets $pub $hashes $approvedBodyHash 'v2.0.2' -Published
+if((Get-ReleaseBodyComparison $pub $approvedBodyHash -Published).method -cne 'CRLF-only'){throw 'CRLF comparison missing.'}
+foreach($bad in @("approved`r`nnotes`n","approved`rnotes`r`n",($crlf+"`r`n"),($crlf.Replace('notes','notes ')),($crlf.Replace('notes','nótes')),($crlf.Replace('notes','https://example.invalid')),($crlf.Replace('notes',('a'*64))))){
+    $pub.body=$bad
+    Must-Reject { Assert-TwoAssets $pub $hashes $approvedBodyHash 'v2.0.2' -Published }
+}
+$pub.body=$crlf
+foreach($key in @('draft','prerelease','immutable')){
+    $pub[$key]=!$pub[$key]
+    Must-Reject { Assert-TwoAssets $pub $hashes $approvedBodyHash 'v2.0.2' -Published }
+    $pub[$key]=!$pub[$key]
+}
+$pub.name='wrong title'
+Must-Reject { Assert-TwoAssets $pub $hashes $approvedBodyHash 'v2.0.2' -Published }
+Write-Output 'PASS published-only CRLF comparison and strict raw/state/title rejection'
 $path='.github/workflows/verify.yml'
 $run1=[pscustomobject]@{id=1;run_number=1;run_attempt=1;head_sha=$commit;head_branch='main';path=$path;event='push';status='completed';conclusion='success'}
 $run2=$run1.PSObject.Copy();$run2.id=2;$run2.run_number=2;$run2.conclusion='failure'
