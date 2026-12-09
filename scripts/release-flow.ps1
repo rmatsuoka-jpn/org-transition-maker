@@ -70,14 +70,49 @@ function GetRun([string]$Sha,[string]$Name,[switch]$AllowManual) {
 function HashFile([string]$Path) {
     (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
-function Download([string]$Url,[string]$Path,[switch]$Authenticated) {
+# 用途別の固定宛先と認証境界。curlの生出力はログに流さない。
+function Download([ValidateSet('Pages','ReleaseAsset','ApprovedArtifact')][string]$Purpose,[string]$Url,[string]$Path) {
     if(Test-Path -LiteralPath $Path) { throw 'Download target exists.' }
-    $args=@('--fail','--silent','--show-error','--location','--max-time','90','--proto','=https','--proto-redir','=https','--output',$Path)
-    if($Authenticated) {
-        if(!$env:GH_TOKEN -or !$Url.StartsWith("https://api.github.com/repos/$repo/")) { throw 'Invalid authenticated download.' }
-        $args+=@('--header',"Authorization: Bearer $env:GH_TOKEN",'--header','Accept: application/octet-stream')
+    $leaf=Split-Path -Leaf $Path
+    $id='public'
+    $accept=$null
+    switch -CaseSensitive ($Purpose) {
+        'Pages' {
+            $base='https://rmatsuoka-jpn.github.io/org-transition-maker/'
+            if(!(($Url -ceq $base -and $leaf -ceq 'pages-index.html') -or
+                ($Url -ceq ($base+'org-transition-maker.html') -and $leaf -ceq 'pages-org-transition-maker.html'))) { throw 'Invalid Pages download.' }
+        }
+        'ReleaseAsset' {
+            if($Url -cnotmatch '^https://api\.github\.com/repos/rmatsuoka-jpn/org-transition-maker/releases/assets/([1-9][0-9]*)$' -or
+                $leaf -cnotin @('org-transition-maker.html','manual.pdf')) { throw 'Invalid release asset download.' }
+            $id=$Matches[1];$accept='application/octet-stream'
+        }
+        'ApprovedArtifact' {
+            if($Url -cnotmatch '^https://api\.github\.com/repos/rmatsuoka-jpn/org-transition-maker/actions/artifacts/([1-9][0-9]*)/zip$' -or
+                $leaf -cne 'approved-artifact.zip') { throw 'Invalid approved artifact download.' }
+            $id=$Matches[1];$accept='application/vnd.github+json'
+        }
+        default { throw 'Invalid download purpose.' }
     }
-    Run 'curl' ($args+@($Url)) | Out-Null
+    $arguments=@('--fail','--silent','--show-error','--location','--max-time','90','--proto','=https','--proto-redir','=https','--output',$Path,'--write-out','%{http_code}')
+    if($accept) {
+        if(!$env:GH_TOKEN) { throw 'Missing download authentication.' }
+        $arguments+=@('--header',"Authorization: Bearer $env:GH_TOKEN",'--header',"Accept: $accept")
+    }
+    Write-Host "Download purpose=$Purpose id=$id stage=start"
+    $status='unknown';$exitCode=-1
+    $PSNativeCommandUseErrorActionPreference=$false
+    try {
+        $result=@(& curl @arguments $Url 2>&1)
+        $exitCode=[int]$LASTEXITCODE
+        $codes=@($result | Where-Object { $_ -is [string] -and $_ -cmatch '^[0-9]{3}$' })
+        if($codes.Count -eq 1) { $status=$codes[0] }
+    } catch {
+        Write-Host "Download purpose=$Purpose id=$id stage=failed status=unknown exit=-1"
+        throw 'Download invocation failed.'
+    }
+    Write-Host "Download purpose=$Purpose id=$id stage=end status=$status exit=$exitCode"
+    if($exitCode -ne 0 -or $status -cne '200' -or !(Test-Path -LiteralPath $Path -PathType Leaf)) { throw 'Download failed or final HTTP status is not 200.' }
 }
 function FetchCommit([string]$Sha) {
     if($Sha -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid commit.' }
@@ -97,8 +132,8 @@ function VerifyPages([string]$Sha,[string]$Directory,[switch]$AllowManual) {
     $base='https://rmatsuoka-jpn.github.io/org-transition-maker/'
     $index=Join-Path $Directory 'pages-index.html'
     $html=Join-Path $Directory 'pages-org-transition-maker.html'
-    Download $base $index
-    Download ($base+'org-transition-maker.html') $html
+    Download Pages $base $index
+    Download Pages ($base+'org-transition-maker.html') $html
     if((HashFile $index) -cne $expected -or (HashFile $html) -cne $expected) { throw 'Pages content mismatch.' }
     AssertMain $Sha
     $after=GetRun $Sha 'pages.yml' -AllowManual:$AllowManual
@@ -169,7 +204,7 @@ function AssertPublishedApproval($Approval,$Prepare,$Candidate,$Comments,$Releas
         if($artifact.id -ne $rec.artifactId -or $artifact.digest -cne $rec.artifactDigest -or $artifact.workflow_run.id -ne $rec.runId -or
             $artifact.workflow_run.head_sha -cne $Commit -or $artifact.expired -or ([DateTimeOffset]$artifact.expires_at) -ne ([DateTimeOffset]$rec.artifactExpiresAt)) { throw 'Artifact metadata mismatch.' }
         $zip=Join-Path $WorkDir 'approved-artifact.zip'
-        Download "https://api.github.com/repos/$repo/actions/artifacts/$($rec.artifactId)/zip" $zip -Authenticated
+        Download ApprovedArtifact "https://api.github.com/repos/$repo/actions/artifacts/$($rec.artifactId)/zip" $zip
         if(('sha256:'+(HashFile $zip)) -cne $rec.artifactDigest) { throw 'Artifact archive hash mismatch.' }
         $z=[IO.Compression.ZipFile]::OpenRead($zip)
         try {
@@ -301,19 +336,27 @@ try {
         $verify=$manifest.verify
         $pages=VerifyPages (RemoteMain) (Join-Path $work 'pages') -AllowManual
     } elseif($refs.Count -ne 0) { throw 'Unexpected draft tag.' }
-    $snap=Assert-TwoAssets $rel $candidate.hashes $candidate.bodyHash $candidate.title
+    $published=($Mode -ceq 'VerifyPublished')
+    $snap=Assert-TwoAssets $rel $candidate.hashes $candidate.bodyHash $candidate.title -Published:$published
+    $bodyBefore=Get-ReleaseBodyComparison $rel $candidate.bodyHash -Published:$published
+    if($published) { Write-Host "Release body stage=before rawSha256=$($bodyBefore.rawHash) approvedSha256=$($candidate.bodyHash) comparison=$($bodyBefore.method)" }
     if($Mode -ceq 'Prepare') { Assert-CandidateAssets $snap $created.assets }
     if($Mode -ceq 'VerifyPublished') { Assert-CandidateAssets $snap $manifest.assets }
     if(Test-Path -LiteralPath $EvidenceDir) { throw 'Evidence directory already exists.' }
     New-Item -ItemType Directory -Path $EvidenceDir | Out-Null
     foreach($name in @('org-transition-maker.html','manual.pdf')) {
         $out=Join-Path $EvidenceDir $name
-        Download "https://api.github.com/repos/$repo/releases/assets/$($snap[$name].id)" $out -Authenticated
+        Download ReleaseAsset "https://api.github.com/repos/$repo/releases/assets/$($snap[$name].id)" $out
         if((HashFile $out) -cne $candidate.hashes[$name] -or (Get-Item -LiteralPath $out).Length -ne $snap[$name].size) { throw 'Downloaded asset mismatch.' }
     }
     $after=GetRelease $ReleaseId $tag
     if($after.draft -ne $rel.draft -or $after.prerelease -ne $rel.prerelease -or $after.target_commitish -cne $Commit -or $after.immutable -ne $rel.immutable) { throw 'Release state changed.' }
-    Assert-CandidateAssets (Assert-TwoAssets $after $candidate.hashes $candidate.bodyHash $candidate.title) $snap
+    Assert-CandidateAssets (Assert-TwoAssets $after $candidate.hashes $candidate.bodyHash $candidate.title -Published:$published) $snap
+    $bodyAfter=Get-ReleaseBodyComparison $after $candidate.bodyHash -Published:$published
+    if($published) {
+        Write-Host "Release body stage=after rawSha256=$($bodyAfter.rawHash) approvedSha256=$($candidate.bodyHash) comparison=$($bodyAfter.method)"
+        if($bodyBefore.rawHash -cne $bodyAfter.rawHash) { throw 'Raw release body changed during verification.' }
+    }
     $afterRefs=@(Tags $tag)
     if($afterRefs.Count -ne $refs.Count -or ($refs.Count -eq 1 -and (PeelTag $afterRefs[0].object) -cne (PeelTag $refs[0].object))) { throw 'Tag state changed.' }
     AssertMain $pages.sha
