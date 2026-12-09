@@ -72,7 +72,7 @@ BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node tests/brow
 生成バイナリの永続登録は#142で小型合成PNG（79 bytes）のみ実証済み。create_blob(base64)等で登録・再取得hash一致を確認したが、生成コンテナから実用サイズPDF/DOCXを直接転送する経路は未実証。CI生成artifactを優先し、必要な永続登録は従来の手動手段を維持する。詳細・採否は#142を正とする。
 
 ## 確認範囲
-現行関数テスト7ファイル（#145のCI集計テストを含む）、配布資産非破壊・CI依存監査、オフラインfile://で初回案内・チュートリアル・内蔵見本、タイトル編集、移管リンク作成、Undo/Redo、JSON実ダウンロードと再読込、都市サンプル、プレビュー、PNG/SVG実出力、狭幅・例外・外部通信・CSP。スクリーンショットは目視で日本語グリフ・重なり・文字切れを確認する。図内部のすべての組合せ・実機Office/印刷までは保証しない。既存の重点確認方針を維持する。
+verify.ymlで指定するNode.js自動テスト（2026-12-09時点で7ファイル、#145のCI集計テストを含む）、配布資産非破壊・CI依存監査、オフラインfile://で初回案内・チュートリアル・内蔵見本、タイトル編集、移管リンク作成、Undo/Redo、JSON実ダウンロードと再読込、都市サンプル、プレビュー、PNG/SVG実出力、狭幅・例外・外部通信・CSP。スクリーンショットは目視で日本語グリフ・重なり・文字切れを確認する。図内部のすべての組合せ・実機Office/印刷までは保証しない。既存の重点確認方針を維持する。
 
 ## 初回の実測記録（2026-12-04 JST）
 PR [#69](https://github.com/rmatsuoka-jpn/org-transition-maker/pull/69) の初回HEAD `623380c20f7a4c66432a7f603ff8a6b7a63edf82` を [run 47221354879](https://github.com/rmatsuoka-jpn/org-transition-maker/actions/runs/47221354879) で検証した。すべてのジョブ・ステップが成功。GitHubプラグインのtree/commit/ref更新、ドラフトPR作成、run・job・ログ・artifactの取得、ChatGPT環境でのZIP展開と画像確認を実施。Codexへの引継ぎは不要だった。
