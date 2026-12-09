@@ -48,6 +48,8 @@ pwsh -NoProfile -File scripts/release.ps1 -Mode PrepareManual -FromVersion 1.0.1
 - 独立配布監査A判定後、公開直前のmain・候補Release/asset ID、実ファイルhash、本文・タグ状態・immutable設定を再確認。必要ならVerifyDraft。候補変更は再照合・再承認。確認とクリックの間の競合窓は残り、concurrencyは他の手動/API操作をロックしない。
 - 管理者の正式公開承認を別途得てAIが公開前に記録。管理者が対象IDのdraftのみGitHub画面で公開する。自動公開、既存資産編集・削除は禁止。
 - release:publishedでVerifyPublishedが自動起動する。実Release/tag/commit・immutable=true、事前承認manifest、2添付・本文・実ダウンロード、Pagesを読み取り照合。旧正式Releaseは既知ID/tag/commit、pre-releaseは実API属性で対象外。NOT_APPLICABLEは照合成功ではない。
+- 2添付の取得は用途別の固定宛先・認証を用いる。Release assetは application/octet-stream、承認artifact ZIPは application/vnd.github+json、Pagesは認証なし。HTTPSのみ、最終HTTP 200・終了コード0と実バイト照合を必須とし、安全な用途・ID・段階・status・exitのみを診断に残す。
+- 2添付の公開後本文は元の承認bodyHashとのraw一致を基本とする。非draft・非prerelease・immutableのVerifyPublishedに限り、全改行がCRLFでCRLF→LFのみの変換後hashが承認値と一致する場合も許容する。前後raw hash一致を要求し、混在・孤立CR・文字差・前後変化は拒否する。release.jsonは生の本文、manifestは元の承認bodyHashを保持する。前後raw hash・承認hash・比較方式をログに残し、AIは独立照合する。公開前・旧3/4添付の厳格契約は変更しない。
 - AIが自動runの存在、最終conclusion=success、VERIFIED_PUBLISHED、実artifactとhashを確認。未起動/失敗/取消/欠落は未確認として完了保留。同じ承認済み完全SHAとRelease IDを指定しmainからVerifyPublishedを手動実行できる（同一の検証契約、公開後はmainの実行SHAが承認SHAと異なってもよい）。本番イベント不発の理由・代替・管理者判断を記録し、自動化成功と混同しない。公開後不一致は原因調査・新しい版等を別判断。既存公開資産は変更しない。
 - mainが進んだ場合、正式配布の照合は元の承認SHA、Pagesは現在mainの成功run/attemptと両URL実バイトで別判定する。deployment IDの同一性は保証しない。最新run失敗/待ち・途中進行・不一致は保留。承認時のpush CI/Pages証跡を手動runで代用しない。
 - 最新版APIが対象Release ID/tagを返し、latest/downloadの両添付がHTTP 200かつ承認hash一致であることをAIが確認。初回新契約の公開成功まではREADMEのPDF導線をlatest Assetsと旧版明示リンクにし、存在しない固定名へリンクしない。初回照合後に通常文書PRへ統合可能な承認済み更新で固定名PDFリンクを有効化し、切替後にlatestと両実リンクを再確認する。不一致時は切替を止める。
