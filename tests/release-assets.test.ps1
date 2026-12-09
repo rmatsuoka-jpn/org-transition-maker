@@ -106,7 +106,6 @@ $assets=$release.assets; $release.assets=@($assets[0])
 Must-Reject { Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2' }
 $release.assets=@($assets)+@($assets[0])
 Must-Reject { Assert-TwoAssets $release $hashes $bodyHash 'v2.0.2' }
-Write-Output 'PASS strict two assets and approved candidate identity'
 $release.assets=$assets
 $lf="approved`nnotes`n"
 $crlf=$lf.Replace("`n","`r`n")
@@ -129,7 +128,8 @@ foreach($key in @('draft','prerelease','immutable')){
 }
 $pub.name='wrong title'
 Must-Reject { Assert-TwoAssets $pub $hashes $approvedBodyHash 'v2.0.2' -Published }
-Write-Output 'PASS published-only CRLF comparison and strict raw/state/title rejection'
+Write-Output 'DETAIL published-only CRLF comparison and strict raw/state/title rejection'
+Write-Output 'PASS strict two assets and approved candidate identity'
 $path='.github/workflows/verify.yml'
 $run1=[pscustomobject]@{id=1;run_number=1;run_attempt=1;head_sha=$commit;head_branch='main';path=$path;event='push';status='completed';conclusion='success'}
 $run2=$run1.PSObject.Copy();$run2.id=2;$run2.run_number=2;$run2.conclusion='failure'
