@@ -57,6 +57,11 @@ async function main() {
       await click('[data-menu="' + m + '"]');
       if(s==='#btnCopy'||s==='#btnNextCurrent')await openGroup('menuHandover');
       await click(s);
+      if(s==='#btnPrint'&&await page.locator('#actionDlg[open] [data-choice="print"]').count()){
+        assert((await page.locator('#actionSummary').innerText()).includes('従来の経路'));
+        report.accessFallbackPrint=(report.accessFallbackPrint||0)+1;
+        await page.locator('#actionDlg[open] [data-choice="print"]').click();
+      }
     };
     const snap = async name => {
       await page.evaluate(() => document.fonts.ready);
@@ -1564,8 +1569,8 @@ async function main() {
         const circles=groups.flatMap(e=>[...e.querySelectorAll('circle')]),heads=groups.flatMap(e=>[...e.querySelectorAll('polygon')]);
         const near=(v,w)=>Math.abs(v-w)<.1;
         return {count:links.length,from:link?.fromId,to:link?.toId,kinds:link?[link.fromKind,link.toKind]:[],
-          start:!!a&&circles.some(e=>near(+e.getAttribute('cx'),a.x+3)&&near(+e.getAttribute('cy'),a.y)),
-          end:!!b&&heads.some(e=>{const [x,y]=e.getAttribute('points').trim().split(/\s+/)[0].split(',').map(Number);return near(x,b.x-3)&&near(y,b.y);}),
+          start:!!a&&circles.some(e=>near(+e.getAttribute('cx'),a.x+3)&&(+e.getAttribute('cy')>=a.top+6&&+e.getAttribute('cy')<=a.bottom-6)),
+          end:!!b&&heads.some(e=>{const [x,y]=e.getAttribute('points').trim().split(/\s+/)[0].split(',').map(Number);return near(x,b.x-3)&&y>=b.top+6&&y<=b.bottom-6;}),
           paths:groups.flatMap(e=>[...e.querySelectorAll('path')]).filter(e=>e.getAttribute('stroke')!=='transparent').map(e=>e.getAttribute('d')),
           editable:groups.some(e=>e.dataset.kind==='link'||e.querySelector('[data-kind="link"]')),
           legend:layout.legendUsed.has('organization-outer'),
@@ -1601,6 +1606,7 @@ async function main() {
         await printPage.evaluate(s=>{window.print=()=>{};setState(structuredClone(s));renderAll();},after);
         await printPage.evaluate(()=>document.fonts.ready);
         await printPage.evaluate(()=>doPrint());
+        if(await printPage.locator('#actionDlg[open] [data-choice="print"]').count())await printPage.locator('#actionDlg[open] [data-choice="print"]').click();
         const printAgain=await printPage.locator('#printArea .printPage').evaluateAll(els=>els.map(el=>el.innerHTML));
         assert.deepEqual(printAgain,print);
         await printPage.pdf({path:path.join(out,'134-print.pdf'),preferCSSPageSize:true,printBackground:true});
@@ -1637,6 +1643,266 @@ async function main() {
       assert.equal(await page.evaluate(()=>buildSvg('edit').interactionLinks.filter(l=>l.placement).length),1);
       assert.equal(await page.evaluate(()=>JSON.stringify([state,undoStack,redoStack,lastSnap,dirty,localStorage.getItem(STORE_KEY)])),foldSnapshot);
       pass('#134 P2-01 片側・両側折りたたみ・省略件数・展開・正本と出力不変');
+    }
+
+    // #136：実ブラウザの原事象、明示・導出混在、実際に異なる頁の組織リンク。
+    {
+      const fixture=await page.evaluate(()=>{
+        const s=defaultState(),a=mkNode(2,'架空A部'),b=mkNode(2,'架空B部');
+        const section=name=>{const n=mkNode(3,name);n.children=[mkNode(4,'架空係')];return n;};
+        const moved=section('架空移管課');a.children=[moved,section('架空残留課')];b.children=[section('架空受入課')];s.current=[a,b];
+        const copy=schema7PlanCopy(s),dest=copy.revised.find(n=>n.originId===b.id),src=copy.revised.find(n=>n.originId===a.id),target=src.children.shift();
+        dest.children.unshift(target);Object.assign(copy.meta.settings,{visibleLayers:[true,true,true,true,false,true],alignLevel:3,arrowStyle:'curve'});
+        setState(copy);ui.selected=null;ui.multi=[];setPanelOpen(false);renderAll();setZoom(.65);
+        return {data:structuredClone(copy),from:moved.id,to:target.id};
+      });
+      report.routing136=[];
+      for(const style of ['curve','straight','elbow']){
+        const result=await page.evaluate(({style,from,to})=>{
+          state.meta.settings.arrowStyle=style;ui.selected=null;renderAll();
+          const view=buildSvg('edit'),out=buildSvg('export'),base=buildSvg('export',{accessBaseline:true});
+          const link=view.interactionLinks.find(l=>l.placement&&l.fromId===from&&l.toId===to),a=view.anchors.org[from],b=view.anchors.org[to];
+          const groups=[...document.querySelectorAll('#diagram [data-rel-kind="arrow"]')].filter(e=>link&&JSON.parse(e.dataset.relLinks).includes(link.id));
+          const start=groups.flatMap(e=>[...e.querySelectorAll('circle')]).find(e=>Math.abs(+e.getAttribute('cx')-a.x-3)<.1);
+          const end=groups.flatMap(e=>[...e.querySelectorAll('polygon')]).map(e=>e.getAttribute('points').trim().split(/\s+/)[0].split(',').map(Number)).find(p=>Math.abs(p[0]-b.x+3)<.1);
+          return {style,start:start?Math.abs(+start.getAttribute('cy')-a.y):0,end:end?Math.abs(end[1]-b.y):0,
+            width:out.W,baseWidth:base.W,fallback:!!out.accessFallback,retries:out.accessStats?.retries,links:view.interactionLinks.length,
+            editable:groups.some(e=>e.dataset.kind==='link'||e.querySelector('[data-kind="link"]')),svg:out.svg};
+        },{style,from:fixture.from,to:fixture.to});
+        assert(result.start>=8&&result.end>=8&&!result.fallback&&result.links===1&&!result.editable);
+        assert(result.width-result.baseWidth<=48&&result.retries<=4&&!result.svg.includes('data-kind='));
+        await fs.writeFile(path.join(out,'136-'+style+'.svg'),result.svg);
+        delete result.svg;report.routing136.push(result);
+      }
+      await page.evaluate(()=>{state.meta.settings.arrowStyle='curve';renderAll();});
+      await snap('136-original-improved');
+      const svg=await download('mExport','#btnSvg','136-original.svg');
+      assert(svg.toString('utf8').includes('組織自体・'));
+      const png=await download('mExport','#btnPng','136-original.png');
+      assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+      const mixed=await page.evaluate(f=>{
+        const next=structuredClone(f.data),id=newObjectId(next);
+        next.links.push({id,fromId:f.from,toId:f.to,relation:'coverage',color:''});
+        setState(next);ui.selected=null;setPanelOpen(false);renderAll();setZoom(.65);return {id,data:structuredClone(next)};
+      },fixture);
+      const actualPoint=async(id,side)=>page.evaluate(({id,side})=>{
+        const paths=[...document.querySelectorAll('#diagram .linkhit')].filter(e=>e.dataset.id===id);
+        const p=side==='a'?paths[0]:paths.at(-1);if(!p)return null;
+        const nums=p.getAttribute('d').match(/-?\d+(?:\.\d+)?/g)?.map(Number)||[];
+        if(nums.length<8)return null;
+        const point=new DOMPoint((nums[2]+nums[4])/2,(nums[3]+nums[5])/2).matrixTransform(p.getScreenCTM());
+        const target=document.elementFromPoint(point.x,point.y)?.closest('[data-kind]');
+        return {x:point.x,y:point.y,id:target?.dataset.id,kind:target?.dataset.kind};
+      },{id,side});
+      for(const style of ['curve','straight','elbow']){
+        await page.evaluate(style=>{state.meta.settings.arrowStyle=style;ui.selected=null;setPanelOpen(false);renderAll();setZoom(.65);},style);
+        const layout=await page.evaluate(()=>{const p=buildSvg('edit');return {fallback:!!p.accessFallback,changed:p.accessPlan?.changed,links:p.interactionLinks.length,placement:p.interactionLinks.filter(l=>l.placement).length};});
+        assert(!layout.fallback&&layout.changed&&layout.links===2&&layout.placement===1,'#136 通常混在で改善を断念しない');
+        const before=await snapshot();
+        for(const side of ['a','b']){
+          let p=await actualPoint(mixed.id,side);
+          assert(p&&p.id===mixed.id&&p.kind==='link','#136 実アクセス中央の当たり判定 '+style+' '+side);
+          await page.mouse.click(p.x,p.y);assert.equal(await page.evaluate(()=>ui.selected?.id),mixed.id);
+          await page.evaluate(()=>{ui.selected=null;setPanelOpen(false);renderAll();});
+          p=await actualPoint(mixed.id,side);assert(p&&p.id===mixed.id);
+          await page.mouse.click(p.x,p.y,{button:'right'});assert.equal(await page.evaluate(()=>ui.selected?.id),mixed.id);
+          await page.keyboard.press('Escape');
+          await page.evaluate(()=>{ui.selected=null;setPanelOpen(false);renderAll();});
+        }
+        assert.deepEqual(await snapshot(),before);
+      }
+      await snap('136-mixed');
+      // 明示リンク2本の実操作。導出混在とは別条件。
+      const two=await page.evaluate(()=>{
+        const d=defaultState(),a=mkNode(2,'架空A部'),b=mkNode(2,'架空B部');
+        const section=name=>{const n=mkNode(3,name);n.children=[mkNode(4,'架空係')];return n;};
+        const m=section('架空移管課');a.children=[m,section('架空残留課')];b.children=[section('架空受入課'),section('架空受入課2')];d.current=[a,b];
+        const s=schema7PlanCopy(d),dest=s.revised.find(n=>n.originId===b.id);
+        for(const n of dest.children)s.links.push({id:newObjectId(s),fromId:m.id,toId:n.id,relation:'organization',color:''});
+        Object.assign(s.meta.settings,{visibleLayers:[true,true,true,true,false,true],alignLevel:3});
+        setState(s);ui.selected=null;setPanelOpen(false);renderAll();setZoom(.65);return s.links.map(l=>l.id);
+      });
+      for(const style of ['curve','straight','elbow']){
+        await page.evaluate(style=>{state.meta.settings.arrowStyle=style;ui.selected=null;setPanelOpen(false);renderAll();setZoom(.65);},style);
+        const before=await snapshot();
+        assert(await page.evaluate(()=>{const p=buildSvg('edit');return !p.accessFallback&&p.accessPlan?.changed&&p.interactionLinks.length===2;}),'#136 明示2本の通常改善 '+style);
+        for(const id of two)for(const side of ['a','b']){
+          let p=await actualPoint(id,side);assert(p?.id===id&&p.kind==='link','#136 近接明示の実当たり '+style+' '+side);
+          await page.mouse.click(p.x,p.y);assert.equal(await page.evaluate(()=>ui.selected?.id),id);
+          await page.evaluate(()=>{ui.selected=null;setPanelOpen(false);renderAll();});
+          p=await actualPoint(id,side);assert(p?.id===id);
+          await page.mouse.click(p.x,p.y,{button:'right'});assert.equal(await page.evaluate(()=>ui.selected?.id),id);
+          await page.keyboard.press('Escape');await page.evaluate(()=>{ui.selected=null;setPanelOpen(false);renderAll();});
+        }
+        assert.deepEqual(await snapshot(),before);
+      }
+      await snap('136-two-explicit');
+      // P3: 既存の明示2本fixtureで増分あり成功（再試行上限近傍）と別高さ直線を固定。
+      const boundary=await page.evaluate(()=>{
+        state.meta.settings.arrowStyle='straight';ui.selected=null;renderAll();
+        const saved=JSON.stringify(state),base=buildSvg('export',{accessBaseline:true}),next=buildSvg('export');
+        const extra=Object.entries(next.structureWidths).flatMap(([side,values])=>values.map((v,i)=>Math.max(0,v-base.structureWidths[side][i])));
+        const view=buildSvg('edit'),different=view.interactionLinks.some(l=>view.anchors.org[l.fromId]?.y!==view.anchors.org[l.toId]?.y);
+        const measure=baseline=>{const start=performance.now();for(let i=0;i<5;i++)buildSvg('export',baseline?{accessBaseline:true}:{});return (performance.now()-start)/5;};
+        return {fallback:!!next.accessFallback,retries:next.accessStats?.retries,attempts:next.accessStats?.attempts,extra,
+          width:next.W-base.W,different,baseMs:measure(true),nextMs:measure(false),same:JSON.stringify(state)===saved};
+      });
+      assert(!boundary.fallback&&boundary.width>0&&boundary.width<=48&&boundary.retries>=3&&boundary.retries<=4&&boundary.extra.every(v=>v<=24)&&boundary.extra.reduce((a,b)=>a+b,0)<=48&&boundary.different&&boundary.same,'#136 P3 増分あり上限近傍・別高さ直線');
+      assert([boundary.baseMs,boundary.nextMs].every(v=>Number.isFinite(v)&&v>=0),'#136 P3 実測時間');
+      report.routing136Boundary=boundary;
+      // 付箋・係括弧・箱のある同一図で、既存の操作対象を維持する。
+      const protectedFixture=await page.evaluate(()=>{
+        const d=defaultState(),a=mkNode(2,'架空A部'),b=mkNode(2,'架空B部'),c=mkNode(2,'架空C部');
+        const section=name=>{const n=mkNode(3,name);n.children=[mkNode(4,'架空係')];return n;};
+        const m=section('架空移管課'),n=section('架空保護課'),team=n.children[0];team.children=[mkNode(5,'架空業務')];
+        a.children=[m,section('架空残留課')];b.children=[section('架空受入課')];c.children=[n];d.current=[a,b,c];
+        const s=schema7PlanCopy(d),dest=s.revised.find(n=>n.originId===b.id),src=s.revised.find(n=>n.originId===a.id),ct=s.revised.find(n=>n.originId===c.id).children[0].children[0];
+        dest.children.unshift(src.children.shift());
+        const linkId=newObjectId(s);s.links.push({id:linkId,fromId:team.id,toId:ct.id,relation:'coverage',color:''});
+        const noteId=newObjectId(s);s.notes.push({id:noteId,targetId:team.id,text:'架空メモ',color:'yellow'});
+        Object.assign(s.meta.settings,{visibleLayers:[true,true,true,true,true,true],alignLevel:3,arrowStyle:'straight',includeNotes:true});
+        setState(s);ui.selected=null;ui.multi=[];setPanelOpen(false);renderAll();setZoom(.5);
+        const view=buildSvg('edit'),out=buildSvg('export');
+        return {linkId,noteId,boxId:m.id,ok:!view.accessFallback&&view.accessPlan?.changed&&!out.accessFallback&&out.legendUsed.has('team-inner')&&out.legendUsed.has('note')&&view.interactionLinks.some(l=>l.placement)};
+      });
+      assert(protectedFixture.ok,'#136 P3 付箋・係括弧のある通常改善');
+      const protectedBefore=await snapshot();
+      for(const [kind,id] of [['note',protectedFixture.noteId],['node',protectedFixture.boxId]]){
+        await page.locator('#diagram rect[data-kind="'+kind+'"][data-id="'+id+'"]:not(.hitpad)').click();
+        assert.deepEqual(await page.evaluate(()=>ui.selected),{kind,id});
+        await page.evaluate(()=>{ui.selected=null;setPanelOpen(false);renderAll();});
+      }
+      // 係包括の実線中心のクリックで別の移管リンクに吸われないことを確認。
+      const coverage=page.locator('#diagram .linkhit[data-id="'+protectedFixture.linkId+'"]').first();
+      await coverage.scrollIntoViewIfNeeded();
+      const coveragePoint=await coverage.evaluate(p=>{const q=p.getPointAtLength(p.getTotalLength()/2),v=new DOMPoint(q.x,q.y).matrixTransform(p.getScreenCTM());return {x:v.x,y:v.y,id:document.elementFromPoint(v.x,v.y)?.closest('[data-kind]')?.dataset.id};});
+      assert.equal(coveragePoint.id,protectedFixture.linkId);
+      await page.mouse.click(coveragePoint.x,coveragePoint.y);
+      assert.equal(await page.evaluate(()=>ui.selected?.id),protectedFixture.linkId);
+      assert.deepEqual(await snapshot(),protectedBefore);
+      await snap('136-protected-operations');
+      pass('#136 P3 増分あり上限近傍・時間比較・付箋・箱・係包括の実操作');
+      pass('#136 近接明示2本の3線種・左右の実クリック/右クリック');
+      // 別帯の固定直線がアクセス境界へ侵入する実スキーマ7合成例。
+      const fixedBoundary=await page.evaluate(()=>{
+        const d=defaultState();
+        const section=name=>{const n=mkNode(3,name),t=mkNode(4,'架空係');t.children=[mkNode(5,'架空業務')];n.children=[t];return n;};
+        for(let i=0;i<15;i++){const p=mkNode(2,'架空部'+i);p.children=[section('架空課'+i),section('架空残留課'+i)];d.current.push(p);}
+        const s=schema7PlanCopy(d);
+        s.revised[2].children.unshift(s.revised[1].children.shift());
+        const target=section('架空新規課');s.revised[0].children.push(target);
+        s.links.push({id:newObjectId(s),fromId:d.current[14].children[0].children[0].children[0].id,toId:target.children[0].children[0].id,relation:'individual',color:''});
+        Object.assign(s.meta.settings,{visibleLayers:[true,true,true,true,true,true],alignLevel:3,arrowStyle:'straight'});
+        setState(schema7Parse(JSON.stringify(s)));
+        ui.selected=null;ui.multi=[];setPanelOpen(false);renderAll();
+        const saved=JSON.stringify(state);
+        const modes=['edit','preview','export'].map(mode=>{
+          const base=buildSvg(mode,{accessBaseline:true}),out=buildSvg(mode);
+          return {mode,fallback:!!out.accessFallback,reason:out.accessStats?.reason,same:out.svg===base.svg&&out.W===base.W&&out.H===base.H};
+        });
+        return {modes,unchanged:saved===JSON.stringify(state)};
+      });
+      assert(fixedBoundary.unchanged&&fixedBoundary.modes.every(v=>v.fallback&&v.reason==='fixed-boundary'&&v.same),'#136 固定直線の境界競合は画面・プレビュー・出力で完全復帰');
+      report.routing136FixedBoundary=fixedBoundary;
+      await snap('136-fixed-boundary-fallback');
+      pass('#136 固定直線境界の別帯実例・完全復帰と正本保護');
+      // 密集例は全頁を基準へ戻し、印刷前の選択を実UIで確認する。
+      const densePrint=await page.evaluate(f=>{
+        const s=structuredClone(f.data),dest=s.revised.at(-1);
+        for(let i=0;i<6;i++){const n=mkNode(3,'架空密集先'+i);n.children=[mkNode(4,'架空係')];dest.children.push(n);s.links.push({id:newObjectId(s),relation:'organization',fromId:f.from,toId:n.id,color:''});}
+        setState(s);ui.selected=null;setPanelOpen(false);renderAll();
+        const base=makePrintPagesBase(),out=makePrintPages();window.__print136=0;window.print=()=>{window.__print136++;};
+        return {pages:out?.length,all:!!base&&out?.length===base.length&&out.every((p,i)=>p.accessFallback&&p.svg===base[i].svg&&p.W===base[i].W&&p.H===base[i].H)};
+      },fixture);
+      assert(densePrint.pages>1&&densePrint.all,'#136 密集印刷全頁が基準一致');
+      const denseBefore=await snapshot();
+      await page.evaluate(()=>doPrint());await page.locator('#actionDlg[open]').waitFor();
+      assert((await page.locator('#actionSummary').innerText()).includes('従来の経路'));
+      await page.locator('#actionDlg[open] [data-choice="cancel"]').click();
+      assert.equal(await page.evaluate(()=>window.__print136),0);
+      await page.evaluate(()=>doPrint());await page.locator('#actionDlg[open] [data-choice="print"]').click();
+      assert.equal(await page.evaluate(()=>window.__print136),1);
+      assert.equal(await page.locator('#printArea .printPage').count(),densePrint.pages);
+      await page.evaluate(()=>{document.querySelector('#printArea').innerHTML='';window.print=()=>{};});
+      assert.deepEqual(await snapshot(),denseBefore);
+      pass('#136 密集印刷の全頁基準復帰・事前警告・中止と続行');
+      // 通常改善と密集復帰が混在する部別ZIP。各実PNG生成に渡るSVGを基準と照合。
+      const zipCase=await page.evaluate(()=>{
+        const d=defaultState(),a=mkNode(2,'架空A部'),b=mkNode(2,'架空B部'),c=mkNode(2,'架空C部'),e=mkNode(2,'架空D部');
+        const section=name=>{const n=mkNode(3,name);n.children=[mkNode(4,'架空係')];return n;};
+        const moved=section('架空移管課'),dense=section('架空密集課');a.children=[moved,section('架空残留課')];b.children=[section('架空受入課')];c.children=[dense,section('架空残留課')];e.children=[section('架空受入課')];d.current=[a,b,c,e];
+        const s=schema7PlanCopy(d),dest=s.revised.find(n=>n.originId===b.id),src=s.revised.find(n=>n.originId===a.id),dest2=s.revised.find(n=>n.originId===e.id),src2=s.revised.find(n=>n.originId===c.id);
+        dest.children.unshift(src.children.shift());dest2.children.unshift(src2.children.shift());
+        for(let i=0;i<6;i++){const n=section('架空密集先'+i);dest2.children.push(n);s.links.push({id:newObjectId(s),relation:'organization',fromId:dense.id,toId:n.id,color:''});}
+        Object.assign(s.meta.settings,{visibleLayers:[true,true,true,true,false,true],alignLevel:3,arrowStyle:'curve'});
+        setState(s);ui.selected=null;setPanelOpen(false);ui.slideExport=true;renderAll();
+        const plan=departmentExportPlan('current','all'),layouts=plan.map(deptScope=>imageLayout({deptScope},true)),baseline=plan.map(deptScope=>imageLayout({deptScope,accessBaseline:true},true));
+        const original=toPngBlob,seen=[];window.__routingZip136={original,seen};
+        toPngBlob=async layout=>{const base=baseline[seen.length];seen.push(!!base&&layout.svg===base.svg&&layout.W===base.W&&layout.H===base.H&&layout.W*9===layout.H*16);return original(layout);};
+        return {count:plan.length,improved:layouts.filter(p=>!p.accessFallback&&p.accessPlan?.changed).length,fallback:layouts.filter(p=>p.accessFallback).length};
+      });
+      try{
+        assert(zipCase.improved>0&&zipCase.fallback>0,'#136 通常改善と密集復帰の混在fixture');
+        const before=await snapshot();
+        await menu('mExport','#btnDeptZip');
+        await page.locator('input[name="zipSide"][value="current"]').check();await page.locator('input[name="zipRange"][value="all"]').check();
+        const [zip]=await Promise.all([page.waitForEvent('download',{timeout:90000}),click('#deptZipRun')]);
+        await zip.saveAs(path.join(out,'136-fallback-departments.zip'));assert.equal(await zip.failure(),null);
+        await page.waitForFunction(()=>!ui.zipBusy);
+        const actual=await page.evaluate(()=>({seen:window.__routingZip136.seen,warning:document.querySelector('#toast').textContent}));
+        assert.equal(actual.seen.length,zipCase.count);assert(actual.seen.every(Boolean)&&actual.warning.includes('従来の経路'),'#136 16:9部別ZIP全対象の基準復帰と警告');
+        const bytes=await fs.readFile(path.join(out,'136-fallback-departments.zip'));
+        assert.equal(bytes.readUInt32LE(0),0x04034b50);assert.equal(bytes.readUInt16LE(bytes.length-12),zipCase.count);
+        assert.deepEqual(await snapshot(),before);report.routingZip136={...zipCase,allBaseline:true,warning:true};
+      }finally{await page.evaluate(()=>{toPngBlob=window.__routingZip136.original;delete window.__routingZip136;ui.slideExport=false;});}
+      pass('#136 16:9部別ZIP全対象の基準復帰・実PNG生成・警告・正本保護');
+      // 異なる既存対応行をまたぐ実組織リンク。ページ番号を直接与えない。
+      const ids=await page.evaluate(()=>{
+        const d=defaultState();
+        for(let i=0;i<16;i++){const dept=mkNode(2,'架空部'+i),section=mkNode(3,'架空課'+i);section.children=[mkNode(4,'架空係')];dept.children=[section];d.current.push(dept);}
+        const copy=schema7PlanCopy(d),from=d.current[0].children[0].id,to=copy.revised.at(-1).children[0].id;
+        copy.links.push({id:newObjectId(copy),relation:'organization',fromId:from,toId:to,color:''});
+        Object.assign(copy.meta.settings,{visibleLayers:[true,true,true,true,false,true],alignLevel:2,arrowStyle:'curve',printPaper:'A4'});
+        setState(copy);ui.selected=null;setPanelOpen(false);renderAll();window.print=()=>{};return {from,to};
+      });
+      report.print136=[];
+      for(const paper of ['A4','A3']){
+        const p=await page.evaluate(({ids,paper})=>{
+          state.meta.settings.printPaper=paper;const pages=makePrintPages(),from=pages.findIndex(p=>p.anchors.org[ids.from]),to=pages.findIndex(p=>p.anchors.org[ids.to]);
+          return {from,to,pages:pages.map(p=>({W:p.W,H:p.H,svg:p.svg,fallback:!!p.accessFallback}))};
+        },{ids,paper});
+        assert(p.from>=0&&p.to>=0&&p.from!==p.to,'#136 実組織端点の跨ページ');
+        assert(p.pages[p.from].svg.includes((p.to+1)+'頁#1')&&p.pages[p.to].svg.includes((p.from+1)+'頁#1'));
+        assert(p.pages.every(v=>v.W===p.pages[0].W&&v.H===p.pages[0].H&&!v.svg.includes('data-kind=')));
+        await menu('mExport','#btnPrint');
+        const rendered=await page.locator('#printArea .printPage').evaluateAll(els=>els.map(el=>el.innerHTML));
+        assert.equal(rendered.length,p.pages.length);
+        for(let i=0;i<rendered.length;i++)await fs.writeFile(path.join(out,'136-'+paper+'-page-'+(i+1)+'.svg'),rendered[i]);
+        // #134と同様、既存のCDP印刷状態を引き継がない独立ページを用紙ごとに用意する。
+        const printState=await snapshot(),printPage=await context.newPage();
+        try{
+          printPage.on('pageerror',e=>report.errors.push('136 print '+paper+': '+e.message));
+          printPage.on('console',m=>{if(m.type()==='error')report.errors.push('136 print '+paper+': '+m.text());});
+          await printPage.addInitScript(()=>{window.print=()=>{};});
+          await printPage.goto(pathToFileURL(path.join(root,'org-transition-maker.html')).href);
+          if(await printPage.locator('#newProjectDlg[open]').count())await printPage.locator('#projectCancel').click();
+          await printPage.evaluate(s=>{window.print=()=>{};setState(structuredClone(s));renderAll();},printState);
+          await printPage.evaluate(()=>document.fonts.ready);
+          await printPage.evaluate(()=>doPrint());
+          if(await printPage.locator('#actionDlg[open] [data-choice="print"]').count()){
+            assert((await printPage.locator('#actionSummary').innerText()).includes('従来の経路'));
+            await printPage.locator('#actionDlg[open] [data-choice="print"]').click();
+          }
+          const printAgain=await printPage.locator('#printArea .printPage').evaluateAll(els=>els.map(el=>el.innerHTML));
+          assert.deepEqual(printAgain,rendered,'#136 独立印刷頁のDOMは本体操作結果と一致 '+paper);
+          const pdf=await printPage.pdf({path:path.join(out,'136-cross-'+paper+'.pdf'),preferCSSPageSize:true,printBackground:true});
+          assert.equal(pdf.subarray(0,5).toString('ascii'),'%PDF-');
+          report.csp.push(...await printPage.evaluate(()=>window.__ciCsp||[]));
+        }finally{await printPage.close();}
+        await page.evaluate(()=>document.querySelector('#printArea').innerHTML='');
+        report.print136.push({paper,from:p.from+1,to:p.to+1,pages:p.pages.length,fallback:p.pages.some(v=>v.fallback)});
+      }
+      pass('#136 原事象3線種・明示と導出の実アクセス操作・PNG/SVG・実跨ページA4/A3 PDF');
     }
 
     // #94-B 独立レビューP1。以前に作成した組織対応と、後から追加した同名業務を保持する。

@@ -993,6 +993,134 @@ assert(actual.length===1&&actual[0][5]==='受付'&&actual[0][12]==='受付'&&act
   assert(link?.fromId===team.id&&buildIndex().get(link.toId).layer===3,'#134 係の所属・レイヤー変更を実在端点に表示');
 }
 
+// #136 保護域の直接検証。架空の局所座標で正当な交点と保護域を区別する。
+{
+  const probe=(obstacles,pieces=[],junctions=[])=>{
+    const a={x:100,y:50,top:30,bottom:70,col:0,dir:1};
+    const item={l:{fromId:'a',toId:'b',fromKind:'organization',toKind:'organization'},a:{...a,x:180,y:20},b:{x:260,y:20},aAccess:{actual:a,original:a,jog:116}};
+    const ctx={accessObstacles:obstacles,anchors:{org:{a},box:{},task:{}},lines:['既存経路'],
+      structureGeometry:pieces.length?[{pieces,junctions,safeCut:true,lineIndex:0,bounds:accessBounds(pieces.flatMap(p=>[p.a,p.b,...(p.q?[p.q]:[])]))}]:[]};
+    const widths={current:[16,24,24,24,24],revised:[16,24,24,24,24]};
+    const plan=planOrganizationAccess(ctx,[item],{positions:{}},{XL:[0],XR:[0],W:[100]},widths,emptyStructureWidths(),false);
+    return {plan,y:item.aAccess.actual.y,svg:ctx.lines[0]};
+  };
+  const obstacle=probe([{rect:[108,48,110,52]}]);
+  assert(!obstacle.plan.failed&&Math.abs(obstacle.y-50)>=8,'#136 注記等の保護矩形は切断せず端子回避');
+  const bridge=probe([],[{a:[112,36],b:[120,36],q:[116,30]}]);
+  assert(bridge.plan.failed&&bridge.svg==='既存経路','#136 Q橋の保護域では既存経路を切らない');
+  const branch=probe([],[{a:[104,35],b:[160,35]}],[[116,35]]);
+  assert(branch.plan.failed&&branch.svg==='既存経路','#136 真分岐の保護域では切断しない');
+  const cross=probe([],[{a:[104,35],b:[160,35]}],[[104,35],[160,35]]);
+  assert(!cross.plan.failed&&cross.svg.includes('M104,35 L113,35 M119,35 L160,35'),'#136 非接続直交交点だけ6px切れ目・残枝維持');
+}
+// #136 P2-01: 独立レビューの実反例。中心線4pxでは矢じりの外縁が接触する。
+{
+  const tip=accessPort([257,50],'b'),dot=accessPort([103,50],'a');
+  assert(accessPortDistance(tip,[247,54],[260,54])===0,'#136 P2 矢じり塗りつぶしと灰線の交差');
+  assert(accessPortDistance(dot,[103,54],[110,54])<1.6,'#136 P2 丸と灰線の必要余裕');
+  assert(accessPortRect(tip,[248,53,250,54],1),'#136 P2 矢じりと保護矩形');
+  assert(accessPortsConflict(tip,accessPort([257,58],'b'),1),'#136 P2 近接する矢じり同士');
+  const b={x:260,y:50,top:30,bottom:70,col:0,dir:-1};
+  const item={l:{fromId:'a',toId:'b',fromKind:'organization',toKind:'organization'},a:{x:80,y:20},b:{...b,x:180,y:20},bAccess:{actual:b,original:b,jog:244}};
+  const pieces=[{a:[247,54],b:[260,54]}];
+  const ctx={accessObstacles:[],anchors:{org:{b},box:{},task:{}},lines:['既存経路'],
+    structureGeometry:[{pieces,junctions:[],safeCut:true,lineIndex:0,bounds:accessBounds(pieces.flatMap(p=>[p.a,p.b]))}]};
+  const widths={current:[16,24,24,24,24],revised:[16,24,24,24,24]};
+  const plan=planOrganizationAccess(ctx,[item],{positions:{}},{XL:[0],XR:[260],W:[100]},widths,emptyStructureWidths(),false);
+  assert(!plan.failed&&plan.changed&&item.bAccess.actual.y!==50&&ctx.lines[0]==='既存経路'&&
+    accessPortDistance(accessPort([257,item.bAccess.actual.y],'b'),pieces[0].a,pieces[0].b)>=1.6,'#136 P2 旧反例を灰線切断なしで回避');
+}
+// #136 原事象：業務非表示・課揃え、移管課と残留課・受入課。
+{
+  const d=defaultState(),a=mkNode(2,'架空A部'),b=mkNode(2,'架空B部');
+  const section=name=>{const n=mkNode(3,name);n.children=[mkNode(4,'架空係')];return n;};
+  const moved=section('架空移管課');a.children=[moved,section('架空残留課')];b.children=[section('架空受入課')];d.current=[a,b];
+  const copy=schema7PlanCopy(d),dest=copy.revised.find(n=>n.originId===b.id),src=copy.revised.find(n=>n.originId===a.id);
+  const target=src.children.shift();dest.children.unshift(target);
+  Object.assign(copy.meta.settings,{visibleLayers:[true,true,true,true,false,true],alignLevel:3,arrowStyle:'curve'});
+  setState(schema7Parse(JSON.stringify(copy)));
+  const before=JSON.stringify(state);
+  const view=buildSvg('edit'),out=buildSvg('export'),left=view.anchors.org[moved.id],right=view.anchors.org[target.id];
+  assert(view.interactionLinks.length===1&&view.interactionLinks[0].placement,'#136 原再現の導出線1本');
+  const circles=[...out.svg.matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="2.8" fill="([^"]+)"/g)];
+  const heads=[...out.svg.matchAll(/<polygon points="([^, ]+),([^ ]+) [^"]+" fill="([^"]+)"/g)];
+  assert(circles.some(m=>+m[1]===left.x+3&&Math.abs(+m[2]-left.y)>=8&&m[3]===COL.blue),'#136 原事象の始点丸は階層線の中心から分離');
+  assert(heads.some(m=>+m[1]===right.x-3&&Math.abs(+m[2]-right.y)>=8&&m[3]===COL.blue),'#136 原事象の矢じりは階層線の中心から分離');
+  assert(out.legendUsed.has('organization-outer')&&JSON.stringify(state)===before,'#136 原端点・凡例・正本を維持');
+  for(const style of ['curve','straight','elbow']){
+    state.meta.settings.arrowStyle=style;
+    const saved=JSON.stringify(state),base=buildSvg('export',{accessBaseline:true}),next=buildSvg('export'),edit=buildSvg('edit'),preview=buildSvg('preview');
+    assert(!next.accessFallback&&next.accessPlan?.changed&&next.accessStats.retries<=4,'#136 通常例で復帰なし '+style);
+    assert(next.W-base.W<=48&&next.H-base.H<=96&&next.W===edit.W&&next.W===preview.W,'#136 追加予算と表示出力共通幅 '+style);
+    assert(next.svg===buildSvg('export').svg&&JSON.stringify(state)===saved,'#136 同一入力の決定性と正本 '+style);
+    const print=makePrintPages();assert(print?.length&&!print.some(p=>p.accessFallback),'#136 同頁印刷の通常例 '+style);
+  }
+  // 全4行揃えと列別・累計・候補数の上限を検査。
+  for(const level of [1,2,3,4])for(const style of ['curve','straight','elbow']){
+    const s=structuredClone(copy);Object.assign(s.meta.settings,{alignLevel:level,arrowStyle:style});setState(s);
+    const saved=JSON.stringify(state),base=buildSvg('export',{accessBaseline:true}),next=buildSvg('export');
+    const extra=Object.entries(next.structureWidths).flatMap(([side,values])=>values.map((v,i)=>Math.max(0,v-base.structureWidths[side][i])));
+    assert(!next.accessFallback&&next.accessPlan?.changed&&next.accessStats.retries<=4,'#136 4行揃え通常例 '+level+' '+style);
+    assert(extra.every(v=>v<=24)&&extra.reduce((a,b)=>a+b,0)<=48&&next.accessStats.attempts<=2*32*(next.accessStats.retries+1),'#136 列別・累計・候補上限 '+level+' '+style);
+    assert(next.H===base.H&&JSON.stringify(state)===saved,'#136 帯予算・正本維持 '+level+' '+style);
+  }
+  // 同じ表示端点の包括と導出線を分離し、明示リンクだけ操作可能にする。
+  const mixed=structuredClone(copy),id=newObjectId(mixed);
+  mixed.links.push({id,fromId:moved.id,toId:target.id,relation:'coverage',color:''});
+  setState(mixed);
+  for(const style of ['curve','straight','elbow']){
+    state.meta.settings.arrowStyle=style;
+    const saved=JSON.stringify(state),base=buildSvg('edit',{accessBaseline:true}),next=buildSvg('edit');
+    assert(!next.accessFallback&&next.accessPlan?.changed&&next.interactionLinks.length===2,'#136 明示と導出の通常混在 '+style);
+    assert(next.W-base.W<=48&&next.accessStats.retries<=4,'#136 混在時の追加予算 '+style);
+    assert(next.svg.includes('data-kind="link" data-id="'+id+'"')&&!next.svg.includes('data-kind="link" data-id="placement-'),'#136 明示のみ編集可能 '+style);
+    const out=buildSvg('export');assert(!out.svg.includes('linkhit')&&!out.svg.includes('data-kind=')&&JSON.stringify(state)===saved,'#136 出力と正本保護 '+style);
+  }
+  // 短い同一端子に6本を集中させ、有限候補では収まらない場合の全体復帰を検証。
+  const dense=structuredClone(copy);
+  dense.links=[];
+  for(let i=0;i<6;i++){
+    const n=section('架空密集課'+i);dense.revised.at(-1).children.push(n);
+    dense.links.push({id:newObjectId(dense),relation:'organization',fromId:moved.id,toId:n.id,color:''});
+  }
+  setState(schema7Parse(JSON.stringify(dense)));
+  const denseBefore=JSON.stringify(state),denseBase=buildSvg('edit',{accessBaseline:true}),denseOut=buildSvg('edit');
+  assert(denseOut.accessFallback&&denseOut.accessStats.retries<=4&&denseOut.svg===denseBase.svg&&denseOut.W===denseBase.W&&denseOut.H===denseBase.H,'#136 密集時は有限回で基準完全描画へ復帰');
+  assert(JSON.stringify(state)===denseBefore&&denseOut.interactionLinks.length===denseBase.interactionLinks.length,'#136 密集時も正本・リンク数維持');
+  const densePrintBase=makePrintPagesBase(),densePrint=makePrintPages();
+  assert(densePrintBase?.length>1&&densePrint?.length===densePrintBase.length&&densePrint.every((p,i)=>p.accessFallback&&p.svg===densePrintBase[i].svg&&p.W===densePrintBase[i].W&&p.H===densePrintBase[i].H),'#136 密集印刷の全頁一括復帰');
+  assert(JSON.stringify(state)===denseBefore,'#136 密集印刷でも正本維持');
+  // 参照番号関数の模擬ではなく、実際に異なる印刷頁となる組織リンク。
+  const many=defaultState();
+  for(let i=0;i<16;i++){const p=mkNode(2,'架空部'+i);p.children=[section('架空課'+i)];many.current.push(p);}
+  const across=schema7PlanCopy(many),from=many.current[0].children[0].id,to=across.revised.at(-1).children[0].id;
+  across.links.push({id:newObjectId(across),relation:'organization',fromId:from,toId:to,color:''});
+  Object.assign(across.meta.settings,{visibleLayers:[true,true,true,true,false,true],alignLevel:2,arrowStyle:'curve',printPaper:'A4'});
+  setState(schema7Parse(JSON.stringify(across)));
+  const pages=makePrintPages(),source=pages.findIndex(p=>p.anchors.org[from]),destination=pages.findIndex(p=>p.anchors.org[to]);
+  assert(source>=0&&destination>=0&&source!==destination,'#136 実際の異頁組織端点');
+  assert(pages[source].svg.includes((destination+1)+'頁#1')&&pages[destination].svg.includes((source+1)+'頁#1')&&pages.every(p=>p.W===pages[0].W&&p.H===pages[0].H),'#136 両端参照番号と全頁共通寸法');
+}
+
+// #136 固定直線とアクセスの中央境界：行揃えで別帯に残る実スキーマ7の合成例。
+{
+  const d=defaultState();
+  const section=name=>{const n=mkNode(3,name),t=mkNode(4,'架空係');t.children=[mkNode(5,'架空業務')];n.children=[t];return n;};
+  for(let i=0;i<15;i++){const p=mkNode(2,'架空部'+i);p.children=[section('架空課'+i),section('架空残留課'+i)];d.current.push(p);}
+  const s=schema7PlanCopy(d);
+  s.revised[2].children.unshift(s.revised[1].children.shift());
+  const target=section('架空新規課');s.revised[0].children.push(target);
+  s.links.push({id:newObjectId(s),fromId:d.current[14].children[0].children[0].children[0].id,toId:target.children[0].children[0].id,relation:'individual',color:''});
+  Object.assign(s.meta.settings,{visibleLayers:[true,true,true,true,true,true],alignLevel:3,arrowStyle:'straight'});
+  setState(schema7Parse(JSON.stringify(s)));
+  const saved=JSON.stringify(state);
+  for(const mode of ['edit','preview','export']){
+    const base=buildSvg(mode,{accessBaseline:true}),out=buildSvg(mode);
+    assert(out.accessFallback&&out.accessStats.reason==='fixed-boundary'&&out.svg===base.svg&&out.W===base.W&&out.H===base.H,'#136 固定直線の境界競合は全体基準復帰 '+mode);
+  }
+  assert(JSON.stringify(state)===saved,'#136 固定直線の境界競合でも正本維持');
+}
+
 setState(defaultState());assert(!buildSvg('export').legendUsed.size,'空の図の凡例項目なし');
 return report;`;
 
