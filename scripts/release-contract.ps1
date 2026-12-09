@@ -29,10 +29,26 @@ function Read-ReleasePlan([string]$Json) {
 function Get-TextSha256([string]$Value) {
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Value))).ToLowerInvariant()
 }
-function Assert-TwoAssets($Release,[hashtable]$Expected,[string]$BodyHash,[string]$Title) {
+# 公開後の明示経路だけで全CRLFを元の承認LFと比較する。元hashは変更しない。
+function Get-ReleaseBodyComparison($Release,[string]$BodyHash,[switch]$Published) {
+    if($BodyHash -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid approved body hash.' }
+    if($Published -and ($Release.draft -isnot [bool] -or $Release.draft -or
+        $Release.prerelease -isnot [bool] -or $Release.prerelease -or
+        $Release.immutable -isnot [bool] -or !$Release.immutable)) { throw 'Invalid published body comparison state.' }
+    $body=[string]$Release.body
+    $raw=Get-TextSha256 $body
+    if($raw -ceq $BodyHash) { return @{rawHash=$raw;method='exact'} }
+    if($Published -and $body.Contains("`r`n") -and $body -cnotmatch '(?<!\r)\n|\r(?!\n)' -and
+        (Get-TextSha256 ($body.Replace("`r`n","`n"))) -ceq $BodyHash) {
+        return @{rawHash=$raw;method='CRLF-only'}
+    }
+    throw 'Release body mismatch.'
+}
+function Assert-TwoAssets($Release,[hashtable]$Expected,[string]$BodyHash,[string]$Title,[switch]$Published) {
     $names = @('org-transition-maker.html','manual.pdf')
     if ($Expected.Count -ne 2 -or @($Expected.Keys | Where-Object { $_ -cnotin $names }).Count -ne 0) { throw 'Invalid expected asset set.' }
-    if ($BodyHash -cnotmatch '^[0-9a-f]{64}$' -or (Get-TextSha256 ([string]$Release.body)) -cne $BodyHash -or $Release.name -cne $Title) { throw 'Release body/title mismatch.' }
+    if ($Release.name -cne $Title) { throw 'Release title mismatch.' }
+    $null=Get-ReleaseBodyComparison $Release $BodyHash -Published:$Published
     $assets = @($Release.assets)
     if ($assets.Count -ne 2) { throw 'Expected exactly two assets.' }
     $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
