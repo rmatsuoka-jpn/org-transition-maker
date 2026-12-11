@@ -1086,6 +1086,7 @@ async function main() {
       assert(point,'集約矢印の操作可能な当たり判定');
       await page.mouse.click(point.x,point.y);
       assert((await page.locator('#panel').innerText()).includes('元リンク 2本'));
+      assert.deepEqual(await page.evaluate(()=>ui.fixedConnection?.ids),[ids.members[0]]);
       await snap('95-projection-panel');
       await page.locator('#panel .linklist li > span').last().click();
       assert.equal(await page.evaluate(()=>ui.selected.id),ids.members[1]);
@@ -3119,6 +3120,75 @@ async function main() {
     assert(await page.locator('#menuDepts').evaluate(el=>el.open));
     report.menu117={groups:true,layerGrid:true,deptSummary:true,keyboardAndFocus:true,openState:true,unchanged:true,narrowBounds:true,tutorialRoute:true,selectionUndo:true,longNames:true,narrowTutorialCancel:true,reload:true};
     pass('#117 メニュー構成・開閉・件数・キーボード・正本分離・狭幅文字大');
+
+    // #160 実画面上の遷移線クリック・スクロール・パン・切替と出力分離。
+    {
+      await page.setViewportSize({width:1100,height:720});
+      const ids=await page.evaluate(()=>{
+        const s=defaultState(),a=mkNode(2,'架空現行部'),b=mkNode(2,'架空改正後部'),
+          c=mkNode(3,'架空現行課'),d=mkNode(3,'架空改正後課'),t=mkNode(4,'架空現行係'),u=mkNode(4,'架空改正後係');
+        a.children=[c];b.children=[d];c.children=[t];d.children=[u];
+        t.children=Array.from({length:48},(_,i)=>mkTask('架空現行业務'+i));
+        u.children=Array.from({length:48},(_,i)=>mkTask('架空改正後業務'+i));
+        s.current=[a];s.revised=[b];
+        s.links=Array.from({length:16},(_,i)=>({id:newObjectId(),relation:'individual',fromId:t.children[i].id,toId:u.children[47-i].id,color:''}));
+        s.meta.settings.alignLevel=4;s.meta.settings.arrowStyle='curve';
+        schema7Validate(s);setState(s);setMode('edit');setPanelOpen(false);renderAll();setZoom(1.1);
+        return s.links.map(l=>l.id);
+      });
+      const fingerprint=()=>page.evaluate(()=>JSON.stringify([state,undoStack,redoStack,lastSnap,localStorage.getItem(STORE_KEY),buildSvg('export').svg]));
+      const point=async id=>page.evaluate(id=>{
+        const w=$('#canvasWrap'),r=w.getBoundingClientRect(),paths=[...document.querySelectorAll('#diagram .linkhit')].filter(e=>e.dataset.id===id);
+        for(const p of paths)for(const fraction of [.48,.35,.65,.2,.8,.1,.9]){
+          const pos=p.getPointAtLength(p.getTotalLength()*fraction),q=pos.matrixTransform(p.getScreenCTM());
+          w.scrollLeft+=q.x-(r.left+w.clientWidth/2);w.scrollTop+=q.y-(r.top+w.clientHeight/2);
+          const f=pos.matrixTransform(p.getScreenCTM()),hit=document.elementFromPoint(f.x,f.y)?.closest('[data-kind="link"]');
+          if(hit?.dataset.id===id&&f.x>r.left+10&&f.x<r.left+w.clientWidth-10&&f.y>r.top+10&&f.y<r.top+w.clientHeight-10)return {x:f.x,y:f.y};
+        }
+        return null;
+      },id);
+      const fixed=async id=>{
+        const actual=await page.evaluate(id=>({
+          ids:ui.fixedConnection?.ids||[],selected:ui.selected?.id||null,
+          shown:[...document.querySelectorAll('#diagram [data-rel-kind="arrow"]')].filter(e=>JSON.parse(e.dataset.relLinks).includes(id)).every(e=>!e.classList.contains('rel-dim')),
+          others:[...document.querySelectorAll('#diagram [data-rel-kind="arrow"]')].some(e=>!JSON.parse(e.dataset.relLinks).includes(id)&&e.classList.contains('rel-dim'))
+        }),id);
+        assert.deepEqual(actual.ids,[id]);assert(actual.shown&&actual.others);
+        return actual.selected;
+      };
+      const before=await fingerprint();
+      let p=await point(ids[0]);assert(p,'#160 実クリック位置1');await page.mouse.click(p.x,p.y);
+      assert.equal(await fixed(ids[0]),ids[0]);
+      const scroll=()=>page.evaluate(()=>({x:$('#canvasWrap').scrollLeft,y:$('#canvasWrap').scrollTop,maxX:$('#canvasWrap').scrollWidth-$('#canvasWrap').clientWidth,maxY:$('#canvasWrap').scrollHeight-$('#canvasWrap').clientHeight}));
+      const initial=await scroll();assert(initial.maxY>200&&initial.maxX>0,'#160 縦横スクロール可能な図');
+      await page.mouse.wheel(initial.x<initial.maxX/2?160:-160,initial.y<initial.maxY/2?280:-280);
+      await page.waitForFunction(initial=>$('#canvasWrap').scrollTop!==initial.y&&$('#canvasWrap').scrollLeft!==initial.x,initial);
+      await fixed(ids[0]);
+      const panStart=await scroll(),box=await page.locator('#canvasWrap').boundingBox();
+      const center={x:box.x+box.width/2,y:box.y+box.height/2};
+      await page.mouse.move(center.x,center.y);await page.mouse.down({button:'middle'});
+      await page.mouse.move(center.x+(panStart.x<panStart.maxX/2?-80:80),center.y+(panStart.y<panStart.maxY/2?-100:100),{steps:5});
+      await page.mouse.up({button:'middle'});assert.notEqual((await scroll()).y,panStart.y);
+      await fixed(ids[0]);await page.mouse.move(2,2);await fixed(ids[0]);
+      p=await point(ids[1]);assert(p,'#160 実クリック位置2');await page.mouse.move(p.x,p.y);await fixed(ids[0]);
+      await page.mouse.click(p.x,p.y);assert.equal(await fixed(ids[1]),ids[1]);await snap('160-fixed-edit');
+      await page.keyboard.press('Escape');assert(await page.evaluate(()=>!ui.fixedConnection&&!ui.selected));
+      await page.mouse.move(2,2);assert.equal(await page.locator('#diagram .rel-dim').count(),0);
+      assert.equal(await fingerprint(),before);
+      await click('#segPreview');
+      p=await point(ids[0]);assert(p,'#160 プレビュー実クリック');await page.mouse.click(p.x,p.y);
+      assert.equal(await fixed(ids[0]),null);await page.mouse.move(2,2);await fixed(ids[0]);await snap('160-fixed-preview');
+      await click('#segEdit');assert(await page.evaluate(()=>!ui.fixedConnection));
+      assert.equal(await fingerprint(),before);
+      for(const style of ['elbow','straight']){
+        await page.evaluate(style=>{state.meta.settings.arrowStyle=style;renderAll();},style);
+        p=await point(ids[0]);assert(p,'#160 '+style+' 実クリック');await page.mouse.click(p.x,p.y);
+        await fixed(ids[0]);await page.mouse.move(2,2);await fixed(ids[0]);
+        await page.keyboard.press('Escape');assert(await page.evaluate(()=>!ui.fixedConnection));
+      }
+      report.highlight160={scroll:true,pan:true,hover:true,switch:true,escape:true,preview:true,styles:true,stateOutputUnchanged:true};
+      pass('#160 遷移線の固定強調・縦横スクロール・パン・切替・Esc・プレビュー・3線種・保存出力分離');
+    }
 
     // APP_VERSIONを変えた一時HTMLで4箇所の表示元を確認。配布HTMLは変更しない。
     const temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'otm-version-'));
